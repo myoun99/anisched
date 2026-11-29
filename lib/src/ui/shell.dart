@@ -29,6 +29,7 @@ import 'event_editor.dart';
 import 'filter.dart';
 import 'format.dart';
 import 'hold.dart';
+import 'item_lines.dart';
 import 'due_button.dart';
 import 'palette.dart';
 import 'part_line.dart';
@@ -781,6 +782,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> _addCuts(PartGroup g) async {
     final store = widget.store;
     if (store == null) return;
+    if (g.kind == GroupKind.items) return _addItems(g);
     final names = await askNewCuts(
       context,
       style: store.settings.cutStyle,
@@ -790,6 +792,38 @@ class _AppShellState extends State<AppShell> {
     if (names == null || !mounted) return;
     var skipped = 0;
     _write((store) => skipped = addCutsToUnit(store, g, names).skipped.length);
+    if (skipped > 0 && mounted) {
+      showNotice(
+        context,
+        S.skippedN.f({'n': skipped}),
+        key: const Key('add-skipped'),
+      );
+    }
+  }
+
+  /// 「콘티 추가」 and the like on an item card: named lines, registered
+  /// as the register screen does, under the card's dates.
+  Future<void> _addItems(PartGroup g) async {
+    final entries = await askNewItems(
+      context,
+      stage: g.stageName,
+      title: S.addX.f({'x': stageText(g.stageName)}),
+    );
+    if (entries == null || !mounted) return;
+    var skipped = 0;
+    _write(
+      (s) => skipped = registerItems(
+        s,
+        ItemDraft(
+          workId: g.workId,
+          episodeId: g.episodeId,
+          stage: g.stageName,
+          items: entries,
+          kickoffAt: g.kickoffAt,
+          dueAt: g.dueAt,
+        ),
+      ).skipped.length,
+    );
     if (skipped > 0 && mounted) {
       showNotice(
         context,

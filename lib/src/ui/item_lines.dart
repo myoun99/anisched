@@ -313,3 +313,60 @@ class _LineFieldState extends State<_LineField> {
     );
   }
 }
+
+/// 「콘티 추가」, 「캐릭터디자인 추가」 on an item card: the register
+/// screen's lines ([ItemLines]) in a small window; the named lines, or
+/// null when cancelled.
+Future<List<ItemEntry>?> askNewItems(
+  BuildContext context, {
+  required String stage,
+  required String title,
+}) => showInstantDialog<List<ItemEntry>>(
+  context: context,
+  builder: (_) => _AddItems(stage: stage, title: title),
+);
+
+class _AddItems extends StatefulWidget {
+  const _AddItems({required this.stage, required this.title});
+
+  final String stage;
+  final String title;
+
+  @override
+  State<_AddItems> createState() => _AddItemsState();
+}
+
+class _AddItemsState extends State<_AddItems> {
+  final _lines = <ItemLine>[];
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [for (final l in _lines) ?l.entry];
+    return AlertDialog(
+      key: const Key('add-items'),
+      scrollable: true,
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 380,
+        child: ItemLines(
+          id: widget.stage,
+          lines: _lines,
+          onChanged: () => setState(() {}),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(S.cancel.t),
+        ),
+        FilledButton(
+          key: const Key('add-items-ok'),
+          onPressed: entries.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(entries),
+          child: Text(S.ok.t),
+        ),
+      ],
+    );
+  }
+}

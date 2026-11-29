@@ -168,4 +168,29 @@ void main() {
     expect(fresh.stageId, g.stageId);
     expect(fresh.dueAt, g.dueAt);
   });
+
+  // An item card (콘티) opens like a cut card: its items as chips, and
+  // 「콘티 추가」 — named lines, as the register screen takes them.
+  testWidgets('an item card: its items as chips; 「콘티 추가」 adds by name', (
+    t,
+  ) async {
+    final store = await pumpShell(t);
+    final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.items);
+    await t.tap(find.byKey(Key('line-${g.key}')).first);
+    await t.pump();
+    final add = find.byKey(Key('cut-add-${g.key}'));
+    await t.ensureVisible(add);
+    expect(find.byTooltip('콘티 추가'), findsOneWidget);
+    await t.tap(add);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('add-items')), findsOneWidget);
+    expect(find.text('콘티 추가'), findsWidgets);
+    await t.enterText(find.byKey(const Key('item-콘티-new-name')), 'B파트');
+    await t.pump();
+    await t.tap(find.byKey(const Key('add-items-ok')));
+    await t.pumpAndSettle();
+    final after = unit(store, g.key);
+    expect(after.total, g.total + 1);
+    expect(after.itemLabels, contains('B파트'));
+  });
 }
