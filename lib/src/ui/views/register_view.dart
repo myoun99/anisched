@@ -937,23 +937,11 @@ class _RegisterViewState extends State<RegisterView> {
     );
   }
 
-  static Widget _hint(String? text, Widget child) =>
-      text == null ? child : Tooltip(message: text, child: child);
-
   /// One block: a cut, or a shared pair (「C012/C013」); picked by a tap
   /// or a drag across, renamed by a long press.
   Widget _block(BuildContext context, String id, Map<String, CellPlan> plan) {
-    final scheme = Theme.of(context).colorScheme;
-    final c = AppColors.of(context);
     final pair = _cuts.shared[id];
     final ids = [id, ?pair];
-    // Red only when there is nothing to add; a cut the episode has
-    // already, taking more stages, is an ordinary block, faintly ringed.
-    final clash = ids.any((i) => plan[i] is CellClash);
-    final reuse = [
-      for (final i in ids)
-        if (plan[i] case CellReuse(:final stages)) ...stages,
-    ];
     final on = ids.every(_picked.contains);
     return MetaData(
       metaData: id,
@@ -971,29 +959,11 @@ class _RegisterViewState extends State<RegisterView> {
           onPointerMove: (e) {
             if (_paint != null) _paintAt(e.position);
           },
-          child: _hint(
-            clash
-                ? S.cutHasStages.t
-                : reuse.isEmpty
-                ? null
-                : S.reuseAdds.f({
-                    'stages': {for (final s in reuse) stageText(s)}.join(' · '),
-                  }),
-            CutBlock(
-              key: Key('cell-$id'),
-              picked: on,
-              edge: clash ? scheme.error : (reuse.isEmpty ? null : c.faint),
-              children: [
-                Text(
-                  ids.map(_cuts.shown).join('/'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: clash ? scheme.error : null,
-                  ),
-                ),
-              ],
-            ),
+          child: PlannedCutBlock(
+            key: Key('cell-$id'),
+            label: ids.map(_cuts.shown).join('/'),
+            plans: [for (final i in ids) plan[i]],
+            picked: on,
           ),
         ),
       ),

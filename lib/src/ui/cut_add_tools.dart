@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controllers/registration.dart';
+import 'format.dart';
 import 'instant.dart';
 import 'text/strings.dart';
 import 'theme.dart';
@@ -267,5 +268,54 @@ class PillField extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// A cut's block as registering would treat it ([CellPlan], the data's
+/// rule) — the register screen's list and a card's 「컷 추가」 alike: a new
+/// cut plain; one the episode has, taking stages it lacks, faintly
+/// ringed with what it adds; one with nothing to add red. [plans] are
+/// the block's cells (a shared pair has two).
+class PlannedCutBlock extends StatelessWidget {
+  const PlannedCutBlock({
+    super.key,
+    required this.label,
+    required this.plans,
+    this.picked = false,
+  });
+
+  final String label;
+  final List<CellPlan?> plans;
+  final bool picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final red = Theme.of(context).colorScheme.error;
+    final clash = plans.any((p) => p is CellClash);
+    final adds = {
+      for (final p in plans)
+        if (p case CellReuse(:final stages)) ...stages,
+    };
+    final block = CutBlock(
+      picked: picked,
+      edge: clash ? red : (adds.isEmpty ? null : c.faint),
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: clash ? red : null,
+          ),
+        ),
+      ],
+    );
+    final tip = clash
+        ? S.cutHasStages.t
+        : adds.isEmpty
+        ? null
+        : S.reuseAdds.f({'stages': adds.map(stageText).join(' · ')});
+    return tip == null ? block : Tooltip(message: tip, child: block);
   }
 }

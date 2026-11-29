@@ -785,9 +785,18 @@ class _AppShellState extends State<AppShell> {
       context,
       style: store.settings.cutStyle,
       taken: {for (final c in store.cuts(g.episodeId)) c.number},
+      preview: (names) => unitAddPreview(store, g, names),
     );
     if (names == null || !mounted) return;
-    _write((store) => addCutsToUnit(store, g, names).tasks);
+    var skipped = 0;
+    _write((store) => skipped = addCutsToUnit(store, g, names).skipped.length);
+    if (skipped > 0 && mounted) {
+      showNotice(
+        context,
+        S.skippedN.f({'n': skipped}),
+        key: const Key('add-skipped'),
+      );
+    }
   }
 
   /// Joins the picked cuts as shared, or takes their group apart.

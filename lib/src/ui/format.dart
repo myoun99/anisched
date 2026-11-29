@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../models/catalogue.dart';
 import '../models/progress.dart';
 import '../models/number_style.dart';
+import '../models/span_length.dart';
 import '../models/stage_names.dart';
 import 'text/strings.dart';
 
@@ -247,3 +248,21 @@ List<List<TaskRow>> cutUnits(Iterable<TaskRow> tasks) {
 
 /// A cut as shown: a shared group's numbers joined, 「C012/C013」.
 String unitText(List<TaskRow> unit) => unit.map(taskLabel).join('/');
+
+/// [start]..[end]'s length in its two largest units ([spanLength]), in
+/// the screen's language: 「2주2일」 · 「2週2日」 · 「2w 2d」. Null for one
+/// day or a missing date. The bars and the details' date rows alike.
+String? spanLengthText(DateTime? start, DateTime? end) {
+  if (start == null || end == null) return null;
+  final l = spanLength(start.toLocal(), end.toLocal());
+  if (l == null) return null;
+  final parts = [
+    if (l.years > 0) S.lenYears.f({'n': l.years}),
+    if (l.months > 0) S.lenMonths.f({'n': l.months}),
+    if (l.weeks > 0) S.lenWeeks.f({'n': l.weeks}),
+    if (l.days > 0) S.lenDays.f({'n': l.days}),
+  ];
+  return parts.length == 1
+      ? parts.single
+      : S.lenTwo.f({'a': parts[0], 'b': parts[1]});
+}

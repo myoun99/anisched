@@ -202,6 +202,21 @@ Map<DayKind, Color> chartDayFills(BuildContext context) {
   };
 }
 
+/// A ruler day's number and weekday colour: today's red; a Sunday's
+/// red always, over any day-off colour (유저 2026-11-29 — its column wash
+/// stays); another marked day's its mark; the rest muted.
+Color dayLabelInk(
+  DateTime day, {
+  required bool today,
+  required DayKind kind,
+  required Map<DayKind, Color> marks,
+  required Color muted,
+  required Color red,
+}) {
+  if (today || day.weekday == DateTime.sunday) return red;
+  return marks[kind] ?? muted;
+}
+
 /// How strongly a marked day's colour washes its column.
 double chartMarkAlpha(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? 0.13 : 0.075;
@@ -848,7 +863,14 @@ class _HeaderPainter extends CustomPainter {
       final near = !every && i != today && (i - today).abs() * dw < labels.need;
       if (i != today && (!labels.labelled(i) || near)) continue;
       final s = text(d);
-      final color = i == today ? red : (marks[days.kindOf(d)] ?? muted);
+      final color = dayLabelInk(
+        d,
+        today: i == today,
+        kind: days.kindOf(d),
+        marks: marks,
+        muted: muted,
+        red: red,
+      );
       var t = _text(s, color, size: size, bold: i == today);
       if (!every) {
         t.paint(canvas, Offset(i * dw + 2, top));

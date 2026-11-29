@@ -8,23 +8,32 @@ import 'text/strings.dart';
 import 'widgets.dart';
 
 /// Asks which cuts to add to a unit with the register screen's tools
-/// ([CutAddTools]: a range, or one by name), shown as they will be saved. Numbers already in the episode ([taken]) are
-/// marked and block saving, as on the register screen. Returns the cut
-/// names, or null when cancelled.
+/// ([CutAddTools]: a range, or one by name), shown as they will be saved
+/// and as the register screen shows them ([PlannedCutBlock], from
+/// [preview] — the data's rule: a cut the episode has takes this card's
+/// stage; only one that has it already is red). The range starts after
+/// the episode's highest number ([taken]). Returns the cut names, or null
+/// when cancelled.
 Future<List<String>?> askNewCuts(
   BuildContext context, {
   required NumberStyle style,
   required Set<String> taken,
+  required Map<String, CellPlan> Function(List<String> names) preview,
 }) => showInstantDialog<List<String>>(
   context: context,
-  builder: (_) => _AddCuts(style: style, taken: taken),
+  builder: (_) => _AddCuts(style: style, taken: taken, preview: preview),
 );
 
 class _AddCuts extends StatefulWidget {
-  const _AddCuts({required this.style, required this.taken});
+  const _AddCuts({
+    required this.style,
+    required this.taken,
+    required this.preview,
+  });
 
   final NumberStyle style;
   final Set<String> taken;
+  final Map<String, CellPlan> Function(List<String> names) preview;
 
   @override
   State<_AddCuts> createState() => _AddCutsState();
@@ -53,7 +62,14 @@ class _AddCutsState extends State<_AddCuts> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final cells = _cuts.cells;
-    final clashes = _cuts.clashes(widget.taken);
+    final names = [for (final id in cells) _cuts.valueOf(id)];
+    final plan = cells.isEmpty
+        ? const <String, CellPlan>{}
+        : widget.preview(names);
+    final clashes = [
+      for (final (i, id) in cells.indexed)
+        if (plan[names[i]] is CellClash) id,
+    ];
     return AlertDialog(
       key: const Key('add-cuts'),
       scrollable: true,
@@ -78,19 +94,11 @@ class _AddCutsState extends State<_AddCuts> {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    for (final id in cells)
-                      CutBlock(
+                    for (final (i, id) in cells.indexed)
+                      PlannedCutBlock(
                         key: Key('add-cell-$id'),
-                        edge: clashes.contains(id) ? scheme.error : null,
-                        children: [
-                          Text(
-                            _cuts.shown(id),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: clashes.contains(id) ? scheme.error : null,
-                            ),
-                          ),
-                        ],
+                        label: _cuts.shown(id),
+                        plans: [plan[names[i]]],
                       ),
                   ],
                 ),
@@ -115,10 +123,9 @@ class _AddCutsState extends State<_AddCuts> {
         ),
         FilledButton(
           key: const Key('add-ok'),
-          onPressed: clashes.isEmpty && cells.isNotEmpty
-              ? () =>
-                    Navigator.of(context)
-                        .pop([for (final id in cells) _cuts.valueOf(id)])
+          // Something to add besides the red ones (skipped, said after).
+          onPressed: clashes.length < cells.length
+              ? () => Navigator.of(context).pop(names)
               : null,
           child: Text(S.ok.t),
         ),
