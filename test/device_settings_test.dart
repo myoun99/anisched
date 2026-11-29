@@ -55,12 +55,12 @@ void main() {
     expect(loadDeviceSettings(tmp.path).shortcuts(apple: false), {
       ShortcutAction.undo: ['Ctrl+Z'],
       ShortcutAction.redo: ['Ctrl+Shift+Z', 'Ctrl+Y'],
-      ShortcutAction.newDocument: ['Ctrl+N'],
-      ShortcutAction.open: ['Ctrl+O'],
-      ShortcutAction.save: ['Ctrl+S'],
-      ShortcutAction.saveAs: ['Ctrl+Shift+S'],
+      ShortcutAction.fileNew: ['Ctrl+N'],
+      ShortcutAction.fileOpen: ['Ctrl+O'],
+      ShortcutAction.fileSave: ['Ctrl+S'],
+      ShortcutAction.fileSaveAs: ['Ctrl+Shift+S'],
     });
-    expect(s.shortcuts(apple: true)[ShortcutAction.saveAs], ['Cmd+Shift+S']);
+    expect(s.shortcuts(apple: true)[ShortcutAction.fileSaveAs], ['Cmd+Shift+S']);
   });
 
   test('ruler rows per chart: all on by default, a choice '

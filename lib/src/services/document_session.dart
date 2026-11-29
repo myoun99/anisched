@@ -93,7 +93,10 @@ abstract interface class DocumentSessionBase {
   Future<void> flush();
 
   /// Writes the working database to the bound document when dirty.
-  Future<void> save();
+  ///
+  /// The user's own Save writes with [force] even when nothing changed
+  /// (유저 2026-11-29): export, the write and its size check, as always.
+  Future<void> save({bool force = false});
 
   /// Writes to [ref] (a place the user just picked) and binds to it.
   Future<void> saveAs(DocumentRef ref);
@@ -125,6 +128,13 @@ abstract interface class DocumentSessionBase {
 
   /// Drops [ref] from the recent list.
   void forgetRecent(DocumentRef ref);
+
+  /// Whether [ref] cannot be reached as it is — the grant or bookmark is
+  /// gone, the provider refuses, it is not where it was — asked of the
+  /// platform (reopen, then stat) without reading it. The recent row's
+  /// [RecentDocument.needsReconnect] follows the answer. For the recent
+  /// menu as it opens, once per row.
+  Future<bool> needsReconnect(DocumentRef ref);
 
   /// Stops listening and autosaving. Call [flush] first to save.
   Future<void> close();

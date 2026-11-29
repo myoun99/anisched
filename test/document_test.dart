@@ -258,6 +258,35 @@ void main() {
       await d.stop();
     });
 
+    test('the reconnect check asks the platform; the recent row '
+        'follows', () async {
+      final d = await Device.start('${tmp.path}/d1');
+      final ref = refAt('mine.anisched');
+      await d.session.saveAs(ref);
+      bool flagged() => d.session.recents.single.needsReconnect;
+      expect(await d.session.needsReconnect(ref), isFalse);
+      File(ref.location).renameSync('${ref.location}.away');
+      expect(await d.session.needsReconnect(ref), isTrue);
+      expect(flagged(), isTrue);
+      File('${ref.location}.away').renameSync(ref.location);
+      expect(await d.session.needsReconnect(ref), isFalse);
+      expect(flagged(), isFalse);
+      await d.stop();
+    });
+
+    test('Save by hand writes even with nothing changed', () async {
+      final d = await Device.start('${tmp.path}/d1');
+      final ref = refAt('mine.anisched');
+      await d.session.saveAs(ref);
+      File(ref.location).deleteSync();
+      await d.session.save(); // the autosave's: nothing to do
+      expect(File(ref.location).existsSync(), isFalse);
+      await d.session.save(force: true);
+      expect(File(ref.location).existsSync(), isTrue);
+      expect(d.session.fingerprint!.hash, hashFileSync(ref.location));
+      await d.stop();
+    });
+
     test('autosaves a moment after the last edit', () async {
       final d = await Device.start(
         '${tmp.path}/d1',
