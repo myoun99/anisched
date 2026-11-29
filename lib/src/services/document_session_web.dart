@@ -79,7 +79,7 @@ class BrowserDocumentSession implements DocumentSessionBase {
   Future<void> flush() => flushSqlite();
 
   @override
-  Future<void> save() => flushSqlite();
+  Future<void> save({bool force = false}) => flushSqlite();
 
   @override
   Future<void> saveAs(DocumentRef ref) async {
@@ -142,6 +142,10 @@ class BrowserDocumentSession implements DocumentSessionBase {
     ];
     _emit(DocumentChange.state);
   }
+
+  /// A browser reaches a file only through a fresh pick: always.
+  @override
+  Future<bool> needsReconnect(DocumentRef ref) async => true;
 
   @override
   Future<void> close() async {
