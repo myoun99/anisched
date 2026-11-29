@@ -110,4 +110,53 @@ void main() {
       }
     });
   }
+
+  // Today's estimate (유저 2026-11-29, data v23): the cards whose stretch
+  // takes in today, above 「곧 마감」, each with today's share, its cuts
+  // left and the stretch's end; the first tile adds the planned total.
+  for (final size in const [Size(1280, 800), Size(390, 844)]) {
+    testWidgets('at $size the cards planned today show above due soon', (
+      t,
+    ) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final store = sampleCatalogue(now);
+      final g = store.partGroups().first;
+      store.addPlanSpan(
+        g.key,
+        DateTime(2026, 11, 26),
+        DateTime(2026, 11, 30, 23, 59),
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: AppShell(
+            initialView: AppView.dashboard,
+            reader: SyncCatalogueReader(store),
+            store: store,
+            clock: () => now,
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump();
+      final plan = store.dashboard().todayPlan;
+      expect(plan.map((p) => p.group.key), contains(g.key));
+      final line = find.byKey(Key('dash-plan-${g.key}'));
+      expect(line, findsOneWidget);
+      final p = plan.firstWhere((p) => p.group.key == g.key);
+      expect(textIn(t, 'dash-plan-${g.key}'), contains('/ ${p.remaining}'));
+      expect(textIn(t, 'dash-plan-${g.key}'), contains(formatDate(p.spanEnd)));
+      // Above 「곧 마감」.
+      final due = find.byKey(const Key('dash-due'));
+      if (due.evaluate().isNotEmpty) {
+        expect(
+          t.getRect(find.byKey(const Key('dash-plan'))).top,
+          lessThan(t.getRect(due).top + 1),
+        );
+      }
+      expect(textIn(t, 'dash-ask'), contains('예정'));
+    });
+  }
 }

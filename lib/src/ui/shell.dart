@@ -886,6 +886,26 @@ class _AppShellState extends State<AppShell> {
   });
 
   /// A work bar's end dragged: the user's own start and end.
+  /// A stretch of [g]'s estimate, [start] to [end] (whole days), in
+  /// [lane] when given.
+  void _addSpan(PartGroup g, DateTime start, DateTime end, {int? lane}) =>
+      _write((store) {
+        final a = _startOf(start);
+        store.addPlanSpan(
+          g.key,
+          a,
+          _endOf(end.isBefore(a) ? start : end),
+          lane: lane,
+        );
+      });
+
+  void _updateSpan(int id, DateTime start, DateTime end) => _write((store) {
+    final a = _startOf(start);
+    store.updatePlanSpan(id, a, _endOf(end.isBefore(a) ? start : end));
+  });
+
+  /// A bar with no stretch (a card the estimate has not reached: its
+  /// production dates stand in) given dates: the card's one stretch.
   void _plan(PartGroup g, DateTime start, DateTime end) => _write((store) {
     final a = _startOf(start);
     // An end picked before the start ends on the start day.
@@ -941,7 +961,11 @@ class _AppShellState extends State<AppShell> {
       onDue: writable ? _setDue : null,
       onHold: writable ? (g) => unawaited(_toggleHold(g.tasks)) : null,
       onKickoff: writable ? _setKickoff : null,
-      onPlan: writable ? _plan : null,
+      onSpan: writable ? _updateSpan : null,
+      onAddSpan: writable ? _addSpan : null,
+      onRemoveSpan: writable
+          ? (id) => _write((s) => s.deletePlanSpan(id))
+          : null,
       revisionsOf: widget.reader == null ? null : _revisions,
       onEditRevision: writable ? _editRevision : null,
       onAddCuts: writable ? (g) => unawaited(_addCuts(g)) : null,
@@ -1004,6 +1028,9 @@ class _AppShellState extends State<AppShell> {
             : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
+        onDropCard: writable
+            ? (g, lane, a, b) => _addSpan(g, a, b, lane: lane)
+            : null,
         onSpan: writable
             ? (id, a, b) => _write(
                 (s) => s.updatePlanSpan(

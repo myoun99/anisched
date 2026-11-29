@@ -90,6 +90,14 @@ enum S {
   dashAsk('To do today', '今日の分', '오늘 할 컷', "À faire aujourd'hui", '今天要做'),
   dashHanded('Done today', '今日の完了', '오늘 완료', "Terminés aujourd'hui", '今天完成'),
   dashWorked('Worked today', '今日の作業', '오늘 작업', "Travail aujourd'hui", '今天工作'),
+  dashTodayPlan(
+    'Planned today',
+    '今日の作業予定',
+    '오늘 작업 예정',
+    "Prévu aujourd'hui",
+    '今天计划',
+  ),
+  dashPlanned('planned', '予定', '예정', 'prévu', '计划'),
   dashDue('Due soon', 'もうすぐ締切', '곧 마감', 'Bientôt dus', '即将截止'),
   dashAgenda(
     'Today · tomorrow',
@@ -393,7 +401,6 @@ enum S {
   // Registration.
   addCut('Add cut', 'カット追加', '컷 추가', 'Ajouter un cut', '添加 cut'),
   cutName('Cut name', 'カット名', '컷 이름', 'Nom du cut', 'cut 名'),
-  registered('{n} added', '{n}件登録', '{n}건 등록', '{n} ajoutés', '已登记 {n} 项'),
   episode('Episode', '話数', '화수', 'Épisode', '集数'),
   roles('Roles', '担当', '담당', 'Rôles', '负责'),
   stagesN('{n} stages', '工程 {n}', '공정 {n}개', '{n} étapes', '{n} 个工序'),
@@ -406,7 +413,6 @@ enum S {
     'Cuts à enregistrer',
     '要登记的镜头',
   ),
-  kickoff('Start', '着手', '착수', 'Début', '开工'),
   takeOut('Remove', '外す', '빼기', 'Retirer', '移除'),
   shared('Shared', '兼用', '겸용', 'Partagé', '兼用'),
   unshare('Unshare', '兼用解除', '겸용 풀기', 'Dissocier', '取消兼用'),
@@ -431,6 +437,8 @@ enum S {
   rulerMonth('Month', '月', '월', 'Mois', '月'),
   rulerWeekday('Weekday', '曜日', '요일', 'Jour', '星期'),
   more('More', 'その他', '더 보기', 'Plus', '更多'),
+  cardTray('Cards to place', '配置するカード', '카드 트레이', 'Cartes à placer', '待排卡片'),
+  addSpan('Add a stretch', '期間を追加', '구간 추가', 'Ajouter une période', '添加时段'),
   numberClashes(
     '{n} numbers clash',
     '番号の重複 {n}件',

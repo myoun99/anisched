@@ -298,12 +298,7 @@ void colourTests() {
       isNot(ground),
       reason: 'two months side by side differ',
     );
-    // A grid line where December starts (a merged cell's edge), as a
-    // sheet's (유저 2026-11-29).
-    expect(
-      pixel(bytes, width.toInt(), cell.from.round(), y0 + 6),
-      isNot(ground),
-    );
+    // (The grid line at December's edge is ruler_grid_test's.)
     final xs = <int>[];
     for (var x = cell.from.ceil() + 2; x < cell.to.floor() - 2; x++) {
       // Inside the row's top and bottom grid lines.

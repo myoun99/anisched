@@ -228,6 +228,118 @@ class _ChartBarState extends State<ChartBar> {
     return widget.wrapBody?.call(face) ?? face;
   }
 
+  /// The bar over the days in sight, [lo]..[hi] (an end past them is cut:
+  /// the bar goes on past the edge, in the next days or month), drawn
+  /// from [left], [width] wide, days [dw] wide.
+  Widget _place(double lo, double hi, double left, double width, double dw) {
+    // The part in sight, lo..hi; an end past it is cut (the bar
+    // goes on past the edge, in the next days or month).
+    final from = left < lo ? lo : left;
+    final to = left + width > hi ? hi : left + width;
+    if (to <= from) return const SizedBox.shrink();
+    final cutStart = left < lo - 0.5;
+    final cutEnd = left + width > hi + 0.5;
+    final grips = widget.onDates != null;
+    final span = to - from;
+    // A grip is a corner of the bar, inside it whatever its length
+    // (Anicel's run edges), in its top or bottom third: the start at
+    // the bottom left, the end at the top right, the move at the top
+    // left. The label has the middle third, end to end, so no grip
+    // ever covers it.
+    final grip = span < BarGrip.maxWidth ? span : BarGrip.maxWidth;
+    Widget? endOf(BarEdge edge, bool cut) => cut
+        ? CutMark(edge: edge, width: grip, ink: _ink(context))
+        : grips
+        ? _handle(edge, grip)
+        : null;
+    final startEnd = endOf(BarEdge.start, cutStart);
+    final endEnd = endOf(BarEdge.end, cutEnd);
+    // The move grip: only with both ends in sight (a cut bar moves
+    // from the window where it starts).
+    final move = grips && !cutStart && !cutEnd && span >= 2 * grip
+        ? _handle(BarEdge.whole, grip)
+        : null;
+    const third = BarGrip.height;
+    const r = Radius.circular(4);
+    final coloured = DecoratedBox(
+      key: const Key('bar-face'),
+      decoration: BoxDecoration(
+        color: widget.color,
+        // A cut end is square: the bar goes on past it.
+        borderRadius: BorderRadius.horizontal(
+          left: cutStart ? Radius.zero : r,
+          right: cutEnd ? Radius.zero : r,
+        ),
+        // A faint edge keeps near-white bars (LO) visible.
+        border: widget.outline == null
+            ? Border.all(color: barInk.withValues(alpha: 0.18))
+            : Border.all(color: widget.outline!, width: 1.5),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _face(label: span >= BarGrip.minLabel),
+          if (startEnd != null)
+            Positioned(
+              left: 0,
+              bottom: 0,
+              width: grip,
+              height: third,
+              child: startEnd,
+            ),
+          if (move != null)
+            Positioned(
+              left: 0,
+              top: 0,
+              width: grip,
+              height: third,
+              child: move,
+            ),
+          if (endEnd != null)
+            Positioned(
+              right: 0,
+              top: 0,
+              width: grip,
+              height: third,
+              child: endEnd,
+            ),
+        ],
+      ),
+    );
+    final bar = Opacity(
+      opacity: _edge != null ? 0.4 : (widget.faded ? 0.35 : 1),
+      child: coloured,
+    );
+    final x0 = from;
+    final press = widget.onLongPressDay;
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned(
+          left: x0,
+          width: span,
+          top: ChartBoard.barTop,
+          height: ChartBoard.barHeight,
+          child: widget.onTap == null && press == null
+              ? bar
+              : GestureDetector(
+                  key: const Key('bar-tap'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTap,
+                  onLongPressStart: press == null
+                      ? null
+                      : (d) => press(
+                          widget.window.dayAt(
+                            ((x0 + d.localPosition.dx) / dw).floor(),
+                          ),
+                        ),
+                  child: bar,
+                ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ChartPaints.barBuilds++;
@@ -239,115 +351,6 @@ class _ChartBarState extends State<ChartBar> {
         final e = chartDay(widget.end);
         final left = widget.window.indexOf(s) * dw;
         final width = (e.difference(s).inDays + 1) * dw;
-        Widget place(double lo, double hi) {
-          // The part in sight, lo..hi; an end past it is cut (the bar
-          // goes on past the edge, in the next days or month).
-          final from = left < lo ? lo : left;
-          final to = left + width > hi ? hi : left + width;
-          if (to <= from) return const SizedBox.shrink();
-          final cutStart = left < lo - 0.5;
-          final cutEnd = left + width > hi + 0.5;
-          final grips = widget.onDates != null;
-          final span = to - from;
-          // A grip is a corner of the bar, inside it whatever its length
-          // (Anicel's run edges), in its top or bottom third: the start at
-          // the bottom left, the end at the top right, the move at the top
-          // left. The label has the middle third, end to end, so no grip
-          // ever covers it.
-          final grip = span < BarGrip.maxWidth ? span : BarGrip.maxWidth;
-          Widget? endOf(BarEdge edge, bool cut) => cut
-              ? CutMark(edge: edge, width: grip, ink: _ink(context))
-              : grips
-              ? _handle(edge, grip)
-              : null;
-          final startEnd = endOf(BarEdge.start, cutStart);
-          final endEnd = endOf(BarEdge.end, cutEnd);
-          // The move grip: only with both ends in sight (a cut bar moves
-          // from the window where it starts).
-          final move = grips && !cutStart && !cutEnd && span >= 2 * grip
-              ? _handle(BarEdge.whole, grip)
-              : null;
-          const third = BarGrip.height;
-          const r = Radius.circular(4);
-          final coloured = DecoratedBox(
-            key: const Key('bar-face'),
-            decoration: BoxDecoration(
-              color: widget.color,
-              // A cut end is square: the bar goes on past it.
-              borderRadius: BorderRadius.horizontal(
-                left: cutStart ? Radius.zero : r,
-                right: cutEnd ? Radius.zero : r,
-              ),
-              // A faint edge keeps near-white bars (LO) visible.
-              border: widget.outline == null
-                  ? Border.all(color: barInk.withValues(alpha: 0.18))
-                  : Border.all(color: widget.outline!, width: 1.5),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _face(label: span >= BarGrip.minLabel),
-                if (startEnd != null)
-                  Positioned(
-                    left: 0,
-                    bottom: 0,
-                    width: grip,
-                    height: third,
-                    child: startEnd,
-                  ),
-                if (move != null)
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    width: grip,
-                    height: third,
-                    child: move,
-                  ),
-                if (endEnd != null)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    width: grip,
-                    height: third,
-                    child: endEnd,
-                  ),
-              ],
-            ),
-          );
-          final bar = Opacity(
-            opacity: _edge != null ? 0.4 : (widget.faded ? 0.35 : 1),
-            child: coloured,
-          );
-          final x0 = from;
-          final press = widget.onLongPressDay;
-          return Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              Positioned(
-                left: x0,
-                width: span,
-                top: ChartBoard.barTop,
-                height: ChartBoard.barHeight,
-                child: widget.onTap == null && press == null
-                    ? bar
-                    : GestureDetector(
-                        key: const Key('bar-tap'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.onTap,
-                        onLongPressStart: press == null
-                            ? null
-                            : (d) => press(
-                                widget.window.dayAt(
-                                  ((x0 + d.localPosition.dx) / dw).floor(),
-                                ),
-                              ),
-                        child: bar,
-                      ),
-              ),
-            ],
-          );
-        }
-
         // The edges in sight move with the part-day slide: a bar that
         // reaches either one follows it frame by frame, the rest never.
         final slide = context
@@ -355,11 +358,18 @@ class _ChartBarState extends State<ChartBar> {
             ?.slide;
         final shown = widget.window.shown * dw;
         if (slide == null || (left >= dw && left + width <= shown)) {
-          return place(0, slide == null ? box.maxWidth : shown + dw);
+          return _place(
+            0,
+            slide == null ? box.maxWidth : shown + dw,
+            left,
+            width,
+            dw,
+          );
         }
         return ValueListenableBuilder<double>(
           valueListenable: slide,
-          builder: (context, f, _) => place(f * dw, shown + f * dw),
+          builder: (context, f, _) =>
+              _place(f * dw, shown + f * dw, left, width, dw),
         );
       },
     );

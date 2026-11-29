@@ -106,6 +106,11 @@ class ChartBoard extends StatefulWidget {
   final double labelWidth;
   final int rowCount;
 
+  /// The board's drag-preview layer, for a drop target among its rows
+  /// (a tray card over a lane): set it to show where a bar would land.
+  static ValueNotifier<ChartDrag?>? previewOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_DragScope>()?.drag;
+
   /// The header's left cell, over the row labels, as tall as the ruler:
   /// the chart's tools ([CornerTools]), or a month band's name.
   final Widget? corner;
