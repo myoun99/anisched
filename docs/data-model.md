@@ -399,6 +399,18 @@
 - 읽기: `roles()` → `RoleRow`(id · name · seedKey · stages), `presets()` → `PresetRow`(id · name · seedKey · isDefault).
 - 이행: v24 가 심은 이름과 같은 행에 키를 붙임(유저가 같은 이름으로 만든 행도 키를 받음 — 파일로는 구별 불가, 보이는 뜻은 같음).
 
+## 신 (v26, 유저 2026-11-29)
+
+- 신마다 컷 번호가 1부터인 작품만 켬: `works.scenes`(작품 설정 — 한 번 켜면 그 작품의 모든 화) · `workUsesScenes` / `setWorkUsesScenes`.
+- 컷 = **(신, 번호)**: `cuts.scene`(NULL = 신 없음). 값 저장은 번호와 같은 규칙(`storedScene`: `S1` · `s01` · `1` → `1`, `S12a` → `12A`).
+  살아 있는 컷 유일 인덱스가 (화, 신, 번호). 신 없는 작품은 전과 완전히 같음.
+- 표기 `S1 C001`(`cutShown`) — `TaskRow.cutNumber` · 겸용 라벨(`S1 C004-005`) · 범위(`S1 C001~S1 C003`) · 통계 잎 이름이 모두 이걸 씀.
+  따로 필요하면 `TaskRow.scene` · `CutRow.scene`(저장값).
+- 순서: 화 안에서 신 → 번호(`cutSortKeyIn`).
+- 등록: 신 블록마다 `CutDraft(scene: 'S1', start:, count:)` 하나 — `register` 를 블록마다 부름(결번 · 이름 바꾸기 · 겸용은 블록 안에서).
+  `registrationPreview` · 재사용/충돌 판정 · `addCuts(scene:)` · `addCut(scene:)` · `removeCuts(scene:)` · 카드 `addCutsToUnit(scene:)` 모두 (신, 번호) 기준.
+- 관계: 파트는 신과 따로(한 파트에 여러 신 가능). 겸용은 store 가 막지 않음 — 다른 신끼리 묶으면 라벨이 `S1 C004-S2 C001` 로 길어짐(UI 가 같은 신만 권장).
+
 ## 컷 아닌 일 = 항목 (v25, 유저 2026-11-29)
 
 - 콘티(화당 **한 건 이상** — A파트 콘티 · B파트 콘티) · 캐릭터디자인(캐릭터마다)처럼 컷 단위가 아닌 일은 **항목**(`items`):
@@ -538,6 +550,8 @@
     `CellClash(twice:)`(그 컷에 고른 공정이 **전부** 이미 있음, 또는 칸 이름이 그리드에 두 번). `register` 도 이걸 씀.
   - 충돌 칸은 **건너뛰고 나머지만 등록**(유저 2026-11-29). `register` → `Registered`(`tasks` 새 task id · `skipped` 건너뛴 칸 이름) — UI 가 등록 뒤 짧게 알림.
     건너뛴 칸이 낀 겸용 쌍은 묶지 않음. (`CutNameClash` 는 없어짐.)
+  - **카드의 「컷 추가」도 같은 규칙**(`addCutsToUnit(store, 카드, 이름들)` → `Registered`, 미리 보기 `unitAddPreview(store, 카드, 이름들)` —
+    둘 다 `register` · `registrationPreview` 를 그 카드 공정 하나로 부름). 새 컷은 카드의 파트로, 파트 없는 카드면 카드의 마감·착수를 task 에.
   - 파트: 재사용 컷은 **원래 파트에 그대로**(컷은 한 파트에만). 등록 파트 라벨은 새 컷에만.
   - 날짜: 새 카드(파트×공정)는 이번 등록 날짜(착수 없으면 오늘). 이미 일이 있던 카드는 **이번에 준 날짜만** 덮고 비워 둔 건 그대로.
   - 겸용 · 번호 정규화 · 컷 순서는 그대로 적용.

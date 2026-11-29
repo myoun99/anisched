@@ -61,6 +61,7 @@ CREATE TABLE work_intervals (
   const Migration(23, _v23PlanSpans),
   const Migration(24, _v24SeedKeys),
   const Migration(25, _v25Items),
+  const Migration(26, _v26Scenes),
 ];
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
@@ -225,6 +226,27 @@ ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1;''');
 /// cuts' own plans, which the card showed as one bar from the earliest
 /// start to the latest end, become that one card span.
 /// `part_stage_plans` and the tasks' `plan_*` columns stay, unused.
+/// 유저 2026-11-29: scenes (신). A work that numbers its cuts by scene —
+/// `S1 C001`, `S2 C001`, every scene from 1 again — turns scenes on
+/// (`works.scenes`); its cuts carry their scene (`cuts.scene`, the value
+/// as for numbers: `S12a` → `12A`; NULL = no scene). A cut is its scene
+/// and number: the live-number index takes the scene in. Works without
+/// scenes are as before.
+void _v26Scenes(CommonDatabase db) {
+  for (final sql in const [
+    'ALTER TABLE works ADD COLUMN scenes INTEGER NOT NULL DEFAULT 0 '
+        'CHECK (scenes IN (0, 1));',
+    'ALTER TABLE cuts ADD COLUMN scene TEXT;',
+    'DROP INDEX cuts_live_number;',
+    '''
+CREATE UNIQUE INDEX cuts_live_number
+  ON cuts(episode_id, COALESCE(scene, ''), number)
+  WHERE archived_at IS NULL;''',
+  ]) {
+    db.execute(sql);
+  }
+}
+
 /// 유저 2026-11-29: work that is not per cut — 콘티 for an episode (one or
 /// more: A파트 콘티 · B파트 콘티), 캐릭터디자인 per character — is a list of
 /// named **items**. The storyboards become `items`, each of one stage
