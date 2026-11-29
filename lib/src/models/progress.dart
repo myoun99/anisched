@@ -117,6 +117,7 @@ class TaskRow {
     this.itemId,
     this.itemLabel,
     this.scene,
+    this.note,
     this.partId,
     this.partLabel,
     this.plannedCutCount,
@@ -183,6 +184,9 @@ class TaskRow {
   final int? cutId;
   final String? cutNumber;
   final int? lengthMs;
+
+  /// The task's memo, if any.
+  final String? note;
 
   /// The cut's scene (stored value), null without scenes; [cutNumber]
   /// already reads with it (`S1 C001`).

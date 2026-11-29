@@ -107,6 +107,8 @@ void main() {
       expect(store.cuts(ep).map((c) => c.scene), ['1', '2']);
       expect(store.removeCuts(ep, ['C001'], scene: 'S2'), isEmpty);
       expect(store.cuts(ep).map((c) => c.scene), ['1']);
+      // The archive names the cut with its scene.
+      expect(store.archived().single.label, '#01 S2 C001');
     });
   });
 }

@@ -421,12 +421,24 @@ Registered register(CatalogueStore store, RegistrationDraft d) {
 /// Registering work that is not per cut (유저 2026-11-29): the named
 /// items of one stage in one episode — 콘티 (A파트 콘티 · B파트 콘티), the
 /// characters of 캐릭터디자인.
+/// One line of an [ItemDraft]: the item's name, and its own rate and memo
+/// when the register screen gives them (유저 2026-11-29).
+class ItemEntry {
+  const ItemEntry(this.label, {this.rate, this.memo});
+
+  final String label;
+
+  /// The task's own rate, over the episode's for the stage.
+  final Rate? rate;
+  final String? memo;
+}
+
 class ItemDraft {
   ItemDraft({
     required this.workId,
     required this.episodeId,
     required this.stage,
-    required this.labels,
+    required this.items,
     this.kickoffAt,
     this.dueAt,
   });
@@ -437,14 +449,14 @@ class ItemDraft {
   /// The stage's name; made (as an item stage) when the work lacks it.
   final String stage;
 
-  /// One item per line, in order; blank lines are left out.
-  final List<String> labels;
+  /// One item per line, in order; blank names are left out.
+  final List<ItemEntry> items;
   final DateTime? kickoffAt;
   final DateTime? dueAt;
 }
 
-/// Saves [d]: an item and its task per label, each with the kickoff
-/// (today when none) and deadline. A label the episode × stage already
+/// Saves [d]: an item and its task per entry, each with the kickoff
+/// (today when none), deadline, and the entry's own rate and memo. A label the episode × stage already
 /// has with work, or that comes twice, is skipped and named back; an
 /// existing item without work is given it.
 Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
@@ -457,8 +469,8 @@ Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
   final seen = <String>{};
   final tasks = <int>[];
   final skipped = <String>[];
-  for (final raw in d.labels) {
-    final label = raw.trim();
+  for (final entry in d.items) {
+    final label = entry.label.trim();
     if (label.isEmpty) continue;
     final known = have[label];
     if (!seen.add(label) || (known?.hasWork ?? false)) {
@@ -466,7 +478,13 @@ Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
       continue;
     }
     final item = known?.id ?? store.addItem(d.episodeId, stage, label);
-    final task = store.addTask(stage, itemId: item, dueAt: d.dueAt);
+    final task = store.addTask(
+      stage,
+      itemId: item,
+      dueAt: d.dueAt,
+      rate: entry.rate,
+    );
+    if (entry.memo case final memo?) store.setTaskNote(task, memo);
     store.setTaskKickoff(task, d.kickoffAt ?? store.clock());
     tasks.add(task);
   }
