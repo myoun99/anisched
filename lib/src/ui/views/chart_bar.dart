@@ -85,6 +85,7 @@ class ChartBar extends StatefulWidget {
     required this.start,
     required this.end,
     required this.color,
+    this.stage,
     this.label,
     this.textColor,
     this.onDates,
@@ -110,6 +111,12 @@ class ChartBar extends StatefulWidget {
   final DateTime start;
   final DateTime end;
   final Color color;
+
+  /// The stage's name, first on the bar and bold (every bar, 유저
+  /// 2026-11-29); kept to the last when the bar is tight.
+  final String? stage;
+
+  /// More words after [stage].
   final String? label;
   final Color? textColor;
   final bool faded;
@@ -212,16 +219,22 @@ class _ChartBarState extends State<ChartBar> {
     final face = SizedBox.expand(
       child: Align(
         alignment: Alignment.centerLeft,
-        child: widget.label == null || !label
+        child: !label || (widget.stage == null && widget.label == null)
             ? null
-            : FitText(
-                widget.label!,
-                tooltip: widget.wrapBody == null,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: widget.textColor,
+            : FitText.rich(
+                TextSpan(
+                  children: [
+                    if (widget.stage case final st?)
+                      TextSpan(
+                        text: st,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    if (widget.label case final l?)
+                      TextSpan(text: widget.stage == null ? l : '  $l'),
+                  ],
                 ),
+                tooltip: widget.wrapBody == null,
+                style: TextStyle(fontSize: 11, color: widget.textColor),
               ),
       ),
     );

@@ -226,7 +226,7 @@ class _SettingsViewState extends State<SettingsView> {
     );
     final workLines = _Group(
       icon: Icons.view_timeline_outlined,
-      title: S.viewWork.t,
+      title: S.myPlan.t,
       children: [
         // Lanes are added and named in the work tab's header now.
         _Field(

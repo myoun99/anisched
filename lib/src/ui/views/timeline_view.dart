@@ -361,7 +361,7 @@ class _TimelineViewState extends State<TimelineView> {
           end: end,
           color: stageColor(g.stageName),
           textColor: barInk,
-          label: stage ? stageText(g.stageName) : null,
+          stage: stageText(g.stageName),
           faded: handed || (g.waiting > 0 && g.inHand == 0),
           onDates: onSchedule == null ? null : (s, e) => onSchedule(g, s, e),
           // A tap on the bar opens the row (as the work tab's bars do).

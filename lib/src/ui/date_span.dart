@@ -4,7 +4,7 @@ import 'fit_text.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Two dates as one span: a word before it (「스케줄」, 「작업 예상」), then
+/// Two dates as one span: a word before it (「스케줄」, 「작업 예정」), then
 /// one pill holding [start] → [end], the start on the left, and [trailing]
 /// after the end (the deadline's round). Each date is its own button
 /// (given here). One widget for every unit's details and the register

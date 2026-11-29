@@ -58,8 +58,8 @@ enum AppView {
   // First on the bar, as an icon (유저 2026-11-28).
   dashboard(S.viewDashboard, Icons.dashboard_outlined),
   list(S.viewList),
-  timeline(S.viewTimeline),
-  work(S.viewWork),
+  timeline(S.plannedDates),
+  work(S.myPlan),
   register(S.viewRegister),
   stats(S.viewStats),
   settings(S.viewSettings);
@@ -1099,11 +1099,20 @@ class _AppShellState extends State<AppShell> {
         onUndo: _undo,
         onRegister: writable
             ? (draft) {
-                var n = 0;
-                _write((s) => n = register(s, draft).tasks.length);
-                return n;
+                var done = (tasks: <int>[], skipped: <String>[]);
+                _write((s) => done = register(s, draft));
+                return done;
               }
             : null,
+        preview: switch (widget.store) {
+          final store? => (episode, cuts, stages) => registrationPreview(
+            store,
+            episodeId: episode,
+            cuts: cuts,
+            stages: stages,
+          ),
+          null => null,
+        },
       ),
       AppView.stats => StatsView(
         now: now,
