@@ -286,4 +286,40 @@ void main() {
     expect(() => store.removeLane(0), throwsStateError);
     expect(() => store.renameLane(3, 'x'), throwsRangeError);
   });
+
+  // 유저 2026-11-29: bars sharing a row split only where they overlap.
+  group('rowTracks', () {
+    DateTime d(int day) => DateTime(2026, 11, day);
+    test('no overlap: every bar keeps the whole row', () {
+      final t = rowTracks([Span('a', d(1), d(3)), Span('b', d(4), d(6))]);
+      expect(t, {'a': (track: 0, of: 1), 'b': (track: 0, of: 1)});
+    });
+    test('an overlapping run shares the row; a bar apart keeps it all', () {
+      final t = rowTracks([
+        Span('lo', d(1), d(5)),
+        Span('key', d(4), d(9)),
+        Span('ad', d(8), d(10)),
+        Span('late', d(20), d(22)),
+      ]);
+      // lo · key · ad overlap in a chain: two tracks are enough (ad
+      // goes back on lo's track once lo has ended), as layoutLanes does.
+      expect(t['lo'], (track: 0, of: 2));
+      expect(t['key'], (track: 1, of: 2));
+      expect(t['ad'], (track: 0, of: 2));
+      expect(t['late'], (track: 0, of: 1));
+    });
+    test('three at once: three tracks', () {
+      final t = rowTracks([
+        Span('a', d(1), d(5)),
+        Span('b', d(2), d(5)),
+        Span('c', d(3), d(5)),
+      ]);
+      expect({for (final v in t.values) v.of}, {3});
+      expect({for (final v in t.values) v.track}, {0, 1, 2});
+    });
+    test('touching ends (one ends the day before the other) do not split', () {
+      final t = rowTracks([Span('a', d(1), d(3)), Span('b', d(4), d(5))]);
+      expect(t['a']!.of, 1);
+    });
+  });
 }
