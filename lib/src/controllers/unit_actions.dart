@@ -6,6 +6,7 @@ library;
 import '../models/catalogue.dart';
 import '../models/progress.dart';
 import '../services/catalogue_store.dart';
+import 'registration.dart';
 
 /// Where a unit's deadline lives: the part × stage, or each task's own
 /// (loose cuts, a storyboard).
@@ -129,29 +130,54 @@ void applyBundleEdit(CatalogueStore store, TaskRow t, BundleEdit e) {
   }
 }
 
-/// Adds the cuts [names] to unit [g]'s episode — in its part, if any —
-/// each with a task for [g]'s stage under [g]'s deadline and production
-/// start: a part's new tasks follow the part's own; loose cuts get them
-/// on each task. Returns the numbers skipped as already there.
-List<String> addCutsToUnit(
+/// What adding the cuts [names] to card [g] would do with each, as the
+/// register screen judges it ([registrationPreview], one stage — [g]'s):
+/// a new cut, a cut the episode has that takes [g]'s stage ([CellReuse]),
+/// or one that has it already ([CellClash]). Keyed by the names.
+Map<String, CellPlan> unitAddPreview(
+  CatalogueStore store,
+  PartGroup g,
+  List<String> names,
+) => registrationPreview(
+  store,
+  episodeId: g.episodeId,
+  cuts: _draftOf(names),
+  stages: [g.stageName],
+);
+
+/// Adds the cuts [names] to card [g] by the register screen's rule
+/// ([register], 유저 2026-11-29): a new cut joins [g]'s part, if any; a cut
+/// the episode has takes [g]'s stage where it lies; one that has it
+/// already is skipped. New work keeps the card's dates — a part's follow
+/// the part's own; loose cuts get [g]'s deadline and start on each task.
+Registered addCutsToUnit(
   CatalogueStore store,
   PartGroup g,
   List<String> names,
 ) {
-  final (:added, :skipped) = store.addCuts(
-    g.episodeId,
-    names,
-    partId: g.partId,
-  );
-  if (g.kind == GroupKind.part) {
-    store.addTasksForStages([g.stageId], partId: g.partId);
-  } else {
-    for (final cut in added) {
-      final id = store.addTask(g.stageId, cutId: cut, dueAt: g.dueAt);
-      if (g.kickoffAt case final k?) store.setTaskKickoff(id, k);
-    }
+  if (g.kind == GroupKind.items) {
+    throw ArgumentError.value(g.key, 'g', 'an items card has no cuts');
   }
-  return skipped;
+  final loose = g.kind == GroupKind.noPart;
+  return register(
+    store,
+    RegistrationDraft(
+      workId: g.workId,
+      episodeId: g.episodeId,
+      partLabel: g.partLabel,
+      stages: [g.stageName],
+      cuts: _draftOf(names),
+      kickoffAt: loose ? g.kickoffAt : null,
+      dueAt: loose ? g.dueAt : null,
+    ),
+  );
+}
+
+/// [names] as a grid with no numbered run: each name its own cell.
+CutDraft _draftOf(List<String> names) {
+  final d = CutDraft(count: 0);
+  names.forEach(d.add);
+  return d;
 }
 
 /// The picked tasks' cuts, once each, in the order picked (storyboard
