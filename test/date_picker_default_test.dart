@@ -71,9 +71,37 @@ void main() {
     final store = await pumpAt(t, AppView.list);
     final g = pick(store.partGroups());
     await open(t, AppView.list, g);
-    expect(
-      await openedOn(t, 'details-plan-start-${g.key}'),
-      day(DateTime.now()),
-    );
+    // No estimate yet: its 「+」 picks a new stretch's start.
+    expect(await openedOn(t, 'span-add-${g.key}'), day(DateTime.now()));
+  });
+
+  // The estimate's stretches (유저 2026-11-29): a 「+」 adds one, picking
+  // its start then its end; a × takes it away.
+  testWidgets('the 「+」 adds a stretch and its × takes it away', (t) async {
+    final store = await pumpAt(t, AppView.list);
+    final g = pick(store.partGroups());
+    await open(t, AppView.list, g);
+    expect(find.byKey(Key('span-work-${g.key}')), findsNothing);
+    await t.tap(find.byKey(Key('span-add-${g.key}')));
+    await t.pump();
+    // Start: the picker's own day (today), confirmed; the end opens on it.
+    await t.tap(find.text('OK'));
+    await t.pump();
+    final end = t.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect(end.initialDate, day(DateTime.now()));
+    await t.tap(find.text('OK'));
+    await t.pump();
+    final h = store.partGroups().firstWhere((x) => x.key == g.key);
+    expect(day(h.planStartAt!), day(DateTime.now()));
+    expect(day(h.planEndAt!), day(DateTime.now()));
+    expect(find.byKey(Key('span-work-${g.key}')), findsOneWidget);
+    // One stretch today: no 「+」 while it stands.
+    expect(find.byKey(Key('span-add-${g.key}')), findsNothing);
+    await t.tap(find.byKey(Key('span-remove-${g.key}-0')));
+    await t.pump();
+    final k = store.partGroups().firstWhere((x) => x.key == g.key);
+    expect(k.planStartAt, isNull);
+    expect(k.planEndAt, isNull);
+    expect(find.byKey(Key('span-add-${g.key}')), findsOneWidget);
   });
 }

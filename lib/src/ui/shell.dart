@@ -886,6 +886,17 @@ class _AppShellState extends State<AppShell> {
   });
 
   /// A work bar's end dragged: the user's own start and end.
+  /// Takes [g]'s estimate away.
+  void _clearPlan(PartGroup g) => _write((store) {
+    if (g.kind == GroupKind.part) {
+      store.setPartPlan(g.partId!, g.stageId);
+    } else {
+      for (final t in g.tasks) {
+        store.setTaskPlan(t.id);
+      }
+    }
+  });
+
   void _plan(PartGroup g, DateTime start, DateTime end) => _write((store) {
     final a = _startOf(start);
     // An end picked before the start ends on the start day.
@@ -942,6 +953,7 @@ class _AppShellState extends State<AppShell> {
       onHold: writable ? (g) => unawaited(_toggleHold(g.tasks)) : null,
       onKickoff: writable ? _setKickoff : null,
       onPlan: writable ? _plan : null,
+      onClearPlan: writable ? _clearPlan : null,
       revisionsOf: widget.reader == null ? null : _revisions,
       onEditRevision: writable ? _editRevision : null,
       onAddCuts: writable ? (g) => unawaited(_addCuts(g)) : null,

@@ -376,8 +376,10 @@ class PartDetails extends StatelessWidget {
     this.onDue,
     this.onTaskLongPress,
     this.onKickoff,
-    this.onPlanStart,
-    this.onPlanEnd,
+    this.spans = const [],
+    this.onSpan,
+    this.onAddSpan,
+    this.onRemoveSpan,
     this.onHold,
     this.loadRevisions,
     this.onEditRevision,
@@ -426,8 +428,18 @@ class PartDetails extends StatelessWidget {
   final ValueChanged<DateTime>? onKickoff;
 
   /// Sets the user's own work start and end.
-  final ValueChanged<DateTime>? onPlanStart;
-  final ValueChanged<DateTime>? onPlanEnd;
+  /// The user's own estimate: its stretches of work, each a pill of its
+  /// own (start → end, ×), then a 「+」 for another.
+  final List<EstimateSpan> spans;
+
+  /// One stretch's new dates; null keeps them fixed.
+  final void Function(int index, DateTime start, DateTime end)? onSpan;
+
+  /// A new stretch; null hides the 「+」.
+  final void Function(DateTime start, DateTime end)? onAddSpan;
+
+  /// Takes a stretch away; null hides the ×.
+  final ValueChanged<int>? onRemoveSpan;
 
   /// Long press on a cut: picks it for the bar's actions.
   final ValueChanged<List<TaskRow>>? onTaskLongPress;
@@ -492,25 +504,60 @@ class PartDetails extends StatelessWidget {
         ),
         trailing: [RoundBadge(g.dueRevision)],
       ),
-      DateSpanPill(
-        key: Key('span-work-${g.key}'),
-        label: heads[1],
-        labelWidth: headWidth,
-        start: date(
-          'details-plan-start',
-          g.planStartAt,
-          onPlanStart,
-          S.pickPlanStart.t,
-          near: g.planEndAt,
+      // The estimate's stretches, one pill a row, the head on the first;
+      // a 「+」 after them adds another (its dates picked in turn).
+      for (final (i, sp) in spans.indexed)
+        DateSpanPill(
+          key: Key(i == 0 ? 'span-work-${g.key}' : 'span-work-${g.key}-$i'),
+          label: i == 0 ? heads[1] : '',
+          labelWidth: headWidth,
+          start: date(
+            i == 0 ? 'details-plan-start' : 'details-plan-start-$i',
+            sp.start,
+            onSpan == null ? null : (d) => onSpan!(i, d, sp.end),
+            S.pickPlanStart.t,
+            near: sp.end,
+          ),
+          end: date(
+            i == 0 ? 'details-plan-end' : 'details-plan-end-$i',
+            sp.end,
+            onSpan == null ? null : (d) => onSpan!(i, sp.start, d),
+            S.pickPlanEnd.t,
+            near: sp.start,
+          ),
+          trailing: [
+            if (onRemoveSpan != null)
+              _SpanRemove(
+                key: Key('span-remove-${g.key}-$i'),
+                onTap: () => onRemoveSpan!(i),
+              ),
+          ],
         ),
-        end: date(
-          'details-plan-end',
-          g.planEndAt,
-          onPlanEnd,
-          S.pickPlanEnd.t,
-          near: g.planStartAt,
+      if (onAddSpan != null || spans.isEmpty)
+        Row(
+          key: Key('span-work-add-row-${g.key}'),
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            SizedBox(
+              width: headWidth,
+              child: Text(
+                spans.isEmpty ? heads[1] : '',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+            ),
+            if (onAddSpan case final add?)
+              _SpanAdd(
+                key: Key('span-add-${g.key}'),
+                onPicked: add,
+                near: spans.isEmpty ? null : spans.last.end,
+              )
+            else
+              Text('—', style: TextStyle(color: c.faint)),
+          ],
         ),
-      ),
     ];
     final facts = <(String, String)>[
       (S.slack.t, slack == null ? '—' : S.days.f({'n': slack})),
@@ -884,6 +931,7 @@ class UnitWiring {
     this.onDue,
     this.onKickoff,
     this.onPlan,
+    this.onClearPlan,
     this.onHold,
     this.revisionsOf,
     this.onEditRevision,
@@ -915,6 +963,9 @@ class UnitWiring {
   final void Function(PartGroup group, DateTime due)? onDue;
   final void Function(PartGroup group, DateTime kickoff)? onKickoff;
   final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
+
+  /// Takes the unit's estimate away.
+  final void Function(PartGroup group)? onClearPlan;
   final void Function(PartGroup group)? onHold;
   final Future<List<DueRevision>> Function(PartGroup group)? revisionsOf;
   final void Function(PartGroup group, int revision, DateTime due)?
@@ -935,12 +986,13 @@ class UnitWiring {
       onDue: onDue == null ? null : (d) => onDue!(p, d),
       onTaskLongPress: sel?.toggleUnit,
       onKickoff: onKickoff == null ? null : (d) => onKickoff!(p, d),
-      onPlanStart: onPlan == null
+      spans: estimateSpans(p),
+      onSpan: onPlan == null ? null : (i, a, b) => onPlan!(p, a, b),
+      // One stretch today (data v23 brings more): the 「+」 while none.
+      onAddSpan: onPlan == null || estimateSpans(p).isNotEmpty
           ? null
-          : (d) => onPlan!(p, d, p.planEndAt ?? p.dueAt ?? d),
-      onPlanEnd: onPlan == null
-          ? null
-          : (d) => onPlan!(p, p.planStartAt ?? p.kickoffAt ?? d, d),
+          : (a, b) => onPlan!(p, a, b),
+      onRemoveSpan: onClearPlan == null ? null : (_) => onClearPlan!(p),
       onHold: onHold == null ? null : () => onHold!(p),
       loadRevisions: revisionsOf == null || p.kind == GroupKind.noPart
           ? null
@@ -951,6 +1003,73 @@ class UnitWiring {
       onAddCuts: onAddCuts == null || p.kind == GroupKind.storyboard
           ? null
           : () => onAddCuts!(p),
+    );
+  }
+}
+
+/// One stretch of the user's own estimated work on a unit.
+typedef EstimateSpan = ({DateTime start, DateTime end});
+
+/// [g]'s estimated stretches, in order. Today a unit has at most one
+/// (its plan's start and end); data v23 brings several.
+List<EstimateSpan> estimateSpans(PartGroup g) => [
+  if ((g.planStartAt, g.planEndAt) case (final a?, final b?))
+    (start: a, end: b),
+];
+
+/// A stretch's ×: takes it away.
+class _SpanRemove extends StatelessWidget {
+  const _SpanRemove({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: S.remove.t,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Icon(Icons.close, size: 14, color: AppColors.of(context).muted),
+    ),
+  );
+}
+
+/// The estimate's 「+」: a new stretch, its start then its end picked in
+/// turn (the start opens on [near], the last stretch's end, else today;
+/// the end on the start).
+class _SpanAdd extends StatelessWidget {
+  const _SpanAdd({super.key, required this.onPicked, this.near});
+
+  final void Function(DateTime start, DateTime end) onPicked;
+  final DateTime? near;
+
+  Future<void> _add(BuildContext context) async {
+    final a = await pickDay(context, title: S.pickPlanStart.t, near: near);
+    if (a == null || !context.mounted) return;
+    final b = await pickDay(context, title: S.pickPlanEnd.t, near: a);
+    if (b == null) return;
+    onPicked(a, b.isBefore(a) ? a : b);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Tooltip(
+      message: S.addSpan.t,
+      child: InkWell(
+        onTap: () => _add(context),
+        borderRadius: BorderRadius.circular(999),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: c.line),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            child: Icon(Icons.add, size: 16, color: c.muted),
+          ),
+        ),
+      ),
     );
   }
 }

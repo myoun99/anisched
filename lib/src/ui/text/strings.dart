@@ -431,6 +431,7 @@ enum S {
   rulerMonth('Month', '月', '월', 'Mois', '月'),
   rulerWeekday('Weekday', '曜日', '요일', 'Jour', '星期'),
   more('More', 'その他', '더 보기', 'Plus', '更多'),
+  addSpan('Add a stretch', '期間を追加', '구간 추가', 'Ajouter une période', '添加时段'),
   numberClashes(
     '{n} numbers clash',
     '番号の重複 {n}件',
