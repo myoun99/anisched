@@ -222,8 +222,18 @@ void main() {
       );
       final red = Theme.of(t.element(find.byType(WorkView))).colorScheme.error;
       for (final k in [a.key, b.key]) {
-        expect(t.widget<ChartBar>(find.byKey(Key('work-bar-$k'))).outline, red);
+        final bar = t.widget<ChartBar>(find.byKey(Key('work-bar-$k')));
+        expect(bar.outline, red);
+        // Split, one above the other (유저 2026-11-29), still red.
+        expect(bar.tracks, 2, reason: k);
       }
+      expect(
+        {
+          for (final k in [a.key, b.key])
+            t.widget<ChartBar>(find.byKey(Key('work-bar-$k'))).track,
+        },
+        {0, 1},
+      );
     });
 
     testWidgets('a long-press drag onto another lane pins the bar', (t) async {

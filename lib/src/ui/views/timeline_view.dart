@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/unit_bundles.dart';
 import '../../core/size_class.dart';
+import '../../models/lanes.dart';
 import '../../services/device_settings.dart';
 import '../../models/progress.dart';
 import '../due_button.dart';
@@ -290,8 +291,12 @@ class _TimelineViewState extends State<TimelineView> {
       final r = rows[i];
       final b = r.bundle;
       if (b == null) return _bars(context, r.group, window);
-      // Every stage's bar on the one row, in stage order (the later on
-      // top), each named by its stage; the episode's events once.
+      // Every stage's bar on the one row, in stage order, each named by
+      // its stage; where they overlap the row splits into thinner
+      // tracks ([rowTracks]); the episode's events once.
+      final tracks = rowTracks([
+        for (final s in b.stages) ?_span(s),
+      ]);
       return [
         for (final (n, s) in b.stages.indexed)
           ..._bars(
@@ -300,6 +305,7 @@ class _TimelineViewState extends State<TimelineView> {
             window,
             stage: true,
             events: n == 0,
+            track: tracks[s.key],
             onTap: () => _toggleBundle(b.key),
           ),
       ];
@@ -310,6 +316,14 @@ class _TimelineViewState extends State<TimelineView> {
               ? widget.details!(rows[i].group)
               : null,
   );
+
+  /// [g]'s bar as a span, when it has both dates the right way round.
+  static Span? _span(PartGroup g) {
+    final s = g.kickoffAt;
+    final e = g.dueAt;
+    if (s == null || e == null || e.isBefore(s)) return null;
+    return Span(g.key, s, e);
+  }
 
   /// The unit's bar falls in [w] (the month view's rows).
   static bool _inWindow(PartGroup g, ChartWindow w) {
@@ -340,6 +354,7 @@ class _TimelineViewState extends State<TimelineView> {
     ChartWindow window, {
     bool stage = false,
     bool events = true,
+    ({int track, int of})? track,
     VoidCallback? onTap,
   }) {
     final start = g.kickoffAt;
@@ -362,6 +377,8 @@ class _TimelineViewState extends State<TimelineView> {
           color: stageColor(g.stageName),
           textColor: barInk,
           stage: stageText(g.stageName),
+          track: track?.track ?? 0,
+          tracks: track?.of ?? 1,
           faded: handed || (g.waiting > 0 && g.inHand == 0),
           onDates: onSchedule == null ? null : (s, e) => onSchedule(g, s, e),
           // A tap on the bar opens the row (as the work tab's bars do).

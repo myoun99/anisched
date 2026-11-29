@@ -217,4 +217,59 @@ void main() {
       expect(first?.fontWeight, FontWeight.w700);
     }
   });
+
+  // Overlapping stage bars on a bundle's row split it into thinner tracks
+  // (유저 2026-11-29); apart, each keeps the whole row.
+  testWidgets('a bundle row splits only where its bars overlap', (t) async {
+    chartView.value = const ChartView();
+    final s = sampleCatalogue(now);
+    final lo = addGenga(s);
+    final genga = s.partGroups().firstWhere(
+      (g) => g.partId == lo.partId && g.stageName == '원화',
+    );
+    // LO 11/20~11/28 and 原画 11/25~12/2: they overlap.
+    s.setPartSchedule(
+      lo.partId!,
+      lo.stageId,
+      kickoffAt: DateTime(2026, 11, 20),
+      dueAt: DateTime(2026, 11, 28),
+    );
+    s.setPartSchedule(
+      genga.partId!,
+      genga.stageId,
+      kickoffAt: DateTime(2026, 11, 25),
+      dueAt: DateTime(2026, 12, 2),
+    );
+    await pumpShell(t, s, AppView.timeline);
+    final a = find.byKey(Key('tl-stage-bar-${lo.key}'));
+    final b = find.byKey(Key('tl-stage-bar-${genga.key}'));
+    final (wa, wb) = (t.widget<ChartBar>(a), t.widget<ChartBar>(b));
+    expect((wa.tracks, wb.tracks), (2, 2));
+    expect({wa.track, wb.track}, {0, 1});
+    expect(wa.height, lessThan(ChartBoard.barHeight / 2));
+    // Thin, but still named.
+    expect(
+      find.descendant(of: a, matching: find.textContaining('LO')),
+      findsWidgets,
+    );
+    final fa = t.getRect(
+      find.descendant(of: a, matching: find.byKey(const Key('bar-face'))),
+    );
+    final fb = t.getRect(
+      find.descendant(of: b, matching: find.byKey(const Key('bar-face'))),
+    );
+    expect(fa.overlaps(fb), isFalse, reason: 'one above the other');
+
+    // Apart again: the whole row each.
+    s.setPartSchedule(
+      genga.partId!,
+      genga.stageId,
+      kickoffAt: DateTime(2026, 11, 30),
+      dueAt: DateTime(2026, 12, 4),
+    );
+    await t.pumpWidget(const SizedBox());
+    await pumpShell(t, s, AppView.timeline);
+    expect(t.widget<ChartBar>(a).tracks, 1);
+    expect(t.widget<ChartBar>(b).tracks, 1);
+  });
 }

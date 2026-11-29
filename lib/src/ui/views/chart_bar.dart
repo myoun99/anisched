@@ -87,6 +87,8 @@ class ChartBar extends StatefulWidget {
     required this.color,
     this.stage,
     this.label,
+    this.track = 0,
+    this.tracks = 1,
     this.textColor,
     this.onDates,
     this.faded = false,
@@ -118,6 +120,19 @@ class ChartBar extends StatefulWidget {
 
   /// More words after [stage].
   final String? label;
+
+  /// Its track of [tracks] when bars sharing the row overlap ([rowTracks]):
+  /// the row's height is shared, the bar thinner; 1 track is the whole row.
+  final int track;
+  final int tracks;
+
+  /// The gap between tracks.
+  static const trackGap = 2.0;
+
+  /// The bar's height on its track.
+  double get height => tracks <= 1
+      ? ChartBoard.barHeight
+      : (ChartBoard.barHeight - trackGap * (tracks - 1)) / tracks;
   final Color? textColor;
   final bool faded;
 
@@ -234,7 +249,12 @@ class _ChartBarState extends State<ChartBar> {
                   ],
                 ),
                 tooltip: widget.wrapBody == null,
-                style: TextStyle(fontSize: 11, color: widget.textColor),
+                // A thin track's words a little smaller, still there.
+                style: TextStyle(
+                  fontSize: widget.tracks > 1 ? 9.5 : 11,
+                  height: widget.tracks > 1 ? 1.0 : null,
+                  color: widget.textColor,
+                ),
               ),
       ),
     );
@@ -272,7 +292,10 @@ class _ChartBarState extends State<ChartBar> {
     final move = grips && !cutStart && !cutEnd && span >= 2 * grip
         ? _handle(BarEdge.whole, grip)
         : null;
-    const third = BarGrip.height;
+    // A thin track's grips take its top and bottom halves (a third
+    // would be too small to catch); its words start after them.
+    final h = widget.height;
+    final third = widget.tracks > 1 ? h / 2 : BarGrip.height;
     const r = Radius.circular(4);
     final coloured = DecoratedBox(
       key: const Key('bar-face'),
@@ -291,7 +314,14 @@ class _ChartBarState extends State<ChartBar> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _face(label: span >= BarGrip.minLabel),
+          Padding(
+            padding: EdgeInsets.only(
+              left: widget.tracks > 1 && (startEnd != null || move != null)
+                  ? grip
+                  : 0,
+            ),
+            child: _face(label: span >= BarGrip.minLabel),
+          ),
           if (startEnd != null)
             Positioned(
               left: 0,
@@ -331,8 +361,10 @@ class _ChartBarState extends State<ChartBar> {
         Positioned(
           left: x0,
           width: span,
-          top: ChartBoard.barTop,
-          height: ChartBoard.barHeight,
+          top:
+              ChartBoard.barTop +
+              widget.track * (widget.height + ChartBar.trackGap),
+          height: widget.height,
           child: widget.onTap == null && press == null
               ? bar
               : GestureDetector(

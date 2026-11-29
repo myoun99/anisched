@@ -297,11 +297,19 @@ class _WorkViewState extends State<WorkView> {
             )
           : null,
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
-      bars: (context, i, window) => [
-        for (final s in lanes.spans)
-          if (lanes.laneOf[s.key] == rows[i])
-            _bar(s, window, lanes.overflow, red),
-      ],
+      bars: (context, i, window) {
+        // A lane's bars that overlap (pinned there together) split the
+        // lane's height into tracks ([rowTracks]); the rest keep it all.
+        final here = [
+          for (final s in lanes.spans)
+            if (lanes.laneOf[s.key] == rows[i]) s,
+        ];
+        final tracks = rowTracks(here);
+        return [
+          for (final s in here)
+            _bar(s, window, lanes.overflow, red, tracks[s.key]),
+        ];
+      },
       rowTint: (i) =>
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
       rowWrap: (i, child) => _trayTarget(
@@ -546,7 +554,13 @@ class _WorkViewState extends State<WorkView> {
     edit(r, name: answer.name, remove: answer.remove);
   }
 
-  Widget _bar(Span s, ChartWindow window, Set<String> overflow, Color red) {
+  Widget _bar(
+    Span s,
+    ChartWindow window,
+    Set<String> overflow,
+    Color red, [
+    ({int track, int of})? track,
+  ]) {
     // A plan span's bar names its card in [Span.group].
     final g = widget.parts[s.group];
     final span = s.key.startsWith('span:')
@@ -567,6 +581,8 @@ class _WorkViewState extends State<WorkView> {
       textColor: barInk,
       outline: over ? red : null,
       stage: g == null ? null : stageText(g.stageName),
+      track: track?.track ?? 0,
+      tracks: track?.of ?? 1,
       label: label,
       onDates: g == null
           ? null
