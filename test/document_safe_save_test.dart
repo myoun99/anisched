@@ -99,6 +99,26 @@ void main() {
     await stop(db, session);
   });
 
+  test(
+    'a repair whose size does not come back is not reported as one',
+    () async {
+      Directory('${tmp.path}/drive').createSync();
+      var (db, session) = await start();
+      CatalogueStore(db).addClient('회사');
+      await session.saveAs(doc());
+      CatalogueStore(db).addClient('두 번째');
+      files.killed = true;
+      await expectLater(session.save(), throwsStateError);
+      await stop(db, session);
+
+      files.reportedSize = 7;
+      (db, session) = await start();
+      expect(await session.resume(), isNot(isA<RemoteRepaired>()));
+      expect(session.dirty, isTrue);
+      await stop(db, session);
+    },
+  );
+
   test('a broken document is not ours to put right once our write '
       'finished', () async {
     Directory('${tmp.path}/drive').createSync();
