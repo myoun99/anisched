@@ -1934,30 +1934,31 @@ ORDER BY i.started_at;''',
     // the current styles here, not in SQL.
     final rows = db.select('''
 SELECT 'work' AS kind, id, title AS pre, NULL AS ep, NULL AS cut, '' AS post,
-    archived_at FROM works
+    archived_at, NULL AS scene FROM works
   WHERE archived_at IS NOT NULL
-UNION ALL SELECT 'episode', e.id, w.title, e.number, NULL, '', e.archived_at
+UNION ALL SELECT 'episode', e.id, w.title, e.number, NULL, '', e.archived_at, NULL
   FROM episodes e JOIN works w ON w.id = e.work_id
   WHERE e.archived_at IS NOT NULL
 UNION ALL SELECT 'part', p.id, NULL, e.number, NULL, ' ' || p.label,
-    p.archived_at
+    p.archived_at, NULL
   FROM parts p JOIN episodes e ON e.id = p.episode_id
   WHERE p.archived_at IS NOT NULL
-UNION ALL SELECT 'cut', c.id, NULL, e.number, c.number, '', c.archived_at
+UNION ALL SELECT 'cut', c.id, NULL, e.number, c.number, '', c.archived_at,
+    c.scene
   FROM cuts c JOIN episodes e ON e.id = c.episode_id
   WHERE c.archived_at IS NOT NULL
 UNION ALL SELECT 'item', sb.id, NULL, e.number, NULL, ' ' || sb.label,
-    sb.archived_at
+    sb.archived_at, NULL
   FROM items sb JOIN episodes e ON e.id = sb.episode_id
   WHERE sb.archived_at IS NOT NULL
 UNION ALL SELECT 'task', t.id, sb.label, NULL, c.number, ' · ' || s.name,
-    t.archived_at
+    t.archived_at, c.scene
   FROM tasks t JOIN work_stages s ON s.id = t.stage_id
   LEFT JOIN cuts c ON c.id = t.cut_id
   LEFT JOIN items sb ON sb.id = t.item_id
   WHERE t.archived_at IS NOT NULL
 UNION ALL SELECT 'stage', s.id, w.title || ' · ' || s.name, NULL, NULL, '',
-    s.archived_at
+    s.archived_at, NULL
   FROM work_stages s JOIN works w ON w.id = s.work_id
   WHERE s.archived_at IS NOT NULL
 ORDER BY 7 DESC, 1, 2;''');
@@ -1969,7 +1970,7 @@ ORDER BY 7 DESC, 1, 2;''');
       return [
             r['pre'] as String?,
             if (ep != null) shownNumber(ep, episodeStyle),
-            if (cut != null) shownNumber(cut, cutStyle),
+            if (cut != null) cutShown(r['scene'] as String?, cut, cutStyle),
           ].nonNulls.join(' ') +
           (r['post'] as String);
     }
