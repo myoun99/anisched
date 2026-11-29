@@ -123,29 +123,16 @@ class _WorkViewState extends State<WorkView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ViewToolbar(
-            basis: ToolbarBasis(Icons.person_outline, S.myEstimate.t),
-            children: [
-              if (lanes != null && lanes.pinned.isNotEmpty)
-                ToolbarButton(
-                  key: const Key('lanes-auto'),
-                  label: S.autoPlace.t,
-                  icon: Icons.auto_fix_high,
-                  selected: false,
-                  onTap: widget.onClearPins,
-                ),
-              ValueListenableBuilder<bool>(
-                valueListenable: chartMonthView,
-                builder: (context, month, _) => month
-                    ? const SizedBox.shrink()
-                    : ValueListenableBuilder<ChartWindow>(
-                        valueListenable: _window,
-                        builder: (context, w, _) => ChartPager(days: w.shown),
-                      ),
-              ),
-              const MonthViewToggle(),
-              const RulerRowsButton(tab: RulerTab.work),
-            ],
+          // The tools sit in the board's corner; the month view, a stack
+          // of boards with no one corner, keeps them in a toolbar row.
+          ValueListenableBuilder<bool>(
+            valueListenable: chartMonthView,
+            builder: (context, month, _) => month
+                ? ViewToolbar(
+                    basis: _basis,
+                    children: _tools(lanes, month: true),
+                  )
+                : const SizedBox.shrink(),
           ),
           Expanded(
             child: _withSide(
@@ -203,7 +190,6 @@ class _WorkViewState extends State<WorkView> {
       labelWidth: _labelWidth,
       rowCount: rows.length,
       shrinkWrap: month,
-      heads: !month,
       // A month band names its month in the corner, not in the ruler.
       ruler: month
           ? MonthRuler(rulerRows[RulerTab.work]!)
@@ -213,7 +199,7 @@ class _WorkViewState extends State<WorkView> {
               month: window.value.start,
               rows: rulerRows[RulerTab.work]!,
             )
-          : _corner(context),
+          : CornerTools(basis: _basis, tools: _tools(lanes, month: false)),
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
       bars: (context, i, window) => [
         for (final s in lanes.spans)
@@ -333,22 +319,38 @@ class _WorkViewState extends State<WorkView> {
   }
 
   /// 「라인」 over the lane labels, with + to add one.
-  /// The corner's 「+」 (a lane), at its top left: the ruler's row names
-  /// keep the right side, and the rows name their lanes themselves.
-  Widget? _corner(BuildContext context) => widget.onAddLane == null
-      ? null
-      : Padding(
-          padding: const EdgeInsets.only(left: 4, top: 2),
-          child: IconButton(
-            key: const Key('lane-add'),
-            tooltip: S.addLane.t,
-            onPressed: widget.onAddLane,
-            icon: const Icon(Icons.add, size: 18),
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-            padding: EdgeInsets.zero,
-          ),
-        );
+  ToolbarBasis get _basis => ToolbarBasis(Icons.person_outline, S.myEstimate.t);
+
+  /// The chart's tools: a new lane, the lanes' auto placing (while some
+  /// are pinned), today and the zoom (not in the month view), the month
+  /// view and the ruler's rows.
+  List<Widget> _tools(LaneLayout? lanes, {required bool month}) => [
+    if (widget.onAddLane case final add?)
+      ToolbarButton(
+        key: const Key('lane-add'),
+        label: S.addLane.t,
+        icon: Icons.add,
+        selected: false,
+        onTap: add,
+      ),
+    if (lanes != null && lanes.pinned.isNotEmpty)
+      ToolbarButton(
+        key: const Key('lanes-auto'),
+        label: S.autoPlace.t,
+        icon: Icons.auto_fix_high,
+        selected: false,
+        onTap: widget.onClearPins,
+      ),
+    if (!month) ...[
+      const TodayButton(),
+      ValueListenableBuilder<ChartWindow>(
+        valueListenable: _window,
+        builder: (context, w, _) => ZoomDrag(days: w.shown),
+      ),
+    ],
+    const MonthViewToggle(),
+    const RulerRowsButton(tab: RulerTab.work),
+  ];
 
   String _laneName(int r) =>
       widget.laneNames.elementAtOrNull(r) ?? S.laneN.f({'n': r + 1});

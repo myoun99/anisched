@@ -1,6 +1,8 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
+import 'package:anisched/src/ui/views/chart.dart';
+import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,12 +53,7 @@ void main() {
     });
   }
 
-  for (final view in [
-    AppView.list,
-    AppView.timeline,
-    AppView.work,
-    AppView.stats,
-  ]) {
+  for (final view in [AppView.list, AppView.stats]) {
     testWidgets('${view.name}: the toolbar sits at the right end', (t) async {
       const size = Size(1280, 800);
       t.view.physicalSize = size;
@@ -106,5 +103,55 @@ void main() {
         expect(t.getTopLeft(label).dx, lessThan(size.width / 4));
       }
     });
+  }
+
+  // The charts' tools sit in the corner over the row names, where the
+  // ruler leaves room, and no toolbar row takes height (유저 2026-11-29).
+  for (final view in [AppView.timeline, AppView.work]) {
+    for (final size in const [Size(1280, 800), Size(390, 844)]) {
+      testWidgets('${view.name} at $size: the tools are in the board\'s '
+          'top-left corner', (t) async {
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final store = sampleCatalogue(now);
+        await t.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: AppShell(
+              initialView: view,
+              reader: SyncCatalogueReader(store),
+              store: store,
+              clock: () => now,
+            ),
+          ),
+        );
+        await t.pump();
+        await t.pump();
+        expect(find.byType(ViewToolbar), findsNothing);
+        final corner = t.getRect(find.byKey(const Key('corner-tools')));
+        final ruler = t.getRect(find.byType(ChartHeader).first);
+        // Left of the ruler, as tall as it.
+        expect(corner.right, lessThanOrEqualTo(ruler.left + 0.5));
+        expect(corner.top, greaterThanOrEqualTo(ruler.top - 0.5));
+        expect(corner.bottom, lessThanOrEqualTo(ruler.bottom + 0.5));
+        // Every tool shown lies inside it.
+        final tools = find.descendant(
+          of: find.byKey(const Key('view-toolbar')),
+          matching: find.byType(ToolbarButton),
+        );
+        expect(tools, findsWidgets);
+        for (final e in tools.evaluate()) {
+          final r = t.getRect(find.byWidget(e.widget));
+          expect(corner.contains(r.topLeft), isTrue);
+          expect(corner.contains(r.bottomRight - const Offset(1, 1)), isTrue);
+        }
+        // Its basis, small, at the top.
+        final basis = t.getRect(find.byKey(const Key('toolbar-basis')));
+        expect(corner.contains(basis.center), isTrue);
+        // The row heads are gone.
+        expect(find.text('요일'), findsNothing);
+      });
+    }
   }
 }

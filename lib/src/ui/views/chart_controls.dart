@@ -174,27 +174,17 @@ class _ChartViewportState extends State<ChartViewport>
   }
 }
 
-/// Toolbar paging and zoom buttons: 「◀ 오늘 ▶ − +」.
-class ChartPager extends StatelessWidget {
-  const ChartPager({super.key, required this.days});
-
-  /// Days in view now.
-  final int days;
+/// Back to today (the days in view kept).
+class TodayButton extends StatelessWidget {
+  const TodayButton({super.key});
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 6,
-    children: [
-      ToolbarButton(
-        key: const Key('chart-today'),
-        label: S.today.t,
-        icon: Icons.today,
-        selected: false,
-        onTap: () => chartView.value = ChartView(days: chartView.value.days),
-      ),
-      ZoomDrag(days: days),
-    ],
+  Widget build(BuildContext context) => ToolbarButton(
+    key: const Key('chart-today'),
+    label: S.today.t,
+    icon: Icons.today,
+    selected: false,
+    onTap: () => chartView.value = ChartView(days: chartView.value.days),
   );
 }
 
@@ -224,6 +214,7 @@ class _ZoomDragState extends State<ZoomDrag> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final small = CompactTools.of(context);
     return Tooltip(
       message: S.zoomDrag.t,
       child: Listener(
@@ -247,15 +238,20 @@ class _ZoomDragState extends State<ZoomDrag> {
               }
             },
             child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 7),
+              height: small ? CompactTools.size : 34,
+              width: small ? CompactTools.size : null,
+              padding: EdgeInsets.symmetric(horizontal: small ? 0 : 7),
               decoration: BoxDecoration(
                 color: c.panel,
                 border: Border.all(color: c.line),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(small ? 6 : 8),
               ),
               // The zoom icon alone: press and drag (Anicel's rule).
-              child: Icon(Icons.zoom_in, size: 20, color: c.muted),
+              child: Icon(
+                Icons.zoom_in,
+                size: small ? CompactTools.icon : 20,
+                color: c.muted,
+              ),
             ),
           ),
         ),
