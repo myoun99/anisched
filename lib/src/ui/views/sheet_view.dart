@@ -173,7 +173,6 @@ class _SheetViewState extends State<SheetView> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final bundles = bundleUnits(_visible);
-    final narrow = widget.layout.size == SizeClass.narrow;
     return ColoredBox(
       color: c.panel,
       child: Column(
@@ -192,7 +191,7 @@ class _SheetViewState extends State<SheetView> {
                   ),
                 ],
           ),
-          if (!narrow) const PartHeader(),
+          const PartHeader(),
           Expanded(
             child: ListenableBuilder(
               listenable: widget.wiring.selection ?? const _Never(),

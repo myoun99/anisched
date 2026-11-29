@@ -97,7 +97,8 @@ class CatalogueStore {
   String cutKey(String typed) => storedNumber(typed, settings.cutStyle);
 
   /// The stored value of an episode number the user typed.
-  String _episodeKey(String typed) => storedNumber(typed, settings.episodeStyle);
+  String _episodeKey(String typed) =>
+      storedNumber(typed, settings.episodeStyle);
 
   int addEpisode(int workId, String number, {String? title}) {
     final v = _episodeKey(number);

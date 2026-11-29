@@ -158,8 +158,6 @@ class _TimerBarState extends State<TimerBar> {
     final t = widget.task;
     final g = widget.group;
     final run = widget.running;
-    // A phone: the stage goes, the clock and the finish button shrink.
-    final narrow = MediaQuery.sizeOf(context).width < 500;
     final worked = t == null
         ? Duration.zero
         : (widget.worked?.call() ?? Duration.zero);
@@ -230,7 +228,7 @@ class _TimerBarState extends State<TimerBar> {
                   _clock(worked),
                   key: const Key('timer-clock'),
                   style: TextStyle(
-                    fontSize: narrow ? 16 : 20,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     color: run ? scheme.onSurface : c.muted,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -271,9 +269,7 @@ class _TimerBarState extends State<TimerBar> {
                             Icons.check_circle_outline,
                             size: 18,
                           ),
-                          label: narrow
-                              ? const SizedBox.shrink()
-                              : Text(S.stSubmitted.t),
+                          label: Text(S.stSubmitted.t),
                           style: OutlinedButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 10),

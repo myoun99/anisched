@@ -43,8 +43,10 @@ void main() {
     expect(row.color, clientSwatches[2].toARGB32());
   });
 
-  testWidgets('a narrow list line shows the client as its square', (t) async {
-    for (final (width, compact) in const [(390.0, true), (1280.0, false)]) {
+  // The same chip on every screen (유저 2026-11-29): a narrow line
+  // squeezes its name, never shrinks it to the square.
+  testWidgets('list lines show the client\'s chip on every screen', (t) async {
+    for (final width in const [390.0, 1280.0]) {
       t.view.physicalSize = Size(width, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -64,11 +66,7 @@ void main() {
       await t.pump();
       final chips = t.widgetList<ClientChip>(find.byType(ClientChip));
       expect(chips, isNotEmpty);
-      expect(
-        chips.every((c) => c.compact == compact),
-        isTrue,
-        reason: '$width',
-      );
+      expect(chips.every((c) => !c.compact), isTrue, reason: '$width');
     }
   });
 }

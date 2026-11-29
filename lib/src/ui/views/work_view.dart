@@ -138,20 +138,17 @@ class _WorkViewState extends State<WorkView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The tools sit in the board's corner; the month view, a stack
-          // of boards with no one corner, keeps them in a toolbar row.
+          // The tools in one row at the right, wrapped onto a second
+          // when they do not fit — in both views, on every screen
+          // (유저 2026-11-29); the card tray opens right under them.
           ValueListenableBuilder<bool>(
             valueListenable: chartMonthView,
-            builder: (context, month, _) => month
-                ? ViewToolbar(
-                    basis: _basis,
-                    children: _tools(lanes, month: true),
-                  )
-                : const SizedBox.shrink(),
+            builder: (context, month, _) => ViewToolbar(
+              basis: _basis,
+              children: _tools(lanes, month: month),
+            ),
           ),
-          // The card tray: over the board, or under it on a phone (where
-          // the thumb is).
-          if (_trayShown && !_trayBelow) _trayBar(),
+          if (_trayShown) _trayBar(),
           Expanded(
             child: _withSide(
               context,
@@ -183,15 +180,12 @@ class _WorkViewState extends State<WorkView> {
               ),
             ),
           ),
-          if (_trayShown && _trayBelow) _trayBar(),
         ],
       ),
     );
   }
 
   bool get _trayShown => _tray && widget.onDropCard != null;
-
-  bool get _trayBelow => widget.layout.size == SizeClass.narrow;
 
   Widget _trayBar() => CardTray(
     groups: widget.parts.values.toList(),
@@ -301,7 +295,7 @@ class _WorkViewState extends State<WorkView> {
               month: window.value.start,
               rows: rulerRows[RulerTab.work]!,
             )
-          : CornerTools(basis: _basis, tools: _tools(lanes, month: false)),
+          : null,
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
       bars: (context, i, window) => [
         for (final s in lanes.spans)
@@ -433,10 +427,13 @@ class _WorkViewState extends State<WorkView> {
   /// view and the ruler's rows.
   List<Widget> _tools(LaneLayout? lanes, {required bool month}) => [
     if (widget.onDropCard != null)
+      // The tray's button first, with its word (the user could not find
+      // it as a bare icon, 2026-11-29); filled while the tray is open.
       ToolbarButton(
         key: const Key('tray-toggle'),
         label: S.cardTray.t,
         icon: Icons.inventory_2_outlined,
+        showLabel: true,
         selected: _tray,
         onTap: () => setState(() => _tray = !_tray),
       ),

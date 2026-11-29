@@ -97,6 +97,8 @@ void main() {
   testWidgets('a changed key does the undo; the old one no longer', (t) async {
     final (store, _) = await pumpShell(t, view: AppView.settings);
     // Set in settings: tap the undo keys, press Ctrl+U.
+    await t.ensureVisible(find.byKey(const Key('keys-undo')));
+    await t.pump();
     await t.tap(find.byKey(const Key('keys-undo')));
     await t.pump();
     await keys(t, [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.keyU]);

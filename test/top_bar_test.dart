@@ -1,7 +1,6 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
-import 'package:anisched/src/ui/views/chart.dart';
 import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,22 +104,19 @@ void main() {
     });
   }
 
-  // The charts' tools sit in the corner over the row names, where the
-  // ruler leaves room, and no toolbar row takes height (유저 2026-11-29).
-  // Both tabs share CornerTools: the timeline at both sizes, the work tab
-  // where its corner is narrowest (a phone).
-  for (final (view, size) in const [
-    (AppView.timeline, Size(1280, 800)),
-    (AppView.timeline, Size(390, 844)),
-    (AppView.work, Size(390, 844)),
-  ]) {
-    {
-      testWidgets('${view.name} at $size: the tools are in the board\'s '
-          'top-left corner', (t) async {
+  // Every view's tools: one toolbar row at the right, wrapped onto a
+  // second when they do not fit; the same tools on a phone as on a tablet
+  // (유저 2026-11-29: no phone layout of its own).
+  for (final view in [AppView.list, AppView.timeline, AppView.work]) {
+    testWidgets('${view.name}: the same tools at 390 and 1280, at the right', (
+      t,
+    ) async {
+      Future<Set<String>> toolsAt(Size size) async {
         t.view.physicalSize = size;
         t.view.devicePixelRatio = 1;
         addTearDown(t.view.reset);
         final store = sampleCatalogue(now);
+        await t.pumpWidget(const SizedBox());
         await t.pumpWidget(
           MaterialApp(
             theme: AppTheme.light(),
@@ -134,30 +130,29 @@ void main() {
         );
         await t.pump();
         await t.pump();
-        expect(find.byType(ViewToolbar), findsNothing);
-        final corner = t.getRect(find.byKey(const Key('corner-tools')));
-        final ruler = t.getRect(find.byType(ChartHeader).first);
-        // Left of the ruler, as tall as it.
-        expect(corner.right, lessThanOrEqualTo(ruler.left + 0.5));
-        expect(corner.top, greaterThanOrEqualTo(ruler.top - 0.5));
-        expect(corner.bottom, lessThanOrEqualTo(ruler.bottom + 0.5));
-        // Every tool shown lies inside it.
-        final tools = find.descendant(
-          of: find.byKey(const Key('view-toolbar')),
+        final bar = find.byKey(const Key('view-toolbar'));
+        final buttons = find.descendant(
+          of: bar,
           matching: find.byType(ToolbarButton),
         );
-        expect(tools, findsWidgets);
-        for (final e in tools.evaluate()) {
+        // Each inside the screen, the last against the right padding.
+        var right = 0.0;
+        for (final e in buttons.evaluate()) {
           final r = t.getRect(find.byWidget(e.widget));
-          expect(corner.contains(r.topLeft), isTrue);
-          expect(corner.contains(r.bottomRight - const Offset(1, 1)), isTrue);
+          expect(r.left, greaterThanOrEqualTo(0));
+          expect(r.right, lessThanOrEqualTo(size.width));
+          if (r.right > right) right = r.right;
         }
-        // Its basis, small, at the top.
-        final basis = t.getRect(find.byKey(const Key('toolbar-basis')));
-        expect(corner.contains(basis.center), isTrue);
-        // The row heads are gone.
-        expect(find.text('요일'), findsNothing);
-      });
-    }
+        expect(right, closeTo(size.width - 12, 0.5));
+        return {
+          for (final e in buttons.evaluate()) (e.widget as ToolbarButton).label,
+        };
+      }
+
+      final phone = await toolsAt(const Size(390, 844));
+      final tablet = await toolsAt(const Size(1280, 800));
+      expect(phone, isNotEmpty);
+      expect(phone, tablet);
+    });
   }
 }
