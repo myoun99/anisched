@@ -71,7 +71,7 @@ void main() {
     expect(store.cardEvents(from: from, to: to)[key]!.single.title, '러프 체크');
     expect(store.events(from: from, to: to), isEmpty);
     expect(
-      () => store.addEvent(card: 'storyboard:$loose', date: day, title: 'x'),
+      () => store.addEvent(card: 'task:$loose', date: day, title: 'x'),
       throwsArgumentError,
     );
 

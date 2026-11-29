@@ -23,7 +23,7 @@ enum TaskStatus {
 
 /// How a rate is applied. Stored as [dbName].
 enum RateUnit {
-  /// One amount per unit of work (per cut, or per storyboard).
+  /// One amount per unit of work (per cut, or per item).
   fixed('fixed'),
 
   /// Amount per second of the cut's length.
@@ -178,6 +178,20 @@ typedef DeletionSummary = ({
   int timerMinutes,
 });
 
+/// How a stage's work is registered (유저 2026-11-29): per cut, or as a
+/// list of named items (콘티 · characters for 캐릭터디자인).
+enum StageKind {
+  cut,
+  item;
+
+  static StageKind fromDb(Object? v) => v == 'item' ? item : cut;
+}
+
+/// A stage made with [name] takes this kind until the user changes it: 콘티
+/// and 캐릭터디자인 are items, every other stage is per cut.
+StageKind defaultStageKind(String name) =>
+    const {'콘티', '캐릭터디자인'}.contains(name) ? StageKind.item : StageKind.cut;
+
 /// What can be archived (hidden, restorable). Archiving hides everything
 /// beneath it in the views; restoring brings it back as it was.
 enum ArchiveKind {
@@ -185,7 +199,7 @@ enum ArchiveKind {
   episode('episodes'),
   part('parts'),
   cut('cuts'),
-  storyboard('storyboards'),
+  item('items'),
   task('tasks'),
 
   /// A stage of one work: hidden from pickers; its tasks stay visible.

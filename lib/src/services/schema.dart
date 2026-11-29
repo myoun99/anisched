@@ -60,6 +60,7 @@ CREATE TABLE work_intervals (
   const Migration(22, _v22DoneIsSubmitted),
   const Migration(23, _v23PlanSpans),
   const Migration(24, _v24SeedKeys),
+  const Migration(25, _v25Items),
 ];
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
@@ -224,6 +225,108 @@ ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1;''');
 /// cuts' own plans, which the card showed as one bar from the earliest
 /// start to the latest end, become that one card span.
 /// `part_stage_plans` and the tasks' `plan_*` columns stay, unused.
+/// 유저 2026-11-29: work that is not per cut — 콘티 for an episode (one or
+/// more: A파트 콘티 · B파트 콘티), 캐릭터디자인 per character — is a list of
+/// named **items**. The storyboards become `items`, each of one stage
+/// (`stage_id`: a character drawn in two stages is two items) and an order
+/// (`sort_key`); `tasks.storyboard_id` becomes `item_id`. A stage says
+/// which way its work is registered (`work_stages.kind`: `cut` or `item`);
+/// 콘티, 캐릭터디자인 and every stage that has items are `item`.
+///
+/// An item task's card is its episode × stage (`items:<episode>:<stage>`,
+/// was one card per storyboard task): the pins and order of those cards,
+/// and a storyboard task's own plan spans, move to it.
+void _v25Items(CommonDatabase db) {
+  db
+    ..execute('DROP VIEW live_tasks;')
+    ..execute('ALTER TABLE storyboards RENAME TO items;')
+    ..execute('ALTER TABLE tasks RENAME COLUMN storyboard_id TO item_id;')
+    ..execute(
+      'ALTER TABLE items ADD COLUMN stage_id INTEGER '
+      'REFERENCES work_stages(id);',
+    )
+    ..execute("ALTER TABLE items ADD COLUMN sort_key TEXT NOT NULL DEFAULT '';")
+    ..execute(
+      "ALTER TABLE work_stages ADD COLUMN kind TEXT NOT NULL DEFAULT 'cut' "
+      "CHECK (kind IN ('cut', 'item'));",
+    );
+  // One item per stage: a storyboard with tasks in several stages is
+  // copied for the others.
+  for (final r in db.select(
+    'SELECT id, item_id, stage_id FROM tasks '
+    'WHERE item_id IS NOT NULL ORDER BY item_id, id;',
+  )) {
+    final item = r['item_id'] as int;
+    final stage = r['stage_id'] as int;
+    final owner = db.select('SELECT stage_id FROM items WHERE id = ?;', [
+      item,
+    ]).first['stage_id'];
+    if (owner == null) {
+      db.execute('UPDATE items SET stage_id = ? WHERE id = ?;', [stage, item]);
+    } else if (owner != stage) {
+      db
+        ..execute(
+          'INSERT INTO items (episode_id, label, archived_at, stage_id) '
+          'SELECT episode_id, label, archived_at, ? FROM items WHERE id = ?;',
+          [stage, item],
+        )
+        ..execute('UPDATE tasks SET item_id = ? WHERE id = ?;', [
+          db.lastInsertRowId,
+          r['id'],
+        ]);
+    }
+  }
+  for (final sql in const [
+    "UPDATE items SET sort_key = printf('%010d', id);",
+    'CREATE INDEX items_stage ON items(episode_id, stage_id, sort_key);',
+    '''
+UPDATE work_stages SET kind = 'item'
+WHERE name IN ('콘티', '캐릭터디자인')
+   OR id IN (SELECT stage_id FROM items WHERE stage_id IS NOT NULL);''',
+    // The card of an item task: its episode × stage.
+    '''
+CREATE TEMP TABLE v25_keys AS
+SELECT 'storyboard:' || t.id AS old,
+       'items:' || i.episode_id || ':' || t.stage_id AS new
+FROM tasks t JOIN items i ON i.id = t.item_id;''',
+    '''
+INSERT OR IGNORE INTO lane_pins (group_key, lane)
+SELECT k.new, p.lane FROM lane_pins p JOIN v25_keys k ON k.old = p.group_key
+ORDER BY p.rowid;''',
+    'DELETE FROM lane_pins WHERE group_key IN (SELECT old FROM v25_keys);',
+    '''
+INSERT OR IGNORE INTO group_order (group_key, position)
+SELECT k.new, MIN(o.position) FROM group_order o
+JOIN v25_keys k ON k.old = o.group_key GROUP BY k.new;''',
+    'DELETE FROM group_order WHERE group_key IN (SELECT old FROM v25_keys);',
+    'DROP TABLE v25_keys;',
+    // A storyboard's own plan spans become its card's.
+    '''
+UPDATE plan_spans SET
+  episode_id = (SELECT i.episode_id FROM tasks t JOIN items i
+                ON i.id = t.item_id WHERE t.id = plan_spans.task_id),
+  stage_id = (SELECT stage_id FROM tasks WHERE id = plan_spans.task_id),
+  task_id = NULL
+WHERE task_id IN (SELECT id FROM tasks WHERE item_id IS NOT NULL);''',
+    '''
+CREATE VIEW live_tasks AS
+SELECT t.* FROM tasks t
+JOIN work_stages s ON s.id = t.stage_id
+JOIN works w ON w.id = s.work_id
+LEFT JOIN cuts c ON c.id = t.cut_id
+LEFT JOIN items i ON i.id = t.item_id
+JOIN episodes e ON e.id = COALESCE(c.episode_id, i.episode_id)
+LEFT JOIN parts p ON p.id = c.part_id
+WHERE t.archived_at IS NULL AND w.archived_at IS NULL
+  AND e.archived_at IS NULL
+  AND (c.id IS NULL OR c.archived_at IS NULL)
+  AND (i.id IS NULL OR i.archived_at IS NULL)
+  AND (p.id IS NULL OR p.archived_at IS NULL);''',
+  ]) {
+    db.execute(sql);
+  }
+}
+
 /// 2026-11-29 (관제/UI): the roles and the preset the app seeds are shown
 /// in the user's language, not by their stored Korean names. A seeded row
 /// carries a key (`seed_key`) the screens name it by; renaming it clears

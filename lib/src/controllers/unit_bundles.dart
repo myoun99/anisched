@@ -45,11 +45,11 @@ class UnitBundle {
 }
 
 /// What makes units "the same cuts": one part; an episode's part-less
-/// cuts; a storyboard stays alone.
+/// cuts; an episode × stage's items stay as their card.
 String bundleKeyOf(PartGroup g) => switch (g.kind) {
   GroupKind.part => 'part:${g.partId}',
   GroupKind.noPart => 'nopart:${g.episodeId}',
-  GroupKind.storyboard => g.key,
+  GroupKind.items => g.key,
 };
 
 /// [units] (already filtered and ordered) bundled by [bundleKeyOf]. A

@@ -121,8 +121,8 @@ void fillSample(CatalogueStore store, DateTime now) {
   final mvEp = store.addEpisode(mv, 'MV');
   final conte = stage(mv, '콘티');
   store.setEpisodeRate(mvEp, conte, const Rate(RateUnit.fixed, 900000));
-  final sb = store.addStoryboard(mvEp, '콘티');
-  store.setStatus(store.addTask(conte, storyboardId: sb, dueAt: at(6)), w);
+  final sb = store.addItem(mvEp, conte, '콘티');
+  store.setStatus(store.addTask(conte, itemId: sb, dueAt: at(6)), w);
 
   // Events: one at a time of day, two all day.
   store

@@ -111,8 +111,8 @@ class TaskRow {
     this.cutId,
     this.cutNumber,
     this.lengthMs,
-    this.storyboardId,
-    this.storyboardLabel,
+    this.itemId,
+    this.itemLabel,
     this.partId,
     this.partLabel,
     this.plannedCutCount,
@@ -179,8 +179,11 @@ class TaskRow {
   final int? cutId;
   final String? cutNumber;
   final int? lengthMs;
-  final int? storyboardId;
-  final String? storyboardLabel;
+
+  /// The item (콘티 · a character — work not per cut, 유저 2026-11-29)
+  /// this task is the work of, instead of a cut.
+  final int? itemId;
+  final String? itemLabel;
   final int? partId;
   final String? partLabel;
   final int? plannedCutCount;
@@ -200,7 +203,7 @@ class TaskRow {
   final DateTime? partPlanStartAt;
   final DateTime? partPlanEndAt;
 
-  /// The plan's spans: this task's own (a storyboard's, or a cut's own
+  /// The plan's spans: this task's own (a cut's own
   /// inside its card), and its card's. The four dates above are their
   /// first start and last end.
   final List<PlanSpan> ownPlans;
@@ -300,8 +303,8 @@ class TaskRow {
   /// True when a cut in a part carries its own deadline.
   bool get dueOverridden => partId != null && ownDueAt != null;
 
-  /// The cut number, or the storyboard label for a storyboard task.
-  String get unitLabel => cutNumber ?? storyboardLabel ?? '';
+  /// The cut number, or the item's label.
+  String get unitLabel => cutNumber ?? itemLabel ?? '';
 
   bool get isOpen => status.isOpen;
 
@@ -313,9 +316,10 @@ class TaskRow {
       sharedHeadCutId == null ? 't$id' : 'h$stageId:$sharedHeadCutId';
 
   /// The rows that make one schedule unit share this key: a part × stage;
-  /// the "no part" cuts of an episode × stage; or a storyboard task alone.
-  String get groupKey => storyboardId != null
-      ? 'storyboard:$id'
+  /// the "no part" cuts of an episode × stage; or the items of an episode
+  /// × stage.
+  String get groupKey => itemId != null
+      ? 'items:$episodeId:$stageId'
       : partId == null
       ? 'nopart:$episodeId:$stageId'
       : 'part:$partId:$stageId';
@@ -361,13 +365,13 @@ enum GroupKind {
   /// An episode's cuts outside any part, for one stage.
   noPart,
 
-  /// One storyboard task, a unit on its own.
-  storyboard,
+  /// The items of an episode × stage (콘티 · characters — 유저 2026-11-29).
+  items,
 }
 
 /// The name the views use for a schedule unit.
 /// Where a deadline lives: a part × stage, or one task's own (a cut's
-/// override, a storyboard task).
+/// override, an item's).
 class DueTarget {
   const DueTarget.part(int this.partId, int this.stageId) : taskId = null;
   const DueTarget.task(int this.taskId) : partId = null, stageId = null;
@@ -398,7 +402,7 @@ typedef DueRevision = ({int revision, DateTime dueAt, DateTime createdAt});
 typedef PartStageRow = PartGroup;
 
 /// A schedule unit: a part × stage with its cut tasks, the part-less cuts
-/// of an episode × stage, or one storyboard task.
+/// of an episode × stage, or the items of an episode × stage.
 class PartGroup {
   PartGroup(this.tasks) : assert(tasks.isNotEmpty);
 
@@ -411,8 +415,8 @@ class PartGroup {
   /// Every task of the unit is put away (보관).
   bool get archived => tasks.every((t) => t.archived);
 
-  GroupKind get kind => _first.storyboardId != null
-      ? GroupKind.storyboard
+  GroupKind get kind => _first.itemId != null
+      ? GroupKind.items
       : _first.partId == null
       ? GroupKind.noPart
       : GroupKind.part;
@@ -430,11 +434,8 @@ class PartGroup {
   int? get plannedCutCount => _first.plannedCutCount;
 
   /// The part's label; null for [GroupKind.noPart] (the views say
-  /// "no part") and for a storyboard.
+  /// "no part") and for [GroupKind.items].
   String? get partLabel => _first.partLabel;
-
-  /// The storyboard's label for [GroupKind.storyboard].
-  String? get storyboardLabel => _first.storyboardLabel;
 
   /// Cuts in the unit, a shared group counting once ([unitCount]) — as
   /// do [counts], [handed], [toSubmit], [inHand] and [waiting]. [pay]
@@ -471,8 +472,7 @@ class PartGroup {
   /// Which revision the group's deadline is (1st, 2nd …), 0 with none.
   int get dueRevision => switch (kind) {
     GroupKind.part => _first.partDueAt == null ? 0 : _first.partDueRevisions,
-    GroupKind.storyboard => _first.dueRevision,
-    GroupKind.noPart => tasks.fold(
+    GroupKind.noPart || GroupKind.items => tasks.fold(
       0,
       (m, t) => t.dueRevision > m ? t.dueRevision : m,
     ),
@@ -481,29 +481,33 @@ class PartGroup {
   /// The group's first deadline (revision 1).
   DateTime? get firstDueAt => switch (kind) {
     GroupKind.part => _first.partFirstDueAt ?? _first.partDueAt,
-    GroupKind.storyboard => _first.firstDueAt,
-    GroupKind.noPart => _earliest(tasks.map((t) => t.firstDueAt)),
+    GroupKind.noPart ||
+    GroupKind.items => _earliest(tasks.map((t) => t.firstDueAt)),
   };
 
   TaskStatus get status => deriveStatus(counts);
 
-  /// The part's deadline for the stage; for a storyboard, its task's; for
-  /// part-less cuts, the earliest of their deadlines.
+  /// The part's deadline for the stage; for part-less cuts and items, the
+  /// earliest of their deadlines.
   DateTime? get dueAt => switch (kind) {
     GroupKind.part => _first.partDueAt,
-    GroupKind.storyboard => _first.dueAt,
-    GroupKind.noPart => _earliest(tasks.map((t) => t.dueAt)),
+    GroupKind.noPart || GroupKind.items => _earliest(tasks.map((t) => t.dueAt)),
   };
 
-  /// The user's planned start: the part's; for a storyboard, its task's;
-  /// for part-less cuts, the earliest.
-  /// The production kickoff: the part's; for a storyboard, its task's;
-  /// for part-less cuts, the earliest.
+  /// The production kickoff: the part's; for part-less cuts and items, the
+  /// earliest.
   DateTime? get kickoffAt => switch (kind) {
     GroupKind.part => _first.partKickoffAt,
-    GroupKind.storyboard => _first.kickoffAt,
-    GroupKind.noPart => _earliest(tasks.map((t) => t.kickoffAt)),
+    GroupKind.noPart ||
+    GroupKind.items => _earliest(tasks.map((t) => t.kickoffAt)),
   };
+
+  /// The item labels in order ("A파트 콘티, B파트 콘티"): what an items card
+  /// holds.
+  List<String> get itemLabels => [
+    for (final t in tasks)
+      if (t.itemLabel != null) t.itemLabel!,
+  ];
 
   /// The cut numbers as ranges ("C100~C103, C105"): the label of a
   /// part-less unit.
@@ -513,25 +517,22 @@ class PartGroup {
   ]);
 
   /// The card's plan spans (유저 2026-11-29: several), each a bar on the
-  /// work tab: the part × stage's, the part-less cuts' card's, or the
-  /// storyboard's own.
-  List<PlanSpan> get planSpans => switch (kind) {
-    GroupKind.storyboard => _first.ownPlans,
-    GroupKind.part || GroupKind.noPart => _first.cardPlans,
-  };
+  /// work tab: the part × stage's, or the episode × stage's (part-less
+  /// cuts, items).
+  List<PlanSpan> get planSpans => _first.cardPlans;
 
   DateTime? get planStartAt => switch (kind) {
     GroupKind.part => _first.partPlanStartAt,
-    GroupKind.storyboard => _first.planStartAt,
-    GroupKind.noPart => _earliest(tasks.map((t) => t.planStartAt)),
+    GroupKind.noPart ||
+    GroupKind.items => _earliest(tasks.map((t) => t.planStartAt)),
   };
 
-  /// The user's planned finish: the part's; for a storyboard, its task's;
-  /// for part-less cuts, the latest.
+  /// The user's planned finish: the part's; for part-less cuts and items,
+  /// the latest.
   DateTime? get planEndAt => switch (kind) {
     GroupKind.part => _first.partPlanEndAt,
-    GroupKind.storyboard => _first.planEndAt,
-    GroupKind.noPart => _latest(tasks.map((t) => t.planEndAt)),
+    GroupKind.noPart ||
+    GroupKind.items => _latest(tasks.map((t) => t.planEndAt)),
   };
 
   /// Days of margin between the planned finish and the deadline;

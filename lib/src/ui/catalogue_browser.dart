@@ -416,7 +416,7 @@ String unitTitle(PartGroup g) {
   final part = switch (g.kind) {
     GroupKind.part => S.partTitle.f({'p': g.partLabel ?? ''}),
     GroupKind.noPart => S.noPart.t,
-    _ => g.storyboardLabel ?? '',
+    _ => g.itemLabels.join(', '),
   };
   return '$part · ${stageText(g.stageName)}';
 }

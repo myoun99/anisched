@@ -38,7 +38,7 @@ INSERT INTO tasks (id, stage_id, cut_id, storyboard_id, plan_start_at,
       db.execute(sql);
     }
 
-    migrate(db);
+    migrate(db, steps: migrations.where((m) => m.version <= 23).toList());
 
     expect(
       db

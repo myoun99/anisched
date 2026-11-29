@@ -78,9 +78,9 @@ void main() {
     expect(totals['KRW'], 900000);
   });
 
-  test('a storyboard reads as one item, a part by its label', () {
+  test('an items card reads as its items, a part by its label', () {
     final groups = sampleCatalogue(DateTime(2026, 11, 27)).partGroups();
-    final conte = groups.firstWhere((g) => g.kind == GroupKind.storyboard);
+    final conte = groups.firstWhere((g) => g.kind == GroupKind.items);
     expect(groupTitle(conte), '콘티');
     expect(groupCount(conte), '1건');
     final part = groups.firstWhere((g) => g.kind == GroupKind.part);

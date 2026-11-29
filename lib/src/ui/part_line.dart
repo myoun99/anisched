@@ -675,7 +675,7 @@ class PartDetails extends StatelessWidget {
                     ),
                   ],
                 ),
-              if (g.kind != GroupKind.storyboard) ...[
+              if (g.kind != GroupKind.items) ...[
                 FoldToggle(
                   key: Key('fold-cuts-${g.key}'),
                   state: Folds.cutsInDetails,
@@ -1022,7 +1022,7 @@ class UnitWiring {
       onEditRevision: onEditRevision == null
           ? null
           : (n, d) => onEditRevision!(p, n, d),
-      onAddCuts: onAddCuts == null || p.kind == GroupKind.storyboard
+      onAddCuts: onAddCuts == null || p.kind == GroupKind.items
           ? null
           : () => onAddCuts!(p),
     );

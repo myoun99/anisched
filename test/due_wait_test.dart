@@ -188,18 +188,24 @@ void main() {
   test('v12 makes existing deadlines revision 1', () {
     final raw = sqlite3.openInMemory()..execute('PRAGMA foreign_keys = ON;');
     migrate(raw, steps: migrations.where((m) => m.version <= 11).toList());
-    final s = CatalogueStore(raw);
-    final w = s.createWork('W');
-    final r = s.addEpisodeWithCuts(w, '#1', 'C001~C002', partLabel: 'A');
-    final st = s.stages(w).first.id;
-    raw.execute(
-      'INSERT INTO part_stage_dues (part_id, stage_id, due_at) VALUES (?, ?, 1);',
-      [r.partId, st],
-    );
-    raw.execute(
-      'INSERT INTO tasks (stage_id, cut_id, due_at) VALUES (?, ?, 2);',
-      [st, r.cutIds.first],
-    );
+    // Rows as a v11 app wrote them (today's store needs today's schema).
+    for (final sql in [
+      'INSERT INTO works (id, title, currency, created_at) '
+          "VALUES (1, 'W', 'JPY', 0)",
+      'INSERT INTO work_stages (id, work_id, name, position) '
+          "VALUES (1, 1, 'LO', 0)",
+      'INSERT INTO episodes (id, work_id, number, sort_key) '
+          "VALUES (1, 1, '#1', '')",
+      'INSERT INTO parts (id, episode_id, label, sort_key) '
+          "VALUES (1, 1, 'A', 'a')",
+      'INSERT INTO cuts (id, episode_id, number, sort_key, part_id) VALUES '
+          "(1, 1, 'C001', '', 1), (2, 1, 'C002', '', 1)",
+      'INSERT INTO part_stage_dues (part_id, stage_id, due_at) '
+          'VALUES (1, 1, 1)',
+      'INSERT INTO tasks (stage_id, cut_id, due_at) VALUES (1, 1, 2)',
+    ]) {
+      raw.execute(sql);
+    }
     migrate(raw);
     expect(
       raw
