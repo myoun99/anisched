@@ -210,6 +210,34 @@ LaneLayout layoutLanes(
   );
 }
 
+/// Bars sharing one row, split only where they overlap (유저 2026-11-29,
+/// as a calendar's day view): each run of bars that overlap one another
+/// shares the row's height in [of] tracks, each bar on its [track]; a
+/// bar that overlaps none keeps the whole row (track 0 of 1). The tracks
+/// come from [layoutLanes] (its one placement rule), a run at a time.
+Map<String, ({int track, int of})> rowTracks(List<Span> spans) {
+  final sorted = [...spans]..sort((a, b) => a.start.compareTo(b.start));
+  final out = <String, ({int track, int of})>{};
+  var run = <Span>[];
+  DateTime? runEnd;
+  void flush() {
+    if (run.isEmpty) return;
+    final l = layoutLanes(run, run.length);
+    for (final s in run) {
+      out[s.key] = (track: l.laneOf[s.key]!, of: l.usedLanes);
+    }
+    run = [];
+  }
+
+  for (final s in sorted) {
+    if (runEnd != null && s.start.isAfter(runEnd)) flush();
+    run.add(s);
+    runEnd = run.length == 1 || s.end.isAfter(runEnd!) ? s.end : runEnd;
+  }
+  flush();
+  return out;
+}
+
 /// Which dates a calendar bar spans.
 enum CalendarBasis {
   /// The production schedule: kickoff to deadline.
