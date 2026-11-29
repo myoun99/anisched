@@ -149,34 +149,35 @@ void main() {
       expect(g.unpriced, 1);
     });
 
-    test(
-      'a storyboard is a unit alone; part-less cuts share a no-part unit',
-      () {
-        final conte = store.stages(work).first.id;
-        final sb = store.addStoryboard(ep, '콘티');
-        final due1 = now.add(const Duration(days: 3)).toUtc();
-        final due2 = now.add(const Duration(days: 1)).toUtc();
-        store
-          ..addTask(conte, storyboardId: sb)
-          ..addTask(lo, cutId: store.addCut(ep, 'C901'), dueAt: due1)
-          ..addTask(lo, cutId: store.addCut(ep, 'C900'), dueAt: due2)
-          ..addTask(genga, cutId: store.addCut(ep, 'C902'));
-        final groups = store.partGroups();
-        expect(groups.map((g) => g.kind), [
-          GroupKind.noPart, // LO, earliest cut due in 1 day
-          GroupKind.storyboard, // no deadline, earlier in display order
-          GroupKind.noPart, // 원화, no deadline
-        ]);
-        final loNoPart = groups.first;
-        expect(loNoPart.partLabel, isNull);
-        expect(loNoPart.stageName, 'LO');
-        expect(loNoPart.dueAt, due2);
-        expect(loNoPart.tasks.map((t) => t.unitLabel), ['C900', 'C901']);
-        expect(loNoPart.tasks.first.dueFromPart, isFalse);
-        expect(groups[1].storyboardLabel, '콘티');
-        expect(groups[1].tasks.single.unitLabel, '콘티');
-      },
-    );
+    test('an episode × stage holds its items (콘티 A · B); part-less cuts '
+        'share a no-part unit', () {
+      final conte = store.stages(work).first.id;
+      final sb = store.addItem(ep, conte, 'A파트 콘티');
+      final sb2 = store.addItem(ep, conte, 'B파트 콘티');
+      final due1 = now.add(const Duration(days: 3)).toUtc();
+      final due2 = now.add(const Duration(days: 1)).toUtc();
+      store
+        ..addTask(conte, itemId: sb)
+        ..addTask(conte, itemId: sb2)
+        ..addTask(lo, cutId: store.addCut(ep, 'C901'), dueAt: due1)
+        ..addTask(lo, cutId: store.addCut(ep, 'C900'), dueAt: due2)
+        ..addTask(genga, cutId: store.addCut(ep, 'C902'));
+      final groups = store.partGroups();
+      expect(groups.map((g) => g.kind), [
+        GroupKind.noPart, // LO, earliest cut due in 1 day
+        GroupKind.items, // no deadline, earlier in display order
+        GroupKind.noPart, // 원화, no deadline
+      ]);
+      final loNoPart = groups.first;
+      expect(loNoPart.partLabel, isNull);
+      expect(loNoPart.stageName, 'LO');
+      expect(loNoPart.dueAt, due2);
+      expect(loNoPart.tasks.map((t) => t.unitLabel), ['C900', 'C901']);
+      expect(loNoPart.tasks.first.dueFromPart, isFalse);
+      expect(groups[1].key, 'items:$ep:$conte');
+      expect(groups[1].itemLabels, ['A파트 콘티', 'B파트 콘티']);
+      expect((groups[1].total, groups[1].toSubmit), (2, 2));
+    });
 
     test('sorted afresh, groups come in deadline order, no deadline last', () {
       partWithCuts('late', ['C1'], lo, 5);
@@ -616,12 +617,9 @@ void main() {
       store
         ..addTask(lo, cutId: store.addCut(ep, 'C9'))
         ..setStatus(a, TaskStatus.submitted);
-      // A finished storyboard disappears.
+      // A finished item card disappears.
       final conte = store.stages(work).first.id;
-      final sb = store.addTask(
-        conte,
-        storyboardId: store.addStoryboard(ep, '콘티'),
-      );
+      final sb = store.addTask(conte, itemId: store.addItem(ep, conte, '콘티'));
       store.setStatus(sb, TaskStatus.submitted);
 
       var groups = store.partGroups();
