@@ -87,6 +87,90 @@ void main() {
     expect(groups.every((g) => g.dueAt!.isAtSameMomentAs(due)), isTrue);
   });
 
+  test('cuts registered for 作監 take 原画 too: same cuts, new work; only '
+      'a cut that has 原画 already clashes (유저 2026-11-29)', () {
+    final store = fresh();
+    final w = store.createWork('W');
+    final ep = store.addEpisode(w, '#01');
+    final due = DateTime(2026, 12, 10);
+    register(
+      store,
+      RegistrationDraft(
+        workId: w,
+        episodeId: ep,
+        partLabel: 'A',
+        stages: ['LO/작감', '원화/작감'],
+        cuts: CutDraft(count: 6),
+        dueAt: due,
+      ),
+    );
+    final tasksBefore = store.taskRows().length;
+    RegistrationDraft genga(CutDraft cuts, {String part = 'A'}) =>
+        RegistrationDraft(
+          workId: w,
+          episodeId: ep,
+          partLabel: part,
+          stages: ['원화'],
+          cuts: cuts,
+        );
+
+    final some = genga(CutDraft(start: 2, count: 3));
+    expect(
+      registrationPreview(
+        store,
+        episodeId: ep,
+        cuts: some.cuts,
+        stages: some.stages,
+      ).values.map((p) => (p as CellReuse).stages),
+      [
+        ['원화'],
+        ['원화'],
+        ['원화'],
+      ],
+    );
+    expect(register(store, some), hasLength(3));
+    expect(store.cuts(ep), hasLength(6)); // the same cuts
+    expect(store.taskRows().length, tasksBefore + 3);
+    final card = store.partGroups().singleWhere((g) => g.stageName == '원화');
+    expect(card.tasks.map((t) => t.cutNumber), ['C002', 'C003', 'C004']);
+    // The 作監 cards keep their deadline; the new card has none given.
+    expect(
+      store
+          .partGroups()
+          .where((g) => g.stageName.endsWith('작감'))
+          .map((g) => g.dueAt),
+      [due.toUtc(), due.toUtc()],
+    );
+
+    // C003-C004 have 原画 now: they clash; C005 takes it; C007 is new.
+    final more = genga(CutDraft(start: 3, count: 3)..add('C007'), part: 'B');
+    final plan = registrationPreview(
+      store,
+      episodeId: ep,
+      cuts: more.cuts,
+      stages: more.stages,
+    );
+    expect(plan.values.map((p) => p.runtimeType), [
+      CellClash,
+      CellClash,
+      CellReuse,
+      CellNew,
+    ]);
+    expect(() => register(store, more), throwsA(isA<CutNameClash>()));
+    expect(store.cuts(ep), hasLength(6)); // a clash changes nothing
+
+    final rest = genga(CutDraft(start: 5, count: 1)..add('C007'), part: 'B');
+    expect(register(store, rest), hasLength(2));
+    // A reused cut stays in its part; the new one goes to B.
+    final parts = {for (final p in store.parts(ep)) p.id: p.label};
+    expect({
+      for (final c in store.cuts(ep)) c.number: parts[c.partId],
+    }, containsPair('C005', 'A'));
+    expect({
+      for (final c in store.cuts(ep)) c.number: parts[c.partId],
+    }, containsPair('C007', 'B'));
+  });
+
   test('names are matched by value, however they were typed', () {
     final store = fresh();
     final w = store.createWork('W');
@@ -94,11 +178,11 @@ void main() {
     store.addCut(ep, 'C009');
     RegistrationDraft draft(CutDraft cuts) =>
         RegistrationDraft(workId: w, episodeId: ep, stages: ['LO'], cuts: cuts);
-    // '9' is the cut already there.
-    expect(
-      () => register(store, draft(CutDraft(count: 1)..rename('C001', '9'))),
-      throwsA(isA<CutNameClash>()),
-    );
+    // '9' is the cut already there: it takes LO, and LO twice is refused.
+    final nine = CutDraft(count: 1)..rename('C001', '9');
+    expect(register(store, draft(nine)), hasLength(1));
+    expect(store.cuts(ep), hasLength(1));
+    expect(() => register(store, draft(nine)), throwsA(isA<CutNameClash>()));
     // Typed 'c1' and 'c2' still pair as the grid said.
     register(
       store,

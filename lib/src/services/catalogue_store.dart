@@ -1218,6 +1218,24 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
   /// An episode's cuts in number order — live ones, plus archived ones
   /// (taken-out numbers, to restore on the grid) with [includeArchived].
   /// Cuts of an archived part are left out.
+  /// The stage names each of [cutIds] already has live work in — any
+  /// status, handed off too (유저 2026-11-29: a cut takes another stage's
+  /// work, never the same stage twice).
+  Map<int, Set<String>> cutStageNames(Iterable<int> cutIds) {
+    final ids = cutIds.toList();
+    final out = <int, Set<String>>{for (final id in ids) id: <String>{}};
+    if (ids.isEmpty) return out;
+    for (final r in db.select(
+      'SELECT t.cut_id, s.name FROM live_tasks t '
+      'JOIN work_stages s ON s.id = t.stage_id '
+      'WHERE t.cut_id IN (${List.filled(ids.length, '?').join(', ')});',
+      ids,
+    )) {
+      out[r['cut_id'] as int]!.add(r['name'] as String);
+    }
+    return out;
+  }
+
   List<CutRow> cuts(int episodeId, {bool includeArchived = false}) {
     final labels = _sharedLabels();
     final style = settings.cutStyle;
