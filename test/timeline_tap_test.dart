@@ -71,4 +71,22 @@ void main() {
     await t.pump();
     expect(chartView.value, isNot(before));
   });
+
+  // A mostly upright move over the days is the rows' scroll, never a pan.
+  testWidgets('an upright drag over the days leaves the chart where it is', (
+    t,
+  ) async {
+    await pumpTimeline(t);
+    final before = chartView.value;
+    final ruler = t.getRect(find.byType(ChartHeader).first);
+    final at = Offset(ruler.center.dx, ruler.bottom + 60);
+    final g = await t.startGesture(at, kind: PointerDeviceKind.touch);
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(2, -12));
+      await t.pump();
+    }
+    await g.up();
+    await t.pump();
+    expect(chartView.value, before);
+  });
 }
