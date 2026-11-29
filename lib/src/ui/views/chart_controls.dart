@@ -212,50 +212,34 @@ class _ZoomDragState extends State<ZoomDrag> {
   );
 
   @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final small = CompactTools.of(context);
-    return Tooltip(
-      message: S.zoomDrag.t,
-      child: Listener(
-        onPointerSignal: (e) {
-          if (e is PointerScrollEvent && e.scrollDelta.dy != 0) {
-            _step(e.scrollDelta.dy < 0);
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: (e) {
+      if (e is PointerScrollEvent && e.scrollDelta.dy != 0) {
+        _step(e.scrollDelta.dy < 0);
+      }
+    },
+    child: MouseRegion(
+      cursor: SystemMouseCursors.resizeLeftRight,
+      child: GestureDetector(
+        key: const Key('chart-zoom'),
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: (_) => _carry = 0,
+        onHorizontalDragUpdate: (d) {
+          _carry += d.delta.dx;
+          while (_carry.abs() >= ZoomDrag.stepPixels) {
+            _step(_carry > 0);
+            _carry -= _carry.sign * ZoomDrag.stepPixels;
           }
         },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.resizeLeftRight,
-          child: GestureDetector(
-            key: const Key('chart-zoom'),
-            behavior: HitTestBehavior.opaque,
-            dragStartBehavior: DragStartBehavior.down,
-            onHorizontalDragStart: (_) => _carry = 0,
-            onHorizontalDragUpdate: (d) {
-              _carry += d.delta.dx;
-              while (_carry.abs() >= ZoomDrag.stepPixels) {
-                _step(_carry > 0);
-                _carry -= _carry.sign * ZoomDrag.stepPixels;
-              }
-            },
-            child: Container(
-              height: small ? CompactTools.size : 34,
-              width: small ? CompactTools.size : null,
-              padding: EdgeInsets.symmetric(horizontal: small ? 0 : 7),
-              decoration: BoxDecoration(
-                color: c.panel,
-                border: Border.all(color: c.line),
-                borderRadius: BorderRadius.circular(small ? 6 : 8),
-              ),
-              // The zoom icon alone: press and drag (Anicel's rule).
-              child: Icon(
-                Icons.zoom_in,
-                size: small ? CompactTools.icon : 20,
-                color: c.muted,
-              ),
-            ),
-          ),
+        // The zoom icon alone, a tool like the others (its tooltip says
+        // to press and drag): Anicel's rule.
+        child: ToolbarButton(
+          label: S.zoomDrag.t,
+          icon: Icons.zoom_in,
+          selected: false,
         ),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Two dates as one span: a word before it (「스케줄」, 「작업 예상」), then
 /// one pill holding [start] → [end], the start on the left, and [trailing]
@@ -70,26 +71,16 @@ class DateSpanPill extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: c.line),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 2,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
-                  children: [
-                    start,
-                    Icon(Icons.arrow_forward, size: 13, color: c.muted),
-                    end,
-                    ...trailing,
-                  ],
-                ),
+            child: PillBox(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  start,
+                  Icon(Icons.arrow_forward, size: 13, color: c.muted),
+                  end,
+                  ...trailing,
+                ],
               ),
             ),
           ),

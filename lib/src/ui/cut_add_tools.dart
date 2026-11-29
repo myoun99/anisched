@@ -5,6 +5,7 @@ import '../controllers/registration.dart';
 import 'instant.dart';
 import 'text/strings.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// The tools that fill a list of new cuts ([draft]), each a pill from the
 /// left: [↔ C __ ~ C __ 추가] a range, [✎ C __ 추가] one by name (12A,
@@ -180,22 +181,16 @@ class CutToolPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border.all(color: c.line),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 3, 3, 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            Icon(icon, size: 18, color: c.muted),
-            ...children,
-          ],
-        ),
+    return PillBox(
+      filled: true,
+      padding: const EdgeInsets.fromLTRB(12, 3, 3, 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Icon(icon, size: 18, color: c.muted),
+          ...children,
+        ],
       ),
     );
   }

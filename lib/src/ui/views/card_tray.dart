@@ -149,29 +149,23 @@ class _TrayChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final g = group;
-    final chip = DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border.all(color: c.line),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            Dot(client?.color ?? stageColor(g.stageName)),
-            Text(
-              '${g.workTitle} ${g.episodeNumber} ${stageText(g.stageName)}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            Text(
-              '${cutsLeft(g)} cut',
-              style: TextStyle(fontSize: 11, color: c.muted),
-            ),
-          ],
-        ),
+    final chip = PillBox(
+      filled: true,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Dot(client?.color ?? stageColor(g.stageName)),
+          Text(
+            '${g.workTitle} ${g.episodeNumber} ${stageText(g.stageName)}',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          Text(
+            '${cutsLeft(g)} cut',
+            style: TextStyle(fontSize: 11, color: c.muted),
+          ),
+        ],
       ),
     );
     return Draggable<TrayCard>(

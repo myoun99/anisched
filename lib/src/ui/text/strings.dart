@@ -401,7 +401,6 @@ enum S {
   // Registration.
   addCut('Add cut', 'カット追加', '컷 추가', 'Ajouter un cut', '添加 cut'),
   cutName('Cut name', 'カット名', '컷 이름', 'Nom du cut', 'cut 名'),
-  registered('{n} added', '{n}件登録', '{n}건 등록', '{n} ajoutés', '已登记 {n} 项'),
   episode('Episode', '話数', '화수', 'Épisode', '集数'),
   roles('Roles', '担当', '담당', 'Rôles', '负责'),
   stagesN('{n} stages', '工程 {n}', '공정 {n}개', '{n} étapes', '{n} 个工序'),
@@ -414,7 +413,6 @@ enum S {
     'Cuts à enregistrer',
     '要登记的镜头',
   ),
-  kickoff('Start', '着手', '착수', 'Début', '开工'),
   takeOut('Remove', '外す', '빼기', 'Retirer', '移除'),
   shared('Shared', '兼用', '겸용', 'Partagé', '兼用'),
   unshare('Unshare', '兼用解除', '겸용 풀기', 'Dissocier', '取消兼用'),

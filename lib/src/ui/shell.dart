@@ -904,19 +904,9 @@ class _AppShellState extends State<AppShell> {
     store.updatePlanSpan(id, a, _endOf(end.isBefore(a) ? start : end));
   });
 
-  void _plan(PartGroup g, DateTime start, DateTime end) =>
-      _write((store) => _planIn(store, g, start, end));
-
-  /// A tray card dropped on a lane's day: a new stretch there.
-  void _dropCard(PartGroup g, int lane, DateTime start, DateTime end) =>
-      _addSpan(g, start, end, lane: lane);
-
-  void _planIn(
-    CatalogueStore store,
-    PartGroup g,
-    DateTime start,
-    DateTime end,
-  ) {
+  /// A bar with no stretch (a card the estimate has not reached: its
+  /// production dates stand in) given dates: the card's one stretch.
+  void _plan(PartGroup g, DateTime start, DateTime end) => _write((store) {
     final a = _startOf(start);
     // An end picked before the start ends on the start day.
     final b = _endOf(end.isBefore(a) ? start : end);
@@ -927,7 +917,7 @@ class _AppShellState extends State<AppShell> {
         store.setTaskPlan(t.id, start: a, end: b);
       }
     }
-  }
+  });
 
   void _select(AppView v) {
     if (v != _view) setState(() => _view = v);
@@ -971,7 +961,6 @@ class _AppShellState extends State<AppShell> {
       onDue: writable ? _setDue : null,
       onHold: writable ? (g) => unawaited(_toggleHold(g.tasks)) : null,
       onKickoff: writable ? _setKickoff : null,
-      onPlan: writable ? _plan : null,
       onSpan: writable ? _updateSpan : null,
       onAddSpan: writable ? _addSpan : null,
       onRemoveSpan: writable
@@ -1039,7 +1028,9 @@ class _AppShellState extends State<AppShell> {
             : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
-        onDropCard: writable ? _dropCard : null,
+        onDropCard: writable
+            ? (g, lane, a, b) => _addSpan(g, a, b, lane: lane)
+            : null,
         onSpan: writable
             ? (id, a, b) => _write(
                 (s) => s.updatePlanSpan(
