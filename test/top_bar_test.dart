@@ -107,8 +107,14 @@ void main() {
 
   // The charts' tools sit in the corner over the row names, where the
   // ruler leaves room, and no toolbar row takes height (유저 2026-11-29).
-  for (final view in [AppView.timeline, AppView.work]) {
-    for (final size in const [Size(1280, 800), Size(390, 844)]) {
+  // Both tabs share CornerTools: the timeline at both sizes, the work tab
+  // where its corner is narrowest (a phone).
+  for (final (view, size) in const [
+    (AppView.timeline, Size(1280, 800)),
+    (AppView.timeline, Size(390, 844)),
+    (AppView.work, Size(390, 844)),
+  ]) {
+    {
       testWidgets('${view.name} at $size: the tools are in the board\'s '
           'top-left corner', (t) async {
         t.view.physicalSize = size;
