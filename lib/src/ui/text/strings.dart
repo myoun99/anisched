@@ -282,7 +282,6 @@ enum S {
   // Work lanes.
   autoPlace('Auto', '自動配置', '자동 배치', 'Auto', '自动排列'),
   overflow('Over', 'あふれ', '넘침', 'Excès', '溢出'),
-  laneHead('Lanes', 'ライン', '라인', 'Lignes', '通道'),
   addLane('Add a lane', 'ラインを追加', '라인 추가', 'Ajouter une ligne', '添加通道'),
   deleteLane('Delete lane', 'ラインを削除', '라인 삭제', 'Supprimer la ligne', '删除通道'),
   laneN('Lane {n}', 'ライン {n}', '라인 {n}', 'Ligne {n}', '通道 {n}'),
@@ -437,6 +436,8 @@ enum S {
   rulerYear('Year', '年', '년도', 'Année', '年'),
   rulerMonth('Month', '月', '월', 'Mois', '月'),
   rulerWeekday('Weekday', '曜日', '요일', 'Jour', '星期'),
+  rulerDate('Date', '日', '일', 'Date', '日'),
+  rulerEvents('Events', 'イベント', '이벤트', 'Événements', '事件'),
   numberClashes(
     '{n} numbers clash',
     '番号の重複 {n}件',
