@@ -40,7 +40,7 @@ void main() {
       workId: w,
       episodeId: ep,
       stage: '캐릭터디자인',
-      labels: labels,
+      items: [for (final l in labels) ItemEntry(l)],
       dueAt: due,
     );
 
@@ -67,6 +67,33 @@ void main() {
     store.deleteTasks([for (final t in card.tasks) t.id]);
     expect(store.items(ep, cd), isEmpty);
     expect(store.partGroups(), isEmpty);
+  });
+
+  test('each item takes its own rate and memo from the register screen', () {
+    final db = openAppDatabase(':memory:');
+    addTearDown(db.close);
+    final store = CatalogueStore(db, clock: () => now);
+    final w = store.createWork('W');
+    final ep = store.addEpisode(w, '#01');
+    final conte = store.stages(w).firstWhere((s) => s.name == '콘티').id;
+    store.setEpisodeRate(ep, conte, const Rate(RateUnit.fixed, 50000));
+    registerItems(
+      store,
+      ItemDraft(
+        workId: w,
+        episodeId: ep,
+        stage: '콘티',
+        items: const [
+          ItemEntry('A파트', rate: Rate(RateUnit.fixed, 80000), memo: '1~120'),
+          ItemEntry('B파트'),
+        ],
+      ),
+    );
+    final tasks = store.partGroups().single.tasks;
+    expect(tasks.map((t) => (t.itemLabel, t.pay, t.note)), [
+      ('A파트', 80000, '1~120'),
+      ('B파트', 50000, null),
+    ]);
   });
 
   test('v25: storyboards become items of their stage; their cards, pins, '
