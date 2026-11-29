@@ -709,6 +709,8 @@ void main() {
       t.view.physicalSize = size * 2;
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
+      // Real shadows (tests draw them as solid outlines by default).
+      debugDisableShadows = false;
       final shot = GlobalKey();
       final now = DateTime(2026, 11, 29);
       DocumentRef ref(String n) =>
@@ -727,10 +729,13 @@ void main() {
                   child: DocumentMenu(
                     session: _MenuSession(
                       document: ref('11월 일정'),
-                      dirty: true,
                       recents: [
                         for (final n in ['10월 정산', 'MV 콘티', '극장판 원화'])
-                          (ref: ref(n), openedAt: now),
+                          (
+                            ref: ref(n),
+                            openedAt: now,
+                            needsReconnect: n == '극장판 원화',
+                          ),
                       ],
                     ),
                     picker: const PathPromptPicker(),
@@ -754,6 +759,7 @@ void main() {
         File('${out.path}/$name.png')
             .writeAsBytesSync(png!.buffer.asUint8List());
       });
+      debugDisableShadows = true;
     });
   }
 
@@ -942,12 +948,12 @@ void prepareClients(CatalogueStore store) {
 
 /// A document session for the file menu's capture alone.
 class _MenuSession implements DocumentSessionBase {
-  _MenuSession({this.document, this.dirty = false, this.recents = const []});
+  _MenuSession({this.document, this.recents = const []});
 
   @override
   final DocumentRef? document;
   @override
-  final bool dirty;
+  bool get dirty => false;
   @override
   final List<RecentDocument> recents;
 

@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 
-
 import '../models/document.dart';
 import '../platform/documents.dart';
+import '../services/device_settings.dart';
 import '../services/document_session.dart';
 import 'document_trouble.dart';
 import 'pick_field.dart';
+import 'notice.dart';
 import 'theme.dart';
+import 'undo.dart';
 import 'widgets.dart';
 import 'text/strings.dart';
 
@@ -108,15 +110,17 @@ class DocumentMenu extends StatelessWidget {
 
   /// Runs [job]; a failure shows its dialog, which can try again or put
   /// [ref] back from this device's last save.
-  Future<void> _run(
+  /// True when [job] went through.
+  Future<bool> _run(
     BuildContext context,
     Future<void> Function() job, {
     DocumentRef? ref,
   }) async {
     try {
       await job();
+      return true;
     } on Object catch (e) {
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       await showDocumentTrouble(
         context,
         e,
@@ -126,22 +130,33 @@ class DocumentMenu extends StatelessWidget {
             ? null
             : () => session.restoreLastWritten(ref),
       );
+      return false;
+    }
+  }
+
+  /// 「새로」: a new untitled document.
+  Future<void> newDocument(BuildContext context) =>
+      _run(context, session.startUntitled);
+
+  /// 「저장」: the document now, whether or not anything changed (the
+  /// button to be sure it is written); an untitled one asks where, as
+  /// 「다른 이름으로 저장」. A short 「저장함」 after.
+  Future<void> saveNow(BuildContext context) async {
+    if (session.document == null) return saveAs(context);
+    final ok = await _run(context, session.save, ref: session.document);
+    if (ok && context.mounted) {
+      showNotice(
+        context,
+        S.savedNow.t,
+        key: const Key('file-saved'),
+        icon: Icons.check_circle_outline,
+      );
     }
   }
 
   /// 「다른 이름으로 저장」: the name first, in the app's own small window
   /// (the name alone; 「.anisched」 shown faint, never typed), then the
   /// platform's place.
-  /// 「새로」: a new untitled document.
-  Future<void> newDocument(BuildContext context) =>
-      _run(context, session.startUntitled);
-
-  /// 「저장」: the document now (autosave aside); an untitled one asks
-  /// where, as 「다른 이름으로 저장」.
-  Future<void> saveNow(BuildContext context) => session.document == null
-      ? saveAs(context)
-      : _run(context, session.save, ref: session.document);
-
   Future<void> saveAs(BuildContext context) async {
     final typed = await askName(
       context,
@@ -165,26 +180,43 @@ class DocumentMenu extends StatelessWidget {
     await _run(context, () => session.openDocument(ref), ref: ref);
   }
 
+  /// A recent file; one marked to reconnect is tried once, and if it
+  /// still cannot be reached the platform's picker asks for it again
+  /// (as in Anicel).
+  Future<void> openRecent(BuildContext context, RecentDocument r) async {
+    if (!r.needsReconnect) return open(context, r.ref);
+    try {
+      await session.openDocument(r.ref);
+    } on Object {
+      if (context.mounted) await open(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final doc = session.document;
     final recents = [
       for (final r in session.recents)
-        if (r.ref.location != doc?.location) r.ref,
+        if (r.ref.location != doc?.location) r,
     ];
-    // 「저장」: now, past the autosave; an untitled document asks where
-    // first. Greyed with nothing unsaved.
-    final canSave = doc == null || session.dirty;
+    final keys = shortcutKeys.value;
     Widget item(
       String key,
       IconData icon,
       String label,
-      VoidCallback? onPressed,
-    ) => MenuItemButton(
+      VoidCallback onPressed, {
+      String? action,
+      String? note,
+    }) => MenuItemButton(
       key: Key(key),
       onPressed: onPressed,
-      child: MenuLine(icon: icon, label: label, enabled: onPressed != null),
+      // The key shown on the right (the keys themselves: [AppKeys]).
+      shortcut: switch (keys[action]) {
+        [final k, ...] => parseKeys(k),
+        _ => null,
+      },
+      child: MenuLine(icon: icon, label: label, note: note),
     );
     return MenuAnchor(
       menuChildren: [
@@ -193,25 +225,29 @@ class DocumentMenu extends StatelessWidget {
           Icons.note_add_outlined,
           S.fileNew.t,
           () => unawaited(newDocument(context)),
+          action: ShortcutAction.newDocument,
         ),
         item(
           'file-open',
           browser ? Icons.upload_file_outlined : Icons.folder_open_outlined,
           browser ? S.fileImport.t : S.fileOpen.t,
           () => unawaited(open(context)),
+          action: ShortcutAction.open,
         ),
         if (!browser)
           item(
             'file-save',
             Icons.save_outlined,
             S.fileSave.t,
-            canSave ? () => unawaited(saveNow(context)) : null,
+            () => unawaited(saveNow(context)),
+            action: ShortcutAction.save,
           ),
         item(
           'file-save-as',
           browser ? Icons.download_outlined : Icons.save_as_outlined,
           browser ? S.fileExport.t : S.fileSaveAs.t,
           () => unawaited(saveAs(context)),
+          action: ShortcutAction.saveAs,
         ),
         // The recent files, one step in; no line at all with none.
         if (recents.isNotEmpty) ...[
@@ -222,9 +258,12 @@ class DocumentMenu extends StatelessWidget {
               for (final (i, r) in recents.indexed)
                 item(
                   'file-recent-$i',
-                  Icons.description_outlined,
-                  displayName(r),
-                  () => unawaited(open(context, r)),
+                  r.needsReconnect
+                      ? Icons.link_off
+                      : Icons.description_outlined,
+                  displayName(r.ref),
+                  () => unawaited(openRecent(context, r)),
+                  note: r.needsReconnect ? S.reconnect.t : null,
                 ),
             ],
             child: MenuLine(

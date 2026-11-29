@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,13 +11,10 @@ import '../../models/catalogue.dart';
 import '../../models/progress.dart';
 import '../../services/catalogue_reader.dart';
 import '../../services/catalogue_store.dart';
-import '../../services/document_session.dart';
 import '../../services/settings_store.dart';
 import '../../models/number_style.dart';
 import '../pick_field.dart';
 import '../../services/device_settings.dart';
-import '../../services/recovery_snapshots.dart';
-import '../document_menu.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -38,15 +34,7 @@ class SettingsView extends StatefulWidget {
     this.paces = const {},
     this.refresh = 0,
     this.onChanged,
-    this.session,
-    this.remote,
   });
-
-  /// The last resume check, for the save state.
-  final ValueListenable<RemoteCheck?>? remote;
-
-  /// The document session, for its recovery snapshots; null hides them.
-  final DocumentSessionBase? session;
 
   final DateTime now;
 
@@ -68,8 +56,6 @@ class SettingsView extends StatefulWidget {
   @override
   State<SettingsView> createState() => _SettingsViewState();
 }
-
-final _noRemote = ValueNotifier<RemoteCheck?>(null);
 
 class _SettingsViewState extends State<SettingsView> {
   MonthlyTotals _totals = const {};
@@ -363,94 +349,9 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       ],
     );
-    final doc = widget.session;
-    final storage = doc == null
-        ? null
-        : _Group(
-            icon: Icons.save_outlined,
-            title: S.storage.t,
-            children: [
-              ValueListenableBuilder<RemoteCheck?>(
-                valueListenable: widget.remote ?? _noRemote,
-                builder: (context, remote, _) {
-                  final st = SaveState.of(context, doc, remote);
-                  return _Line(
-                    children: [
-                      Icon(
-                        st.icon,
-                        key: const Key('settings-save-state'),
-                        size: 18,
-                        color: st.color,
-                      ),
-                      Text(
-                        st.word,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Expanded(
-                        child: FitText(
-                          st.detail ?? DocumentMenu.displayName(doc.document),
-                          style: TextStyle(color: c.muted),
-                        ),
-                      ),
-                      if (st.error != null)
-                        IconButton(
-                          key: const Key('settings-save-trouble'),
-                          icon: const Icon(Icons.info_outline, size: 18),
-                          onPressed: () => st.show(
-                            context,
-                            doc,
-                            SaveState.recheckOf(doc, widget.remote),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              for (final snap in doc.snapshots.list().take(20))
-                _Line(
-                  children: [
-                    Icon(
-                      snap.reason == SnapshotReason.overwritten
-                          ? Icons.file_copy_outlined
-                          : Icons.history,
-                      size: 18,
-                      color: c.muted,
-                    ),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text:
-                              '${formatDate(snap.takenAt)} '
-                              '${snap.takenAt.toLocal().hour}:'
-                              '${snap.takenAt.toLocal().minute.toString().padLeft(2, '0')}  ',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                          children: [
-                            TextSpan(
-                              text: snap.reason == SnapshotReason.overwritten
-                                  ? S.overwritten.t
-                                  : S.beforeChange.t,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w400,
-                                color: c.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    _IconAction(
-                      icon: Icons.restore,
-                      tooltip: S.revive.t,
-                      onTap: () => unawaited(doc.restoreSnapshot(snap.path)),
-                    ),
-                  ],
-                ),
-            ],
-          );
-    // Keys for undo and redo: this device's, editable; on a device with
-    // no keyboard the group shows and does no harm.
+    // The app's keys (undo, redo, the file menu): this device's,
+    // editable; on a device with no keyboard the group shows and does no
+    // harm.
     final keys = _Group(
       icon: Icons.keyboard_outlined,
       title: S.shortcuts.t,
@@ -458,19 +359,15 @@ class _SettingsViewState extends State<SettingsView> {
         for (final (action, label) in [
           (ShortcutAction.undo, S.undo.t),
           (ShortcutAction.redo, S.redo.t),
+          (ShortcutAction.newDocument, S.fileNew.t),
+          (ShortcutAction.open, S.fileOpen.t),
+          (ShortcutAction.save, S.fileSave.t),
+          (ShortcutAction.saveAs, S.fileSaveAs.t),
         ])
           _ShortcutRow(action: action, label: label),
       ],
     );
-    final groups = [
-      display,
-      restDays,
-      workLines,
-      notation,
-      pay,
-      keys,
-      ?storage,
-    ];
+    final groups = [display, restDays, workLines, notation, pay, keys];
     return ColoredBox(
       color: c.panel,
       child: OwnScroll(
