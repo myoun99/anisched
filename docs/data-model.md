@@ -519,7 +519,8 @@
   고른 공정 중 그 컷에 아직 없는 공정의 task 만 추가(`store.cutStageNames` — 살아 있는 task, 빠짐·제출 포함).
   - 판정 `registrationPreview(store, episodeId:, cuts:, stages:)` → 칸마다 `CellNew` · `CellReuse(cutId, 추가될 공정들)` ·
     `CellClash(twice:)`(그 컷에 고른 공정이 **전부** 이미 있음, 또는 칸 이름이 그리드에 두 번). `register` 도 이걸 씀.
-  - 충돌이 하나라도 있으면 `register` 는 아무것도 안 쓰고 `CutNameClash`(이전과 같은 계약 — UI 가 그 칸을 빼거나 고침).
+  - 충돌 칸은 **건너뛰고 나머지만 등록**(유저 2026-11-29). `register` → `Registered`(`tasks` 새 task id · `skipped` 건너뛴 칸 이름) — UI 가 등록 뒤 짧게 알림.
+    건너뛴 칸이 낀 겸용 쌍은 묶지 않음. (`CutNameClash` 는 없어짐.)
   - 파트: 재사용 컷은 **원래 파트에 그대로**(컷은 한 파트에만). 등록 파트 라벨은 새 컷에만.
   - 날짜: 새 카드(파트×공정)는 이번 등록 날짜(착수 없으면 오늘). 이미 일이 있던 카드는 **이번에 준 날짜만** 덮고 비워 둔 건 그대로.
   - 겸용 · 번호 정규화 · 컷 순서는 그대로 적용.

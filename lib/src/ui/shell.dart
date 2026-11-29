@@ -1101,7 +1101,7 @@ class _AppShellState extends State<AppShell> {
         onRegister: writable
             ? (draft) {
                 var n = 0;
-                _write((s) => n = register(s, draft).length);
+                _write((s) => n = register(s, draft).tasks.length);
                 return n;
               }
             : null,
