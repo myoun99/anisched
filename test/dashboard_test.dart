@@ -132,6 +132,18 @@ void main() {
     expect(d.lastWeek.worked, const Duration(hours: 1));
   });
 
+  test('a card whose only open cut went to someone else is not due', () {
+    // B's other cut is handed off: the card shows its submitted cut only.
+    store.handOff([b[1]]);
+    final cardB = store.partGroups().singleWhere((g) => g.partId == partB);
+    expect(cardB.status, TaskStatus.submitted);
+    store.setPartDue(partB, lo, DateTime(2026, 11, 30));
+    expect(store.dashboard().dueSoon.map((x) => x.group.partId), [
+      partC,
+      partA,
+    ]);
+  });
+
   test('the reader answers the same in one round trip', () async {
     final d = await SyncCatalogueReader(store).dashboard(dueLimit: 1);
     expect(d.dueSoon.single.group.partId, partC);
