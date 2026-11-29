@@ -159,6 +159,24 @@ class _TimelineViewState extends State<TimelineView> {
     SizeClass.narrow => 150,
   };
 
+  ToolbarBasis get _basis =>
+      ToolbarBasis(Icons.factory_outlined, S.plannedDates.t);
+
+  /// The chart's tools: the shell's (sort, filter), today and the zoom
+  /// (not in the month view), the month view and the ruler's rows.
+  List<Widget> _tools({required bool month}) => [
+    ...?widget.toolbar,
+    if (!month) ...[
+      const TodayButton(),
+      ValueListenableBuilder<ChartWindow>(
+        valueListenable: _window,
+        builder: (context, w, _) => ZoomDrag(days: w.shown),
+      ),
+    ],
+    const MonthViewToggle(),
+    const RulerRowsButton(tab: RulerTab.timeline),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -168,22 +186,13 @@ class _TimelineViewState extends State<TimelineView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ViewToolbar(
-            basis: ToolbarBasis(Icons.factory_outlined, S.plannedDates.t),
-            children: [
-              ...?widget.toolbar,
-              ValueListenableBuilder<bool>(
-                valueListenable: chartMonthView,
-                builder: (context, month, _) => month
-                    ? const SizedBox.shrink()
-                    : ValueListenableBuilder<ChartWindow>(
-                        valueListenable: _window,
-                        builder: (context, w, _) => ChartPager(days: w.shown),
-                      ),
-              ),
-              const MonthViewToggle(),
-              const RulerRowsButton(tab: RulerTab.timeline),
-            ],
+          // The tools sit in the board's corner; the month view, a stack
+          // of boards with no one corner, keeps them in a toolbar row.
+          ValueListenableBuilder<bool>(
+            valueListenable: chartMonthView,
+            builder: (context, month, _) => month
+                ? ViewToolbar(basis: _basis, children: _tools(month: true))
+                : const SizedBox.shrink(),
           ),
           Expanded(
             child: ValueListenableBuilder<bool>(
@@ -237,11 +246,10 @@ class _TimelineViewState extends State<TimelineView> {
             month: window.value.start,
             rows: rulerRows[RulerTab.timeline]!,
           )
-        : null,
+        : CornerTools(basis: _basis, tools: _tools(month: false)),
     onDayLongPress: widget.onRulerPress,
     onDayEvent: widget.onRulerEvent ?? widget.onEvent,
     shrinkWrap: month,
-    heads: !month,
     today: widget.now,
     days: widget.days,
     labelWidth: _labelWidth,

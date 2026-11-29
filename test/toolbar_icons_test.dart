@@ -41,7 +41,17 @@ void main() {
             ),
           );
           await t.pump();
-          expect(find.byType(ViewToolbar), findsOneWidget);
+          // The charts' running views keep their tools in the board's
+          // corner, not a toolbar row (유저 2026-11-29).
+          final corner = view != AppView.list && !month;
+          expect(
+            find.byType(ViewToolbar),
+            corner ? findsNothing : findsOneWidget,
+          );
+          expect(
+            find.byType(CornerTools),
+            corner ? findsOneWidget : findsNothing,
+          );
           // The tools themselves (the chart's basis label on the left is
           // words by design, 유저 2026-11-28).
           final bar = find.byKey(const Key('view-toolbar'));

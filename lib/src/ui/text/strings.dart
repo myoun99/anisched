@@ -436,8 +436,7 @@ enum S {
   rulerYear('Year', '年', '년도', 'Année', '年'),
   rulerMonth('Month', '月', '월', 'Mois', '月'),
   rulerWeekday('Weekday', '曜日', '요일', 'Jour', '星期'),
-  rulerDate('Date', '日', '일', 'Date', '日'),
-  rulerEvents('Events', 'イベント', '이벤트', 'Événements', '事件'),
+  more('More', 'その他', '더 보기', 'Plus', '更多'),
   numberClashes(
     '{n} numbers clash',
     '番号の重複 {n}件',
