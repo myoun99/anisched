@@ -3,10 +3,13 @@
 library;
 
 /// One bar: a schedule unit's [key] over local dates [start]..[end]
-/// (both included).
+/// (both included). A plan span's bar (유저 2026-11-29: a card has
+/// several) has its own key (`span:<id>`) and names its card in [group];
+/// any other bar is its card ([group] = [key]).
 class Span {
-  Span(this.key, DateTime start, DateTime end)
-    : start = _date(start),
+  Span(this.key, DateTime start, DateTime end, {String? group})
+    : group = group ?? key,
+      start = _date(start),
       end = _date(end) {
     if (this.end.isBefore(this.start)) {
       throw ArgumentError('A span cannot end before it starts: $key.');
@@ -14,6 +17,9 @@ class Span {
   }
 
   final String key;
+
+  /// The card (PartGroup.key) the bar belongs to.
+  final String group;
   final DateTime start;
   final DateTime end;
 }

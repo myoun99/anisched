@@ -72,6 +72,27 @@ typedef CutRow = ({
 });
 
 /// One live task with everything the views show about it.
+/// One span of the user's work plan (유저 2026-11-29: a card has several):
+/// its own bar on the work tab. [end] is an instant like a deadline (the
+/// end of its last day); [lane] is its pinned line, null when placed
+/// automatically.
+class PlanSpan {
+  const PlanSpan({
+    required this.id,
+    required this.start,
+    required this.end,
+    this.lane,
+  });
+
+  final int id;
+  final DateTime start;
+  final DateTime end;
+  final int? lane;
+
+  /// The key of its bar on the work tab ([Span.key]).
+  String get key => 'span:$id';
+}
+
 class TaskRow {
   const TaskRow({
     required this.id,
@@ -102,6 +123,8 @@ class TaskRow {
     this.ownPlanEndAt,
     this.partPlanStartAt,
     this.partPlanEndAt,
+    this.ownPlans = const [],
+    this.cardPlans = const [],
     this.ownKickoffAt,
     this.partKickoffAt,
     this.sharedHeadCutId,
@@ -176,6 +199,12 @@ class TaskRow {
   /// The user's plan for the part × stage, if any.
   final DateTime? partPlanStartAt;
   final DateTime? partPlanEndAt;
+
+  /// The plan's spans: this task's own (a storyboard's, or a cut's own
+  /// inside its card), and its card's. The four dates above are their
+  /// first start and last end.
+  final List<PlanSpan> ownPlans;
+  final List<PlanSpan> cardPlans;
 
   /// When production work began for this cut, if set (overrides the
   /// part's), and for the part × stage.
@@ -483,6 +512,14 @@ class PartGroup {
       if (t.cutNumber != null) t.cutNumber!,
   ]);
 
+  /// The card's plan spans (유저 2026-11-29: several), each a bar on the
+  /// work tab: the part × stage's, the part-less cuts' card's, or the
+  /// storyboard's own.
+  List<PlanSpan> get planSpans => switch (kind) {
+    GroupKind.storyboard => _first.ownPlans,
+    GroupKind.part || GroupKind.noPart => _first.cardPlans,
+  };
+
   DateTime? get planStartAt => switch (kind) {
     GroupKind.part => _first.partPlanStartAt,
     GroupKind.storyboard => _first.planStartAt,
@@ -609,6 +646,7 @@ class Pace {
     required this.startsLater,
     required this.end,
     this.restToday = false,
+    this.outsidePlan = false,
   });
 
   /// Cuts not yet handed over (received, in progress, retake).
@@ -627,6 +665,10 @@ class Pace {
   /// True when today is a rest weekday or a day off.
   final bool restToday;
 
+  /// True when today falls between the plan's spans (유저 2026-11-29): a
+  /// later span is still to come, so today asks nothing.
+  final bool outsidePlan;
+
   /// Cuts per working day, or null when no working day is left.
   double? get perDay => workDays == 0 ? null : remaining / workDays;
 
@@ -635,8 +677,9 @@ class Pace {
 
   /// What today asks for: the per-day pace; 0 before the planned start or
   /// on a rest day; everything left once no working day remains.
-  double get today =>
-      startsLater || restToday ? 0 : (perDay ?? remaining.toDouble());
+  double get today => startsLater || restToday || outsidePlan
+      ? 0
+      : (perDay ?? remaining.toDouble());
 }
 
 /// A run of calendar days off, both ends included. Dates are compared by
@@ -680,6 +723,9 @@ bool isRestDay(
 /// later than today, to the planned end (else the deadline) — or always
 /// to the deadline with [PaceEnd.due].
 /// Days off ([isRestDay]) are skipped when counting days.
+/// With plan spans ([PartGroup.planSpans], 유저 2026-11-29) and
+/// [PaceEnd.plan], the days are those left in every span: today asks
+/// nothing outside them ([Pace.outsidePlan]) until the last has passed.
 Pace? paceFor(
   PartGroup group,
   DateTime now, {
@@ -696,17 +742,52 @@ Pace? paceFor(
     isHoliday: isHoliday,
   );
 
-  final endTime = switch (endAt) {
-    PaceEnd.plan => group.planEndAt ?? group.dueAt,
-    PaceEnd.due => group.dueAt,
-  };
-  if (endTime == null) return null;
   DateTime dateOf(DateTime t) {
     final d = dayRange(t, dayStartMinutes).start;
     return DateTime.utc(d.year, d.month, d.day);
   }
 
   final today = dateOf(now);
+  final remaining = unitCount(group.tasks.where((t) => t.status.isOpen));
+
+  // The plan's spans (유저 2026-11-29): the working days left in all of
+  // them, a day in two overlapping spans counted once; between spans
+  // today asks nothing.
+  final spans = endAt == PaceEnd.plan ? group.planSpans : const <PlanSpan>[];
+  if (spans.isNotEmpty) {
+    final days = <DateTime>{};
+    var inToday = false;
+    DateTime? first;
+    var last = spans.first.end;
+    for (final s in spans) {
+      final from = dateOf(s.start);
+      final to = dateOf(s.end);
+      if (first == null || from.isBefore(first)) first = from;
+      if (s.end.isAfter(last)) last = s.end;
+      if (!today.isBefore(from) && !today.isAfter(to)) inToday = true;
+      for (
+        var d = from.isBefore(today) ? today : from;
+        !d.isAfter(to);
+        d = d.add(const Duration(days: 1))
+      ) {
+        if (!off(d)) days.add(d);
+      }
+    }
+    return Pace(
+      remaining: remaining,
+      workDays: days.length,
+      startsLater: first!.isAfter(today),
+      end: last,
+      restToday: off(today),
+      outsidePlan: !inToday && days.isNotEmpty,
+    );
+  }
+
+  final endTime = switch (endAt) {
+    PaceEnd.plan => group.planEndAt ?? group.dueAt,
+    PaceEnd.due => group.dueAt,
+  };
+  if (endTime == null) return null;
   // The user's own start; without one, when production work began.
   final planStart = group.planStartAt ?? group.kickoffAt;
   final startsLater = planStart != null && dateOf(planStart).isAfter(today);
@@ -717,7 +798,7 @@ Pace? paceFor(
     if (!off(d)) workDays++;
   }
   return Pace(
-    remaining: unitCount(group.tasks.where((t) => t.status.isOpen)),
+    remaining: remaining,
     workDays: workDays,
     startsLater: startsLater,
     end: endTime,
