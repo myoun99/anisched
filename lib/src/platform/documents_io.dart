@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../models/document.dart';
 import '../services/document_files.dart';
 import '../services/document_session.dart';
+import 'document_types.dart';
 
 /// The platform half of the document file (docs/storage.md): the runner's
 /// `anisched/documents` channel on iOS, macOS and Android, the
@@ -32,7 +33,9 @@ Future<DocumentRef?> pickDocument() async {
     final answer = await _call('pick', const {});
     return answer.status == 'cancelled' ? null : answer.ref(null);
   }
-  final file = await file_selector.openFile(acceptedTypeGroups: [_group]);
+  final file = await file_selector.openFile(
+    acceptedTypeGroups: openDocumentTypes,
+  );
   if (file == null) return null;
   return DocumentRef(location: file.path, name: _baseName(file.path));
 }
@@ -51,7 +54,7 @@ Future<DocumentRef?> placeNewDocument(
     return answer.status == 'cancelled' ? null : answer.ref(null);
   }
   final where = await file_selector.getSaveLocation(
-    acceptedTypeGroups: [_group],
+    acceptedTypeGroups: const [saveDocumentType],
     suggestedName: fileName,
   );
   if (where == null) return null;
@@ -61,12 +64,6 @@ Future<DocumentRef?> placeNewDocument(
   await const PathDocumentFiles().replaceFrom(stagedPath, ref);
   return ref;
 }
-
-const _group = file_selector.XTypeGroup(
-  label: 'Anisched',
-  extensions: [documentExtension],
-  uniformTypeIdentifiers: ['com.myoun.anisched.document'],
-);
 
 String _baseName(String path) => path.split(RegExp(r'[/\\]')).last;
 

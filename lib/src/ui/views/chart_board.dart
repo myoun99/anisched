@@ -70,7 +70,6 @@ class ChartBoard extends StatefulWidget {
     this.rowTint,
     this.onReorder,
     this.corner,
-    this.heads = true,
     this.below,
     this.shrinkWrap = false,
     this.onDayLongPress,
@@ -107,13 +106,9 @@ class ChartBoard extends StatefulWidget {
   final double labelWidth;
   final int rowCount;
 
-  /// The header's left cell, over the row labels (e.g. 「라인 +」), over
-  /// the ruler's row names when [heads].
+  /// The header's left cell, over the row labels, as tall as the ruler:
+  /// the chart's tools ([CornerTools]), or a month band's name.
   final Widget? corner;
-
-  /// Names the ruler's rows in the corner ([RulerHeads]); a month band
-  /// names its month there instead.
-  final bool heads;
 
   /// The row's label column.
   final Widget Function(BuildContext context, int row) label;
@@ -166,15 +161,11 @@ class _ChartBoardState extends State<ChartBoard> {
   Widget _row(BuildContext context, int i) {
     final c = AppColors.of(context);
     final tint = widget.rowTint?.call(i);
-    final under = switch (chartBodyGrid.value) {
-      BodyGrid.none => c.line,
-      BodyGrid.columns => null,
-      BodyGrid.sheet => chartGrid(context),
-    };
+    // The grid's row line, as the columns' (a sheet's grid).
     Widget row = DecoratedBox(
       key: widget.rowKey?.call(i),
       decoration: BoxDecoration(
-        border: under == null ? null : Border(bottom: BorderSide(color: under)),
+        border: Border(bottom: BorderSide(color: chartGrid(context))),
       ),
       child: Row(
         children: [
@@ -236,7 +227,7 @@ class _ChartBoardState extends State<ChartBoard> {
             window: window,
             today: widget.today,
             days: widget.days,
-            columns: chartBodyGrid.value != BodyGrid.none,
+            columns: true,
           ),
         ),
       ),
@@ -303,18 +294,13 @@ class _ChartBoardState extends State<ChartBoard> {
                 children: [
                   SizedBox(
                     width: widget.labelWidth,
-                    child: widget.heads
-                        ? ValueListenableBuilder<RulerRows>(
-                            valueListenable: widget.ruler ?? _defaultRows,
-                            builder: (context, rows, _) => Stack(
-                              children: [
-                                RulerHeads(rows: rows),
-                                if (widget.corner case final corner?)
-                                  Positioned(left: 0, top: 0, child: corner),
-                              ],
-                            ),
-                          )
-                        : widget.corner,
+                    child: ValueListenableBuilder<RulerRows>(
+                      valueListenable: widget.ruler ?? _defaultRows,
+                      builder: (context, rows, _) => SizedBox(
+                        height: ChartHeader.layout(rows).height,
+                        child: widget.corner,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: ValueListenableBuilder<ChartWindow>(

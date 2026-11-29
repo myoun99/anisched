@@ -84,7 +84,7 @@ class SelectionBar extends StatelessWidget {
   /// The icon a status action shows.
   static IconData iconOf(TaskStatus s) => switch (s) {
     TaskStatus.inProgress => Icons.brush_outlined,
-    TaskStatus.submitted => Icons.send_outlined,
+    TaskStatus.submitted => Icons.check_circle_outline,
     TaskStatus.received => Icons.inbox_outlined,
     TaskStatus.retake => Icons.replay,
   };

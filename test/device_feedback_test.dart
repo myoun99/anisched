@@ -117,7 +117,7 @@ void main() {
       ]) {
         onBar(t, size, key);
       }
-      expect(find.text('제출'), findsWidgets);
+      expect(find.text('완료'), findsWidgets);
       expect(t.takeException(), isNull);
     });
   }
@@ -162,7 +162,7 @@ void main() {
       onBar(t, size, key);
     }
     expect(find.byKey(const Key('pick-more')), findsNothing);
-    expect(find.text('제출'), findsWidgets);
+    expect(find.text('완료'), findsWidgets);
     expect(t.takeException(), isNull);
   });
 

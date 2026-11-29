@@ -298,11 +298,20 @@ void colourTests() {
       isNot(ground),
       reason: 'two months side by side differ',
     );
-    // No line where December starts: the ground runs straight on.
-    expect(pixel(bytes, width.toInt(), cell.from.round(), y0 + 6), ground);
+    // A grid line where December starts (a merged cell's edge), as a
+    // sheet's (유저 2026-11-29).
+    expect(
+      pixel(bytes, width.toInt(), cell.from.round(), y0 + 6),
+      isNot(ground),
+    );
     final xs = <int>[];
     for (var x = cell.from.ceil() + 2; x < cell.to.floor() - 2; x++) {
-      for (var y = at.month.round(); y < at.month + ChartHeader.spanRow; y++) {
+      // Inside the row's top and bottom grid lines.
+      for (
+        var y = at.month.round() + 2;
+        y < at.month + ChartHeader.spanRow - 1;
+        y++
+      ) {
         if (pixel(bytes, width.toInt(), x, y) != ground) {
           xs.add(x);
           break;

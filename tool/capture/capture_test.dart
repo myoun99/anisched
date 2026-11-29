@@ -155,13 +155,6 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
-  // 1018 ④: the chart body's grid, three ways (none, columns, sheet).
-  'grid-none-timeline': (AppView.timeline, (t, size) async {}),
-  'grid-none-work': (AppView.work, (t, size) async {}),
-  'grid-columns-timeline': (AppView.timeline, (t, size) async {}),
-  'grid-columns-work': (AppView.work, (t, size) async {}),
-  'grid-sheet-timeline': (AppView.timeline, (t, size) async {}),
-  'grid-sheet-work': (AppView.work, (t, size) async {}),
   'settings': (AppView.settings, (t, size) async {}),
   // 표기: digit counts typed in a pill, like the register's cut fields.
   'notation': (
@@ -686,12 +679,6 @@ void main() {
               base.contains('-') &&
               Lang.values.any((l) => base.endsWith('-${l.name}'));
           if (langOnly) await act(t, size);
-          // The body grid's proposal, set before the board is built.
-          chartBodyGrid.value = BodyGrid.values.firstWhere(
-            (g) => base.startsWith('grid-${g.name}-'),
-            orElse: () => BodyGrid.none,
-          );
-          addTearDown(() => chartBodyGrid.value = BodyGrid.none);
           t.view.physicalSize = size * 2;
           t.view.devicePixelRatio = 2;
           addTearDown(t.view.reset);

@@ -143,7 +143,9 @@ final class Documents {
     if busy { return result(["status": "cancelled"]) }
     busy = true
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = [Documents.type]
+    // Any file (유저 2026-11-29, as Anicel's open): a provider that does not
+    // know our type, or a file saved without its extension, stays
+    // pickable; Dart reads the content.
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
     // Lets iCloud items that are not downloaded yet be picked.

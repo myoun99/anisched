@@ -267,7 +267,10 @@ class _TimerBarState extends State<TimerBar> {
                           onPressed: next == null
                               ? null
                               : () => widget.onStatus!(next),
-                          icon: const Icon(Icons.send_outlined, size: 18),
+                          icon: const Icon(
+                            Icons.check_circle_outline,
+                            size: 18,
+                          ),
                           label: narrow
                               ? const SizedBox.shrink()
                               : Text(S.stSubmitted.t),
