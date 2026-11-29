@@ -221,17 +221,6 @@ class RegistrationDraft {
   DateTime? dueOf(String stage) => schedules[stage]?.dueAt ?? dueAt;
 }
 
-/// Thrown when cut names clash: twice on the grid, or a cut of the
-/// episode that already has every picked stage ([CellClash]).
-class CutNameClash implements Exception {
-  CutNameClash(this.names);
-
-  final List<String> names;
-
-  @override
-  String toString() => 'CutNameClash: ${names.join(', ')}';
-}
-
 /// What registering does with one cell of the grid ([registrationPreview]).
 sealed class CellPlan {
   const CellPlan();
@@ -252,8 +241,8 @@ class CellReuse extends CellPlan {
   final List<String> stages;
 }
 
-/// Nothing to add: the cut already has every picked stage, or its name
-/// is on the grid twice ([twice]).
+/// Nothing to add — [register] skips it: the cut already has every
+/// picked stage, or its name is on the grid twice ([twice]).
 class CellClash extends CellPlan {
   const CellClash({required this.twice});
 
@@ -292,12 +281,16 @@ Map<String, CellPlan> registrationPreview(
   };
 }
 
+/// What [register] did: the new task ids, and the cells it left out
+/// ([CellClash]) by the names the user gave them.
+typedef Registered = ({List<int> tasks, List<String> skipped});
+
 /// Saves [d]: the part, the new cuts, a task per cut and stage it lacks,
 /// the shared pairs, and the kickoff and deadline. A cut the episode
-/// already has is reused in its own part ([CellReuse]). Returns the new
-/// task ids. A clash ([CellClash]) changes nothing and throws
-/// [CutNameClash].
-List<int> register(CatalogueStore store, RegistrationDraft d) {
+/// already has is reused in its own part ([CellReuse]). A clashing cell
+/// ([CellClash]) is skipped and the rest saved (유저 2026-11-29); the
+/// skipped names come back for the screen to mention.
+Registered register(CatalogueStore store, RegistrationDraft d) {
   if (d.stages.isEmpty) throw ArgumentError('No stage picked.');
   final ep = d.episodeId;
   final plan = registrationPreview(
@@ -306,11 +299,10 @@ List<int> register(CatalogueStore store, RegistrationDraft d) {
     cuts: d.cuts,
     stages: d.stages,
   );
-  final clash = [
+  final skipped = [
     for (final MapEntry(key: c, value: p) in plan.entries)
       if (p is CellClash) d.cuts.nameOf(c),
   ];
-  if (clash.isNotEmpty) throw CutNameClash(clash);
   final fresh = [
     for (final MapEntry(key: c, value: p) in plan.entries)
       if (p is CellNew) c,
@@ -369,6 +361,7 @@ List<int> register(CatalogueStore store, RegistrationDraft d) {
     tasks.addAll(own);
   }
   for (final MapEntry(key: a, value: b) in d.cuts.shared.entries) {
+    if (plan[a] is CellClash || plan[b] is CellClash) continue;
     final ia = cellId[a];
     final ib = cellId[b];
     if (ia != null && ib != null) store.linkSharedCuts([ia, ib]);
@@ -404,7 +397,7 @@ List<int> register(CatalogueStore store, RegistrationDraft d) {
       }
     }
   }
-  return tasks;
+  return (tasks: tasks, skipped: skipped);
 }
 
 String _defaultKey(String name) => parseCutInput(name, defaultCutStyle);
