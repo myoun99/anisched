@@ -185,13 +185,13 @@ class DocumentSession implements DocumentSessionBase {
   /// Writes the working database to the bound document when dirty.
   /// No-op while untitled ([saveAs] picks the place).
   @override
-  Future<void> save() => _serial(() async {
+  Future<void> save({bool force = false}) => _serial(() async {
     // Now, not after the autosave delay: the pending autosave has nothing
     // left to do.
     _timer?.cancel();
     _timer = null;
     final ref = _ref;
-    if (ref == null || !_dirty) return;
+    if (ref == null || !(_dirty || force)) return;
     await _writeInPlace(ref);
   });
 
@@ -557,6 +557,38 @@ class DocumentSession implements DocumentSessionBase {
     ];
     _persist();
     _emit(DocumentChange.state);
+  }
+
+  @override
+  Future<bool> needsReconnect(DocumentRef ref) async {
+    bool lost;
+    try {
+      lost = await _files.stat(await _files.reopen(ref)) == null;
+    } on Object {
+      lost = true;
+    }
+    final before = _recents;
+    _recents = lost
+        ? markNeedsReconnect(_recents, ref)
+        : [
+            for (final r in _recents)
+              if (r.ref.location == ref.location && r.needsReconnect)
+                (ref: r.ref, openedAt: r.openedAt, needsReconnect: false)
+              else
+                r,
+          ];
+    if (!_sameFlags(before, _recents)) {
+      _persist();
+      _emit(DocumentChange.state);
+    }
+    return lost;
+  }
+
+  static bool _sameFlags(List<RecentDocument> a, List<RecentDocument> b) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].needsReconnect != b[i].needsReconnect) return false;
+    }
+    return true;
   }
 
   Future<({String path, DocumentFingerprint fingerprint})> _fetch(
