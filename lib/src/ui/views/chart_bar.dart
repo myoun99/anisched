@@ -2,11 +2,19 @@
 part of 'chart.dart';
 
 /// Which end of a bar a drag moves.
-enum BarEdge { start, end }
+enum BarEdge {
+  start,
+  end,
 
-/// A bar's end grip: a small square of another colour with 〈 or 〉 in a
-/// corner of the bar (the start's lower left, the end's upper right),
-/// rounded on that corner only; the whole of it the place to drag. Only bars whose dates can be dragged
+  /// Both ends together: the bar moves, its length kept.
+  whole,
+}
+
+/// A bar's grip: a small square of another colour in a corner of the bar,
+/// rounded on that corner only, the whole of it the place to drag. The
+/// bar's height is three rows — top, label, bottom — and grips sit only
+/// in the top and bottom rows: the start 〈 at the bottom left, the end 〉
+/// at the top right, the move ⋮⋮ (the row grip's mark) at the top left. Only bars whose dates can be dragged
 /// have them ([ChartBar.onDates]).
 class BarGrip extends StatelessWidget {
   const BarGrip({
@@ -25,11 +33,14 @@ class BarGrip extends StatelessWidget {
   final double width;
 
   /// A grip's width, whatever the zoom (a bar narrower than this gives
-  /// it all its width): its height is half the bar's.
+  /// it all its width): its height is a third of the bar's.
   static const maxWidth = 16.0;
 
   /// The least width a bar needs to show its label.
   static const minLabel = 8.0;
+
+  /// A grip's height: the bar's top or bottom row.
+  static const height = ChartBoard.barHeight / 3;
 
   @override
   Widget build(BuildContext context) {
@@ -41,13 +52,19 @@ class BarGrip extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xF2FFFFFF),
           border: Border.all(color: ink.withValues(alpha: 0.55)),
-          borderRadius: edge == BarEdge.start
-              ? const BorderRadius.only(bottomLeft: r)
-              : const BorderRadius.only(topRight: r),
+          borderRadius: switch (edge) {
+            BarEdge.start => const BorderRadius.only(bottomLeft: r),
+            BarEdge.end => const BorderRadius.only(topRight: r),
+            BarEdge.whole => const BorderRadius.only(topLeft: r),
+          },
         ),
         child: Center(
           child: Icon(
-            edge == BarEdge.start ? Icons.chevron_left : Icons.chevron_right,
+            switch (edge) {
+              BarEdge.start => Icons.chevron_left,
+              BarEdge.end => Icons.chevron_right,
+              BarEdge.whole => Icons.drag_indicator,
+            },
             size: 12,
             color: ink,
           ),
@@ -122,6 +139,7 @@ class _ChartBarState extends State<ChartBar> {
     return switch (_edge!) {
       BarEdge.start => (s.add(d).isAfter(e) ? e : s.add(d), e),
       BarEdge.end => (s, e.add(d).isBefore(s) ? s : e.add(d)),
+      BarEdge.whole => (s.add(d), e.add(d)),
     };
   }
 
@@ -156,7 +174,7 @@ class _ChartBarState extends State<ChartBar> {
   // each move) wins the gesture over it; measured from where the finger
   // went down.
   Widget _handle(BarEdge edge, double width) => quickHorizontalDrag(
-    key: Key('bar-${edge.name}'),
+    key: Key(edge == BarEdge.whole ? 'bar-move' : 'bar-${edge.name}'),
     behavior: HitTestBehavior.opaque,
     onStart: (d) {
       setState(() => _edge = edge);
@@ -180,7 +198,9 @@ class _ChartBarState extends State<ChartBar> {
       setState(() => _edge = null);
     },
     child: MouseRegion(
-      cursor: SystemMouseCursors.resizeLeftRight,
+      cursor: edge == BarEdge.whole
+          ? SystemMouseCursors.move
+          : SystemMouseCursors.resizeLeftRight,
       child: BarGrip(edge: edge, width: width, ink: _ink(context)),
     ),
   );
@@ -230,10 +250,10 @@ class _ChartBarState extends State<ChartBar> {
           final grips = widget.onDates != null;
           final span = to - from;
           // A grip is a corner of the bar, inside it whatever its length
-          // (Anicel's run edges): the start the lower half of the left
-          // end, the end the upper half of the right end. The label runs
-          // through the middle, end to end; a short bar puts the two
-          // corners side by side, diagonally.
+          // (Anicel's run edges), in its top or bottom third: the start at
+          // the bottom left, the end at the top right, the move at the top
+          // left. The label has the middle third, end to end, so no grip
+          // ever covers it.
           final grip = span < BarGrip.maxWidth ? span : BarGrip.maxWidth;
           Widget? endOf(BarEdge edge, bool cut) => cut
               ? CutMark(edge: edge, width: grip, ink: _ink(context))
@@ -242,7 +262,12 @@ class _ChartBarState extends State<ChartBar> {
               : null;
           final startEnd = endOf(BarEdge.start, cutStart);
           final endEnd = endOf(BarEdge.end, cutEnd);
-          const half = ChartBoard.barHeight / 2;
+          // The move grip: only with both ends in sight (a cut bar moves
+          // from the window where it starts).
+          final move = grips && !cutStart && !cutEnd && span >= 2 * grip
+              ? _handle(BarEdge.whole, grip)
+              : null;
+          const third = BarGrip.height;
           const r = Radius.circular(4);
           final coloured = DecoratedBox(
             key: const Key('bar-face'),
@@ -267,15 +292,23 @@ class _ChartBarState extends State<ChartBar> {
                     left: 0,
                     bottom: 0,
                     width: grip,
-                    height: half,
+                    height: third,
                     child: startEnd,
+                  ),
+                if (move != null)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: grip,
+                    height: third,
+                    child: move,
                   ),
                 if (endEnd != null)
                   Positioned(
                     right: 0,
                     top: 0,
                     width: grip,
-                    height: half,
+                    height: third,
                     child: endEnd,
                   ),
               ],

@@ -49,21 +49,53 @@ void main() {
   ) async {
     for (final days in [1, 2, 8]) {
       await pumpBar(t, days: days);
-      final grips = find.byType(BarGrip);
-      expect(grips, findsNWidgets(2));
       final bar = t.getRect(find.byKey(const Key('bar-face')));
-      final start = t.getRect(grips.first);
-      final end = t.getRect(grips.last);
+      final start = t.getRect(find.byKey(const Key('bar-start')));
+      final end = t.getRect(find.byKey(const Key('bar-end')));
       expect(start.width, 16);
-      expect(start.height, closeTo(bar.height / 2, 0.01));
+      expect(start.height, closeTo(bar.height / 3, 0.01));
+      expect(end.height, closeTo(bar.height / 3, 0.01));
       expect(start.left, bar.left);
       expect(start.bottom, bar.bottom);
       expect(start.center.dy, greaterThan(bar.center.dy));
       expect(end.right, bar.right);
       expect(end.top, bar.top);
       expect(end.center.dy, lessThan(bar.center.dy));
-      expect(t.getSize(find.byType(FitText)).width, closeTo(bar.width, 0.01));
+      final label = t.getRect(find.byType(FitText));
+      expect(label.width, closeTo(bar.width, 0.01));
+      // The label keeps to the middle third: no grip over it.
+      expect(label.top, greaterThanOrEqualTo(end.bottom - 0.01));
+      expect(label.bottom, lessThanOrEqualTo(start.top + 0.01));
     }
+  });
+
+  // The move grip (유저 2026-11-29): the row grip's mark at the top left;
+  // dragging it moves both ends, the length kept.
+  testWidgets('the top-left grip moves the whole bar', (t) async {
+    DateTime? start;
+    DateTime? end;
+    await pumpBar(
+      t,
+      days: 3,
+      onDates: (a, b) {
+        start = a;
+        end = b;
+      },
+    );
+    final bar = t.getRect(find.byKey(const Key('bar-face')));
+    final move = t.getRect(find.byKey(const Key('bar-move')));
+    expect(move.topLeft, bar.topLeft);
+    expect(move.height, closeTo(bar.height / 3, 0.01));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('bar-move')),
+        matching: find.byIcon(Icons.drag_indicator),
+      ),
+      findsOneWidget,
+    );
+    await t.drag(find.byKey(const Key('bar-move')), const Offset(100, 0));
+    await t.pump();
+    expect((start!.day, end!.day), (23, 25));
   });
 
   testWidgets('zoomed out, a short bar keeps both grips inside it', (t) async {
@@ -78,10 +110,10 @@ void main() {
       expect(r.top, greaterThanOrEqualTo(bar.top - 0.01));
       expect(r.bottom, lessThanOrEqualTo(bar.bottom + 0.01));
     }
-    // Diagonal: one below the middle, one above.
+    // Diagonal: the start in the bottom row, the end in the top row.
     expect(
-      t.getRect(find.byType(BarGrip).first).top,
-      greaterThanOrEqualTo(t.getRect(find.byType(BarGrip).last).bottom - 0.01),
+      t.getRect(find.byKey(const Key('bar-start'))).top,
+      greaterThanOrEqualTo(t.getRect(find.byKey(const Key('bar-end'))).bottom),
     );
     // Narrower than a grip: the grips take the bar's width, still inside.
     await pumpBar(t, days: 1, width: 100);
