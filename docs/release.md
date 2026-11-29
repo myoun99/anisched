@@ -14,6 +14,7 @@ iOS·macOS 는 각각 macOS 러너를 하나씩 쓰므로 필요할 때만 체�
 ## 처음 한 번 (유저가 하는 일)
 
 1. **Android 업로드 키** — 한 번 만들고 잃어버리지 말 것(잃으면 기존 설치를 업데이트할 수 없다).
+   ✅ 2026-11-29: **Anicel 업로드 키를 같이 씀** — 시크릿 4개 등록 완료(값은 PC 의 `%USERPROFILE%\.gradle\gradle.properties` 의 anicelUpload*).
    Anicel 업로드 키를 같이 써도 되고 새로 만들어도 된다. 키 파일·암호는 Anicel 과 같은 자격증명 폴더
    (`G:\My Drive\Creative\Coding\Anicel\app key` 옆)에 둔다. 시크릿에는 `.jks` 를 base64 로 넣는다.
 2. **App Store Connect** — 새 앱 등록: 이름 `Anisched`, 번들 ID `com.myoun.anisched`, 플랫폼 iOS
