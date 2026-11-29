@@ -503,7 +503,7 @@ class PartDetails extends StatelessWidget {
     // The schedule (start → deadline, its round), then the user's own
     // estimate (start → end): one pill a row, the start on the left, their
     // heads one width so the pills line up.
-    final heads = [S.plannedDates.t, S.myEstimate.t];
+    final heads = [S.plannedDates.t, S.myPlan.t];
     final headWidth = DateSpanPill.headWidth(context, heads);
     final dates = [
       DateSpanPill(

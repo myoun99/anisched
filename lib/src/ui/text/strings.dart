@@ -69,8 +69,6 @@ enum S {
   // Views.
   viewDashboard('Dashboard', 'ダッシュボード', '대시보드', 'Tableau de bord', '仪表板'),
   viewList('List', 'リスト', '목록', 'Liste', '列表'),
-  viewTimeline('Timeline', 'タイムライン', '타임라인', 'Planning', '时间线'),
-  viewWork('Work', '作業', '작업', 'Travail', '工作'),
   viewRegister('Add', '登録', '등록', 'Ajouter', '登记'),
   viewSettings('Settings', '設定', '설정', 'Réglages', '设置'),
   viewStats('Stats', '統計', '통계', 'Stats', '统计'),
@@ -298,8 +296,10 @@ enum S {
   // The production's dates and the user's own guess at their work: the
   // details' two date pills, the register's per-stage dates and what a
   // chart is drawn by (its toolbar's left).
+  // One word each for a tab and the dates it shows (유저 2026-11-29):
+  // the production schedule, and the user's own plan of work.
   plannedDates('Schedule', 'スケジュール', '스케줄', 'Planning', '日程'),
-  myEstimate('My estimate', '作業予定', '작업 예상', 'Mon estimation', '作业预计'),
+  myPlan('My plan', '作業予定', '작업 예정', 'Mon plan', '工作计划'),
   slack('Slack', '余裕', '여유', 'Marge', '余量'),
   perDay('Per day', '1日', '하루', 'Par jour', '每天'),
   rate('Rate', '単価', '단가', 'Tarif', '单价'),

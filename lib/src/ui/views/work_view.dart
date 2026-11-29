@@ -420,7 +420,7 @@ class _WorkViewState extends State<WorkView> {
   }
 
   /// 「라인」 over the lane labels, with + to add one.
-  ToolbarBasis get _basis => ToolbarBasis(Icons.person_outline, S.myEstimate.t);
+  ToolbarBasis get _basis => ToolbarBasis(Icons.person_outline, S.myPlan.t);
 
   /// The chart's tools: a new lane, the lanes' auto placing (while some
   /// are pinned), today and the zoom (not in the month view), the month
