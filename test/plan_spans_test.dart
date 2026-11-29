@@ -145,6 +145,11 @@ INSERT INTO tasks (id, stage_id, cut_id, storyboard_id, plan_start_at,
       p = pace();
       expect((p.workDays, p.outsidePlan, p.today), (2, false, 2));
 
+      now = DateTime(2026, 12, 7, 10); // the last day of the last span
+      p = pace();
+      expect((p.workDays, p.outsidePlan, p.today), (1, false, 4));
+      expect(p.end, endOf(12, 7).toUtc()); // the last span's end
+
       now = DateTime(2026, 12, 9, 10); // after the last
       p = pace();
       expect((p.workDays, p.behind, p.today), (0, true, 4));
