@@ -120,7 +120,7 @@ void main() {
       (w) =>
           w is InkWell &&
           w.key is ValueKey<String> &&
-          RegExp(r'^dash-(due|plan)-')
+          RegExp('^dash-(due|plan)-')
               .hasMatch((w.key! as ValueKey<String>).value),
     );
     expect(lines, findsWidgets);
