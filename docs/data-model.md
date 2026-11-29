@@ -389,6 +389,16 @@
 - `applyRole` 이 그 공정들의 작업을 만든다. 작품의 공정 목록은 전체 공정 하나(「기본」 공정 프리셋에서 복사)로 두고, 역할은 그중
   어느 것을 내가 맡는지만 고른다 — 작품에 없는 공정 이름이면 작품 목록 끝에 추가.
 
+### 화면 이름 = 키 (v24, 2026-11-29)
+
+- 앱이 심은 역할 14개와 공정 프리셋 「기본」은 `seed_key` 를 가진다 → 화면은 저장 이름(한국어)이 아니라 **키를 언어 표로** 보여 준다.
+- 키 = 공정 축 id(`models/stage_names.dart`): 원화 `key` · 연출 `direction` · 작감 `animation-director` · 총작감 `chief-animation-director` ·
+  콘티 `conte` · 동화 `inbetween` · 시아게 `finish` · 캐릭터디자인 `character-design` · 감독 `director` · 총감독 `chief-director` ·
+  액션작감 `action-animation-director` · 동화검사 `inbetween-check` · 셀검사 `cell-check` · 러프원 `rough-key`. 프리셋 「기본」 = `basic`.
+- `renameRole` · `renamePreset` = 유저가 정한 이름 → 키를 지움, 그 뒤로는 저장 이름 그대로. 새로 만든 역할·프리셋은 키 없음.
+- 읽기: `roles()` → `RoleRow`(id · name · seedKey · stages), `presets()` → `PresetRow`(id · name · seedKey · isDefault).
+- 이행: v24 가 심은 이름과 같은 행에 키를 붙임(유저가 같은 이름으로 만든 행도 키를 받음 — 파일로는 구별 불가, 보이는 뜻은 같음).
+
 ## 공정 프리셋 초안 (지난 안 — 역할 프리셋으로 대체됨)
 
 역할·작품 형태별 후보. 이름·구성은 추측이므로 유저가 고치거나 지운 것만 넣는다.

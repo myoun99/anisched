@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../../controllers/registration.dart';
 import '../../core/size_class.dart';
 import '../../services/catalogue_reader.dart';
+import '../../models/catalogue.dart';
 import '../../models/number_style.dart';
 import '../../models/progress.dart';
 import '../../services/catalogue_store.dart';
@@ -66,7 +67,7 @@ class RegisterView extends StatefulWidget {
   /// Sets a client's colour (ARGB); null hides the swatch button.
   final void Function(int clientId, int argb)? onClientColor;
 
-  final List<({int id, String name, List<String> stages})> roles;
+  final List<RoleRow> roles;
 
   final int Function(String name)? onCreateClient;
   final int Function(String title, int? clientId)? onCreateWork;

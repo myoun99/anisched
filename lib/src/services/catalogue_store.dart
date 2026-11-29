@@ -232,7 +232,7 @@ class CatalogueStore {
   });
 
   /// Role presets in order, each with the stage names it takes on.
-  List<({int id, String name, List<String> stages})> roles() {
+  List<RoleRow> roles() {
     final stages = <int, List<String>>{};
     for (final r in db.select(
       'SELECT role_id, stage_name FROM role_stages ORDER BY role_id, position;',
@@ -241,11 +241,12 @@ class CatalogueStore {
     }
     return [
       for (final r in db.select(
-        'SELECT id, name FROM roles ORDER BY position, id;',
+        'SELECT id, name, seed_key FROM roles ORDER BY position, id;',
       ))
         (
           id: r['id'] as int,
           name: r['name'] as String,
+          seedKey: r['seed_key'] as String?,
           stages: stages[r['id'] as int] ?? const [],
         ),
     ];
@@ -263,8 +264,11 @@ class CatalogueStore {
     return id;
   });
 
-  void renameRole(int roleId, String name) =>
-      db.execute('UPDATE roles SET name = ? WHERE id = ?;', [name, roleId]);
+  /// The user's own name: a seeded role keeps it as typed from now on.
+  void renameRole(int roleId, String name) => db.execute(
+    'UPDATE roles SET name = ?, seed_key = NULL WHERE id = ?;',
+    [name, roleId],
+  );
 
   /// Replaces a role's stage names, in order.
   void setRoleStages(int roleId, List<String> stageNames) => _transaction(() {
@@ -3477,14 +3481,15 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
       });
 
   /// Stage presets as (id, name, isDefault), default first, then by name.
-  List<({int id, String name, bool isDefault})> presets() => [
+  List<PresetRow> presets() => [
     for (final r in db.select(
-      'SELECT id, name, is_default FROM stage_presets '
+      'SELECT id, name, seed_key, is_default FROM stage_presets '
       'ORDER BY is_default DESC, name, id;',
     ))
       (
         id: r['id'] as int,
         name: r['name'] as String,
+        seedKey: r['seed_key'] as String?,
         isDefault: r['is_default'] == 1,
       ),
   ];
@@ -3497,8 +3502,9 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
     return id;
   });
 
+  /// The user's own name: the seeded preset keeps it as typed from now on.
   void renamePreset(int presetId, String name) => db.execute(
-    'UPDATE stage_presets SET name = ? WHERE id = ?;',
+    'UPDATE stage_presets SET name = ?, seed_key = NULL WHERE id = ?;',
     [name, presetId],
   );
 

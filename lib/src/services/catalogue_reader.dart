@@ -112,7 +112,7 @@ abstract interface class CatalogueReader {
   Future<bool> hasGroupOrder();
 
   /// See [CatalogueStore.roles].
-  Future<List<({int id, String name, List<String> stages})>> roles();
+  Future<List<RoleRow>> roles();
 
   /// Search for the registration screen: see [CatalogueStore.searchClients],
   /// [CatalogueStore.searchWorks] and [CatalogueStore.searchEpisodes].
@@ -306,8 +306,7 @@ class SyncCatalogueReader implements CatalogueReader {
   Future<bool> hasGroupOrder() => _run(() => store.hasGroupOrder);
 
   @override
-  Future<List<({int id, String name, List<String> stages})>> roles() =>
-      _run(store.roles);
+  Future<List<RoleRow>> roles() => _run(store.roles);
 
   @override
   Future<List<ClientRow>> searchClients(String query) =>

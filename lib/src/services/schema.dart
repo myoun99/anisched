@@ -59,6 +59,7 @@ CREATE TABLE work_intervals (
   const Migration(21, _v21CutOrder),
   const Migration(22, _v22DoneIsSubmitted),
   const Migration(23, _v23PlanSpans),
+  const Migration(24, _v24SeedKeys),
 ];
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
@@ -223,6 +224,40 @@ ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1;''');
 /// cuts' own plans, which the card showed as one bar from the earliest
 /// start to the latest end, become that one card span.
 /// `part_stage_plans` and the tasks' `plan_*` columns stay, unused.
+/// 2026-11-29 (관제/UI): the roles and the preset the app seeds are shown
+/// in the user's language, not by their stored Korean names. A seeded row
+/// carries a key (`seed_key`) the screens name it by; renaming it clears
+/// the key, so the user's own name shows as typed. Keys are the stage
+/// axes' ids (`models/stage_names.dart`); the preset's is `basic`. A row
+/// the user made with a seeded name keeps that name as a key too — the
+/// file cannot tell them apart, and it reads the same.
+void _v24SeedKeys(CommonDatabase db) {
+  db
+    ..execute('ALTER TABLE roles ADD COLUMN seed_key TEXT;')
+    ..execute('ALTER TABLE stage_presets ADD COLUMN seed_key TEXT;');
+  // Literal copies so this step never changes once shipped.
+  const roles = {
+    '원화': 'key',
+    '연출': 'direction',
+    '작감': 'animation-director',
+    '총작감': 'chief-animation-director',
+    '콘티': 'conte',
+    '동화': 'inbetween',
+    '시아게': 'finish',
+    '캐릭터디자인': 'character-design',
+    '감독': 'director',
+    '총감독': 'chief-director',
+    '액션작감': 'action-animation-director',
+    '동화검사': 'inbetween-check',
+    '셀검사': 'cell-check',
+    '러프원': 'rough-key',
+  };
+  for (final MapEntry(key: name, value: key) in roles.entries) {
+    db.execute('UPDATE roles SET seed_key = ? WHERE name = ?;', [key, name]);
+  }
+  db.execute("UPDATE stage_presets SET seed_key = 'basic' WHERE name = '기본';");
+}
+
 void _v23PlanSpans(CommonDatabase db) {
   for (final sql in const [
     '''
