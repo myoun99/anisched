@@ -7,6 +7,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:anisched/src/models/document.dart';
+import 'package:anisched/src/services/document_session.dart';
+import 'package:anisched/src/ui/document_menu.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
@@ -696,6 +699,70 @@ void main() {
     }
   }
 
+  // The file menu (유저 2026-11-29, Anicel's): its four items, then
+  // 「최근 파일」 opened one step in.
+  for (final dark in [false, true]) {
+    final name = 'file-menu${dark ? '-dark' : ''}';
+    if (only != null && !only.contains('file-menu')) continue;
+    testWidgets(name, (t) async {
+      const size = Size(700, 420);
+      t.view.physicalSize = size * 2;
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      // Real shadows (tests draw them as solid outlines by default).
+      debugDisableShadows = false;
+      final shot = GlobalKey();
+      final now = DateTime(2026, 11, 29);
+      DocumentRef ref(String n) =>
+          DocumentRef(location: '/docs/$n.anisched', name: '$n.anisched');
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: shot,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: dark ? AppTheme.dark() : AppTheme.light(),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: DocumentMenu(
+                    session: _MenuSession(
+                      document: ref('11월 일정'),
+                      recents: [
+                        for (final n in ['10월 정산', 'MV 콘티', '극장판 원화'])
+                          (
+                            ref: ref(n),
+                            openedAt: now,
+                            needsReconnect: n == '극장판 원화',
+                          ),
+                      ],
+                    ),
+                    picker: const PathPromptPicker(),
+                    browser: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.byKey(const Key('file-menu')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('file-recent')));
+      await t.pumpAndSettle();
+      final boundary =
+          shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('${out.path}/$name.png')
+            .writeAsBytesSync(png!.buffer.asUint8List());
+      });
+      debugDisableShadows = true;
+    });
+  }
+
   for (final dark in [false, true]) {
     for (final MapEntry(key: base, value: (view, act)) in scenarios.entries) {
       if (only != null && !only.contains(base)) continue;
@@ -877,4 +944,29 @@ void prepareClients(CatalogueStore store) {
     title: '打ち合わせ',
     note: '스튜디오 B',
   );
+}
+
+/// A document session for the file menu's capture alone.
+class _MenuSession implements DocumentSessionBase {
+  _MenuSession({this.document, this.recents = const []});
+
+  @override
+  final DocumentRef? document;
+  @override
+  bool get dirty => false;
+  @override
+  final List<RecentDocument> recents;
+
+  @override
+  Future<bool> needsReconnect(DocumentRef ref) async =>
+      recents.any((r) => r.ref == ref && r.needsReconnect);
+
+  @override
+  Object? get lastSaveError => null;
+
+  @override
+  bool hasLastWritten(DocumentRef ref) => false;
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

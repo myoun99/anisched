@@ -60,7 +60,9 @@ void main() {
       ShortcutAction.fileSave: ['Ctrl+S'],
       ShortcutAction.fileSaveAs: ['Ctrl+Shift+S'],
     });
-    expect(s.shortcuts(apple: true)[ShortcutAction.fileSaveAs], ['Cmd+Shift+S']);
+    expect(s.shortcuts(apple: true)[ShortcutAction.fileSaveAs], [
+      'Cmd+Shift+S',
+    ]);
   });
 
   test('ruler rows per chart: all on by default, a choice '

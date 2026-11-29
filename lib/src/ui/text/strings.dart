@@ -170,6 +170,7 @@ enum S {
   fileNew('New', '新規', '새로', 'Nouveau', '新建'),
   fileOpen('Open', '開く', '열기', 'Ouvrir', '打开'),
   fileSave('Save', '保存', '저장', 'Enregistrer', '保存'),
+  recentFiles('Recent files', '最近のファイル', '최근 파일', 'Fichiers récents', '最近的文件'),
   fileSaveAs('Save as', '名前を付けて保存', '다른 이름으로 저장', 'Enregistrer sous', '另存为'),
   fileExport(
     'Export to file',
@@ -202,6 +203,8 @@ enum S {
     '文件不存在',
   ),
   saved('Saved', '保存済み', '저장됨', 'Enregistré', '已保存'),
+  savedNow('Saved', '保存しました', '저장함', 'Enregistré', '已保存'),
+  reconnect('Reconnect', '再接続', '다시 연결', 'Reconnecter', '重新连接'),
   saving('Saving', '保存待ち', '저장 대기', 'À enregistrer', '待保存'),
   notSaved('Not saved', '未保存', '저장 안 됨', 'Non enregistré', '未保存'),
 
@@ -373,15 +376,6 @@ enum S {
     'Rythme habituel (cut/jour)',
     '平时速度(每天 cut)',
   ),
-  overwritten(
-    'Overwritten copy',
-    '上書きされた版',
-    '덮어쓴 판',
-    'Version écrasée',
-    '被覆盖的版本',
-  ),
-  beforeChange('Before a change', '変更前', '바꾸기 전', 'Avant modification', '更改前'),
-  revive('Bring back', '戻す', '되살리기', 'Rétablir', '还原'),
   monthHanded(
     'Done this month',
     '今月の完了',
@@ -396,7 +390,6 @@ enum S {
     '{n} sans tarif',
     '无单价 {n}',
   ),
-  storage('File', 'ファイル', '파일', 'Fichier', '文件'),
 
   // Registration.
   addCut('Add cut', 'カット追加', '컷 추가', 'Ajouter un cut', '添加 cut'),

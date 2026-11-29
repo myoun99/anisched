@@ -10,10 +10,12 @@ import 'package:anisched/src/ui/document_menu.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   saveAsTests();
+  fileMenuTests();
   testWidgets('untitled shows 무제; 저장 binds a file and shows its name', (
     t,
   ) async {
@@ -109,9 +111,13 @@ void main() {
 /// Remembers the name Save As was asked for.
 class _NamePicker implements DocumentPicker {
   String? asked;
+  int picks = 0;
 
   @override
-  Future<DocumentRef?> pickOpen(BuildContext context) async => null;
+  Future<DocumentRef?> pickOpen(BuildContext context) async {
+    picks++;
+    return null;
+  }
 
   @override
   Future<bool> saveAs(
@@ -176,5 +182,228 @@ void saveAsTests() {
     await t.tap(find.byKey(const Key('name-ok')));
     await t.pumpAndSettle();
     expect(picker.asked, 'abc.anisched', reason: 'one extension, not two');
+  });
+}
+
+/// A session for the menu alone: a bound document or none, dirty or
+/// clean, some recents; counts its saves.
+class _FakeSession implements DocumentSessionBase {
+  _FakeSession({
+    this.document,
+    this.recents = const [],
+    this.unreachable = false,
+  });
+
+  /// Every open fails (the file cannot be reached).
+  final bool unreachable;
+  final opened = <String>[];
+
+  @override
+  final DocumentRef? document;
+  @override
+  bool get dirty => false;
+  @override
+  final List<RecentDocument> recents;
+
+  int saves = 0;
+  final forced = <bool>[];
+  final asked = <String>[];
+
+  @override
+  Future<void> save({bool force = false}) async {
+    saves++;
+    forced.add(force);
+  }
+
+  @override
+  Future<bool> needsReconnect(DocumentRef ref) async {
+    asked.add(ref.location);
+    return false;
+  }
+
+  @override
+  Future<void> openDocument(DocumentRef ref) async {
+    opened.add(ref.location);
+    if (unreachable) throw const FileSystemException('gone');
+  }
+
+  @override
+  Object? get lastSaveError => null;
+
+  @override
+  bool hasLastWritten(DocumentRef ref) => false;
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+DocumentRef _ref(String name) =>
+    DocumentRef(location: '/docs/$name.anisched', name: '$name.anisched');
+
+Future<void> _pumpMenu(
+  WidgetTester t,
+  _FakeSession session, {
+  DocumentPicker picker = const PathPromptPicker(),
+}) async {
+  await t.pumpWidget(
+    MaterialApp(
+      key: UniqueKey(),
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: DocumentMenu(session: session, picker: picker, browser: false),
+        ),
+      ),
+    ),
+  );
+  await t.tap(find.byKey(const Key('file-menu')));
+  await t.pumpAndSettle();
+}
+
+bool _enabled(WidgetTester t, String key) =>
+    t.widget<MenuItemButton>(find.byKey(Key(key))).onPressed != null;
+
+void fileMenuTests() {
+  // Anicel's file menu (유저 2026-11-29): 새로 · 열기 · 저장 · 다른 이름으로
+  // 저장; 저장 writes now and greys when nothing is unsaved.
+  // 저장 is never greyed: pressed, it writes, changes or not (유저
+  // 2026-11-29), then a short 「저장함」.
+  testWidgets('four items; 저장 writes even when clean, then 저장함', (t) async {
+    final clean = _FakeSession(document: _ref('일정'));
+    await _pumpMenu(t, clean);
+    for (final k in ['file-new', 'file-open', 'file-save', 'file-save-as']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+      expect(_enabled(t, k), isTrue, reason: k);
+    }
+    // Each line shows its key.
+    expect(find.text('Ctrl+S'), findsOneWidget);
+    await t.tap(find.byKey(const Key('file-save')));
+    await t.pumpAndSettle();
+    expect(clean.saves, 1, reason: 'one write with nothing changed');
+    expect(clean.forced, [true], reason: 'past the clean shortcut');
+    expect(find.byKey(const Key('file-saved')), findsOneWidget);
+    expect(find.text('저장함'), findsOneWidget);
+
+    // Untitled: 저장 asks the name first, as 다른 이름으로 저장.
+    final untitled = _FakeSession();
+    await _pumpMenu(t, untitled);
+    await t.tap(find.byKey(const Key('file-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('name-input')), findsOneWidget);
+    expect(untitled.saves, 0);
+  });
+
+  testWidgets('recent files: no line with none; their names one step in', (
+    t,
+  ) async {
+    await _pumpMenu(t, _FakeSession(document: _ref('일정')));
+    expect(find.byKey(const Key('file-recent')), findsNothing);
+
+    final now = DateTime(2026, 11, 29);
+    final session = _FakeSession(
+      document: _ref('일정'),
+      recents: [
+        (ref: _ref('일정'), openedAt: now, needsReconnect: false),
+        (ref: _ref('10월 정산'), openedAt: now, needsReconnect: false),
+        (ref: _ref('MV 콘티'), openedAt: now, needsReconnect: false),
+      ],
+    );
+    await _pumpMenu(t, session);
+    expect(find.byKey(const Key('file-recent')), findsOneWidget);
+    // Opening the menu asks once per row shown whether it still reaches.
+    expect(session.asked, [_ref('10월 정산').location, _ref('MV 콘티').location]);
+    // Not on the first step: one step in.
+    expect(find.text('10월 정산'), findsNothing);
+    await t.tap(find.byKey(const Key('file-recent')));
+    await t.pumpAndSettle();
+    expect(find.text('10월 정산'), findsOneWidget);
+    expect(find.text('MV 콘티'), findsOneWidget);
+    // The open document is not among them; no extension shown.
+    expect(find.byKey(const Key('file-recent-2')), findsNothing);
+    expect(find.textContaining('.anisched'), findsNothing);
+    expect(find.textContaining('다시 연결'), findsNothing);
+  });
+
+  // A row whose last open failed says so; pressed, it is tried once and,
+  // still out of reach, the picker asks for it again (Anicel's way).
+  testWidgets('a row to reconnect: marked; tried, then picked again', (
+    t,
+  ) async {
+    final now = DateTime(2026, 11, 29);
+    final picker = _NamePicker();
+    final session = _FakeSession(
+      document: _ref('일정'),
+      unreachable: true,
+      recents: [
+        (ref: _ref('10월 정산'), openedAt: now, needsReconnect: true),
+        (ref: _ref('MV 콘티'), openedAt: now, needsReconnect: false),
+      ],
+    );
+    await _pumpMenu(t, session, picker: picker);
+    await t.tap(find.byKey(const Key('file-recent')));
+    await t.pumpAndSettle();
+    final gone = find.byKey(const Key('file-recent-0'));
+    expect(
+      find.descendant(of: gone, matching: find.byIcon(Icons.link_off)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: gone, matching: find.text('— 다시 연결')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('file-recent-1')),
+        matching: find.byIcon(Icons.link_off),
+      ),
+      findsNothing,
+    );
+    await t.tap(gone);
+    await t.pumpAndSettle();
+    expect(session.opened, [_ref('10월 정산').location]);
+    expect(picker.picks, 1, reason: 'asked for it again');
+    expect(find.byType(AlertDialog), findsNothing, reason: 'no error box');
+  });
+
+  // The menu's keys, through the shell: 다른 이름으로 저장 asks the name.
+  testWidgets('Ctrl+Shift+S opens 다른 이름으로 저장', (t) async {
+    t.view.physicalSize = const Size(1280, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('anisched-ui-');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final working = '${tmp.path}/anisched.db';
+    final db = openAppDatabase(working);
+    addTearDown(db.close);
+    final session = (await t.runAsync(
+      () => DocumentSession.open(
+        writer: db,
+        workingPath: working,
+        folder: tmp.path,
+        files: const PathDocumentFiles(),
+        autosaveDelay: const Duration(hours: 1),
+      ),
+    ))!;
+    final store = CatalogueStore(db);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          reader: SyncCatalogueReader(store),
+          store: store,
+          session: session,
+          picker: const PathPromptPicker(),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('name-input')), findsOneWidget);
   });
 }

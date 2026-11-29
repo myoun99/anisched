@@ -14,6 +14,7 @@ import '../models/progress.dart';
 import '../models/catalogue.dart';
 import '../services/catalogue_reader.dart';
 import '../services/catalogue_store.dart';
+import '../services/device_settings.dart';
 import '../services/document_session.dart';
 import '../services/undo_history.dart';
 import '../services/work_timer.dart';
@@ -547,6 +548,23 @@ class _AppShellState extends State<AppShell> {
       widget.store == null ? null : UndoHistory.of(widget.store!.db);
 
   /// Takes back the last write (the keys and ↶), then reloads the views.
+  /// The file menu's keys ([DocumentMenu]): new, open, save, save as.
+  /// In a browser 저장 is the export, as the menu says.
+  Map<String, VoidCallback>? _fileKeys(BuildContext context) {
+    final session = widget.session;
+    if (session == null) return null;
+    final menu = DocumentMenu(session: session, picker: widget.picker);
+    void run(Future<void> Function(BuildContext) job) =>
+        unawaited(job(context));
+    return {
+      ShortcutAction.fileNew: () => run(menu.newDocument),
+      ShortcutAction.fileOpen: () => run(menu.open),
+      ShortcutAction.fileSave: () =>
+          run(menu.browser ? menu.saveAs : menu.saveNow),
+      ShortcutAction.fileSaveAs: () => run(menu.saveAs),
+    };
+  }
+
   void _undo() {
     if (_history?.undo() ?? false) _reloadAll();
   }
@@ -1101,8 +1119,6 @@ class _AppShellState extends State<AppShell> {
       ),
       AppView.settings => SettingsView(
         now: now,
-        session: widget.session,
-        remote: widget.remote,
         store: widget.store,
         reader: widget.reader,
         paces: _paces,
@@ -1160,9 +1176,12 @@ class _AppShellState extends State<AppShell> {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
               .copyWith(statusBarColor: Colors.transparent),
-          child: UndoKeys(
-            onUndo: _undo,
-            onRedo: _redo,
+          child: AppKeys(
+            runs: {
+              ShortcutAction.undo: _undo,
+              ShortcutAction.redo: _redo,
+              ...?_fileKeys(context),
+            },
             child: Scaffold(
               body: SafeArea(
                 bottom: false,

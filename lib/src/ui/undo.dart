@@ -68,20 +68,21 @@ String? keysOf(LogicalKeyboardKey key) {
   ].join('+');
 }
 
-class _UndoIntent extends Intent {
-  const _UndoIntent();
+class _KeyIntent extends Intent {
+  const _KeyIntent(this.action);
+
+  final String action;
 }
 
-class _RedoIntent extends Intent {
-  const _RedoIntent();
-}
+/// Runs the action's callback. Undo and redo step aside while a text
+/// field has the focus: the keys go on to the field's own undo (its
+/// typing, not the app's).
+class _KeyAction extends Action<_KeyIntent> {
+  _KeyAction(this.runs);
 
-/// Runs [run] for its intent, unless a text field has the focus: then
-/// the keys go on to the field's own undo (its typing, not the app's).
-class _HistoryAction<T extends Intent> extends Action<T> {
-  _HistoryAction(this.run);
+  final Map<String, VoidCallback> runs;
 
-  final VoidCallback run;
+  static const _fieldsOwn = {ShortcutAction.undo, ShortcutAction.redo};
 
   static bool get _typing {
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -91,28 +92,24 @@ class _HistoryAction<T extends Intent> extends Action<T> {
   }
 
   @override
-  bool isEnabled(T intent) => !_typing;
+  bool isEnabled(_KeyIntent intent) =>
+      runs.containsKey(intent.action) &&
+      !(_fieldsOwn.contains(intent.action) && _typing);
 
   @override
-  Object? invoke(T intent) {
-    run();
+  Object? invoke(_KeyIntent intent) {
+    runs[intent.action]!();
     return null;
   }
 }
 
-/// The app's undo and redo keys over [child] ([shortcutKeys]), calling
-/// [onUndo] and [onRedo]. Holds a focus of its own so the keys work with
-/// nothing else focused.
-class UndoKeys extends StatelessWidget {
-  const UndoKeys({
-    super.key,
-    required this.onUndo,
-    required this.onRedo,
-    required this.child,
-  });
+/// The app's keys over [child] ([shortcutKeys]): each action id in
+/// [runs] ([ShortcutAction]) to its callback. Holds a focus of its own
+/// so the keys work with nothing else focused.
+class AppKeys extends StatelessWidget {
+  const AppKeys({super.key, required this.runs, required this.child});
 
-  final VoidCallback onUndo;
-  final VoidCallback onRedo;
+  final Map<String, VoidCallback> runs;
   final Widget child;
 
   @override
@@ -121,20 +118,14 @@ class UndoKeys extends StatelessWidget {
         valueListenable: shortcutKeys,
         builder: (context, keys, child) => Shortcuts(
           shortcuts: {
-            for (final (action, intent) in const [
-              (ShortcutAction.undo, _UndoIntent()),
-              (ShortcutAction.redo, _RedoIntent()),
-            ])
+            for (final action in runs.keys)
               for (final k in keys[action] ?? const <String>[])
-                ?parseKeys(k): intent,
+                ?parseKeys(k): _KeyIntent(action),
           },
           child: child!,
         ),
         child: Actions(
-          actions: {
-            _UndoIntent: _HistoryAction<_UndoIntent>(onUndo),
-            _RedoIntent: _HistoryAction<_RedoIntent>(onRedo),
-          },
+          actions: {_KeyIntent: _KeyAction(runs)},
           child: Focus(autofocus: true, child: child),
         ),
       );
