@@ -236,12 +236,14 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
+  // One zoom step in (on a phone the zoom tool sits behind the corner's
+  // ⋯, so the step is taken on the shared view).
   'work-zoom': (
     AppView.work,
     (t, size) async {
-      await t.drag(
-        find.byKey(const Key('chart-zoom')),
-        const Offset(ZoomDrag.stepPixels + 4, 0),
+      chartView.value = chartView.value.stepped(
+        t.widget<ChartBoard>(find.byType(ChartBoard)).window.value.shown,
+        zoomIn: true,
       );
       await t.pump();
     },

@@ -10,9 +10,11 @@ import 'package:flutter/material.dart';
 import '../models/work_interval.dart';
 import '../services/work_timer.dart';
 import 'format.dart';
+import 'due_button.dart';
 import 'instant.dart';
 import 'text/strings.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// What the editor writes through; each may throw
 /// [IntervalOverlapException] or [ArgumentError] (stop before start, in
@@ -48,13 +50,7 @@ Future<DateTime?> pickDateTime(
   required DateTime initial,
   required String title,
 }) async {
-  final d = await showInstantDatePicker(
-    context: context,
-    firstDate: DateTime(initial.year - 1),
-    lastDate: DateTime(initial.year + 1),
-    initialDate: initial,
-    title: title,
-  );
+  final d = await pickDay(context, title: title, value: initial);
   if (d == null || !context.mounted) return null;
   final t = await showTimePicker(
     context: context,
@@ -154,7 +150,10 @@ class _TimeEditorState extends State<_TimeEditor> {
       (sum, w) => sum + (w.stop ?? widget.now).difference(w.start),
     );
     return AlertDialog(
-      title: Text('${widget.title} · ${S.editTime.t}'),
+      title: DialogTitle(
+        Icons.timer_outlined,
+        '${widget.title} · ${S.editTime.t}',
+      ),
       content: SizedBox(
         width: 420,
         child: Column(

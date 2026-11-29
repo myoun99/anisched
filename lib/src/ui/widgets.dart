@@ -27,6 +27,35 @@ extension StatusColor on AppColors {
       : of(s);
 }
 
+/// A stadium outline (a thin line, round ends) round [child], on the
+/// panel when [filled]: the cut tools', the date spans', the 「+」 and
+/// the tray's chips (one look for every pill).
+class PillBox extends StatelessWidget {
+  const PillBox({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+    this.filled = false,
+  });
+
+  final Widget child;
+  final EdgeInsets padding;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: filled ? c.panel : null,
+        border: Border.all(color: c.line),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
 /// Small filled dot, e.g. a status or a work colour.
 class Dot extends StatelessWidget {
   const Dot(this.color, {super.key, this.size = 8});

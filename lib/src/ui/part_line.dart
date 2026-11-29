@@ -930,7 +930,6 @@ class UnitWiring {
     this.onTaskTap,
     this.onDue,
     this.onKickoff,
-    this.onPlan,
     this.onSpan,
     this.onAddSpan,
     this.onRemoveSpan,
@@ -964,7 +963,6 @@ class UnitWiring {
 
   final void Function(PartGroup group, DateTime due)? onDue;
   final void Function(PartGroup group, DateTime kickoff)? onKickoff;
-  final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
 
   /// The estimate's stretches: one's new dates, a new one for a unit,
   /// one taken away (by id).
@@ -1051,16 +1049,7 @@ class _SpanAdd extends StatelessWidget {
       child: InkWell(
         onTap: () => _add(context),
         borderRadius: BorderRadius.circular(999),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: c.line),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            child: Icon(Icons.add, size: 16, color: c.muted),
-          ),
-        ),
+        child: PillBox(child: Icon(Icons.add, size: 16, color: c.muted)),
       ),
     );
   }

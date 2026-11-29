@@ -510,7 +510,7 @@ class _WorkViewState extends State<WorkView> {
     final answer = await showInstantDialog<({String? name, bool remove})>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(S.laneN.f({'n': r + 1})),
+        title: DialogTitle(Icons.view_stream_outlined, S.laneN.f({'n': r + 1})),
         content: TextField(
           key: const Key('lane-name'),
           controller: name,

@@ -1,3 +1,4 @@
+import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/shell.dart';
@@ -41,7 +42,24 @@ void main() {
     expect(dropDays(g, null), 1, reason: 'no pace: one day');
     expect(dropDays(g, left.toDouble()), 1);
     expect(dropDays(g, left / 3), 3);
+    // Rounded, not up: 2.4 days is two.
+    expect(dropDays(g, left / 2.4), 2);
     expect(dropDays(g, 1000), 1, reason: 'at least one day');
+  });
+
+  test('cuts left count those on hold too', () {
+    final store = sampleCatalogue(now);
+    final g = store.partGroups().firstWhere(
+      (g) => g.partId != null && g.inHand > 1,
+    );
+    final before = cutsLeft(g);
+    store.setTaskWaiting(
+      g.tasks.firstWhere((x) => x.status.isOpen && !x.waiting).id,
+      waiting: true,
+    );
+    final h = store.partGroups().firstWhere((x) => x.key == g.key);
+    expect(h.waiting, greaterThan(0));
+    expect(cutsLeft(h), before, reason: 'held, still to do');
   });
 
   // The work tab's card tray (유저 2026-11-29): a chip dragged onto a
