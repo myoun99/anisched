@@ -2093,8 +2093,9 @@ UPDATE tasks SET kickoff_at = ? WHERE id = ? AND kickoff_at IS NULL
     for (final r in db.select(
       '''
 SELECT t2.id FROM tasks t JOIN cuts c ON c.id = t.cut_id
-JOIN cuts c2 ON c2.archived_at IS NULL
-  AND COALESCE(c2.shared_with, c2.id) = COALESCE(c.shared_with, c.id)
+-- live_tasks leaves out the tasks of archived cuts.
+JOIN cuts c2
+  ON COALESCE(c2.shared_with, c2.id) = COALESCE(c.shared_with, c.id)
 JOIN live_tasks t2 ON t2.cut_id = c2.id AND t2.stage_id = t.stage_id
 WHERE t.id = ?1 AND t2.id <> ?1;''',
       [taskId],

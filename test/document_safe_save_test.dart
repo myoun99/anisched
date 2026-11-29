@@ -146,13 +146,20 @@ void main() {
     await stop(db, session);
     // Another device saves its own document there.
     final other = openAppDatabase('${tmp.path}/other.db');
-    CatalogueStore(other)
-      ..addClient('다른 기기')
-      ..addClient('다른 기기 2')
-      ..addClient('다른 기기 3');
+    final store = CatalogueStore(other);
+    for (var i = 0; i < 400; i++) {
+      store.addClient('다른 기기 $i'); // a size of its own: pages more
+    }
     other.close();
+    // The size of the write that was cut short (this device's copy).
+    final pinned = Directory('${tmp.path}/app/last-written')
+        .listSync()
+        .whereType<File>()
+        .singleWhere((f) => f.path.endsWith('.anisched'))
+        .lengthSync();
     await exportDocument('${tmp.path}/other.db', doc().location);
     final theirs = File(doc().location).readAsBytesSync();
+    expect(theirs.length, isNot(pinned));
 
     (db, session) = await start();
     expect(await session.resume(), isNot(isA<RemoteRepaired>()));
