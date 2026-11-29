@@ -155,6 +155,13 @@ Color chartStripe(BuildContext context) {
   return Color.lerp(c.panel, c.line, 0.14)!;
 }
 
+/// The ruler's grid lines (a sheet's default grid): the panel's line,
+/// lighter.
+Color chartGrid(BuildContext context) {
+  final c = AppColors.of(context);
+  return Color.lerp(c.panel, c.line, 0.7)!;
+}
+
 /// A marked day's column colour: its mark washed into the panel, opaque —
 /// the same whether or not the day falls on a band.
 Map<DayKind, Color> chartDayFills(BuildContext context) {
@@ -186,10 +193,14 @@ class _BackgroundPainter extends CustomPainter {
     required this.stripe,
     required this.wash,
     required this.numberWidth,
+    this.grid,
   });
 
   final ChartWindow window;
   final ChartDays days;
+
+  /// A line at each day's edge in this colour ([BodyGrid]); null: none.
+  final Color? grid;
 
   /// Every other numbered stretch (Excel-like bands).
   final Color stripe;
@@ -214,10 +225,20 @@ class _BackgroundPainter extends CustomPainter {
         canvas.drawRect(r, band);
       }
     }
+    if (grid case final g? when dw >= ChartHeader.minGridDay) {
+      final line = Paint()
+        ..color = g
+        ..strokeWidth = 1;
+      for (var i = 1; i < window.days; i++) {
+        final x = (i * dw).roundToDouble() - 0.5;
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
+      }
+    }
   }
 
   @override
   bool shouldRepaint(_BackgroundPainter old) =>
+      old.grid != grid ||
       old.window != window ||
       old.stripe != stripe ||
       !mapEquals(old.wash, wash) ||
@@ -261,7 +282,11 @@ class _DayLayers extends StatelessWidget {
     required this.window,
     required this.today,
     required this.days,
+    this.columns = false,
   });
+
+  /// A grid line at each day's edge (the board's body, by [chartBodyGrid]).
+  final bool columns;
 
   final ChartWindow window;
   final DateTime today;
@@ -280,6 +305,7 @@ class _DayLayers extends StatelessWidget {
               stripe: chartStripe(context),
               wash: chartDayFills(context),
               numberWidth: chartNumberWidth(context),
+              grid: columns ? chartGrid(context) : null,
             ),
           ),
         ),
@@ -297,6 +323,14 @@ class _DayLayers extends StatelessWidget {
   }
 }
 
+/// The chart body's grid, a proposal for the user to pick (2026-11-29):
+/// [none] is today's look, a line under each row only; [columns] a line
+/// at each day's edge and none under rows; [sheet] both, in the ruler's
+/// faint grid colour. Not a setting yet: [none] until one is chosen.
+enum BodyGrid { none, columns, sheet }
+
+final chartBodyGrid = ValueNotifier<BodyGrid>(BodyGrid.none);
+
 /// Which ruler rows each chart tab shows (this device's; the main file
 /// keeps them in DeviceSettings). The day numbers and the events' line
 /// always show.
@@ -307,6 +341,59 @@ final rulerRows = {
 
 /// The ruler rows before a tab is tuned: all of them (유저 2026-11-28).
 const RulerRows defaultRulerRows = (year: true, month: true, weekday: true);
+
+/// The ruler's row names, for the corner over the row names: year,
+/// month, date, weekday, events — the rows [rows] shows, each at its
+/// ruler row's height, small and right-aligned, like a sheet's row heads.
+class RulerHeads extends StatelessWidget {
+  const RulerHeads({super.key, required this.rows});
+
+  final RulerRows rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final at = ChartHeader.layout(rows);
+    Widget head(String key, String text, double top, double height) =>
+        Positioned(
+          key: Key('ruler-head-$key'),
+          top: top,
+          height: height,
+          left: 0,
+          right: 8,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: TextStyle(fontSize: 10, color: c.muted),
+            ),
+          ),
+        );
+    return SizedBox(
+      height: at.height,
+      child: Stack(
+        children: [
+          if (rows.year)
+            head('year', S.rulerYear.t, at.year, ChartHeader.spanRow),
+          if (rows.month)
+            head('month', S.rulerMonth.t, at.month, ChartHeader.spanRow),
+          head('date', S.rulerDate.t, at.date, ChartHeader.dateRow),
+          if (rows.weekday)
+            head(
+              'weekday',
+              S.rulerWeekday.t,
+              at.weekday,
+              ChartHeader.weekdayRow,
+            ),
+          head('events', S.rulerEvents.t, at.note, ChartHeader.noteRow),
+        ],
+      ),
+    );
+  }
+}
 
 /// The date ruler, top to bottom: the year and the month (each a merged
 /// cell on plain ground, its name centred in the cell), the day
@@ -340,6 +427,12 @@ class ChartHeader extends StatelessWidget {
   static const weekdayRow = 14.0;
   static const noteRow = 16.0;
 
+  /// The ruler's first row starts this far down.
+  static const top = 2.0;
+
+  /// Narrower days than this get no lines of their own (a grey wash).
+  static const minGridDay = 6.0;
+
   /// Where each row starts, and the whole height, for [rows].
   static ({
     double year,
@@ -350,7 +443,7 @@ class ChartHeader extends StatelessWidget {
     double height,
   })
   layout(RulerRows rows) {
-    var y = 2.0;
+    var y = top;
     final year = y;
     if (rows.year) y += spanRow;
     final month = y;
@@ -396,6 +489,8 @@ class ChartHeader extends StatelessWidget {
                 lang: appLang.value,
                 numberWidth: chartNumberWidth(context),
                 dateTop: at.date,
+                noteTop: at.note,
+                grid: chartGrid(context),
                 weekdayTop: rows.weekday ? at.weekday : null,
               ),
             ),
@@ -409,6 +504,7 @@ class ChartHeader extends StatelessWidget {
                   ink: style.color ?? c.muted,
                   panel: c.panel,
                   band: chartStripe(context),
+                  grid: chartGrid(context),
                   style: style,
                   lang: appLang.value,
                   yearTop: rows.year ? at.year : null,
@@ -480,9 +576,13 @@ class _SpanPainter extends CustomPainter {
     required this.band,
     required this.style,
     required this.lang,
+    required this.grid,
     this.yearTop,
     this.monthTop,
   }) : super(repaint: slide);
+
+  /// A merged cell's edges and each row's bottom, as the ruler's grid.
+  final Color grid;
 
   final ChartWindow window;
 
@@ -508,6 +608,9 @@ class _SpanPainter extends CustomPainter {
     final hi = lo + window.shown * dw;
     final ground = Paint()..color = panel;
     final banded = Paint()..color = band;
+    final line = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
     void row(
       double top,
       DateTime Function(DateTime d) first,
@@ -521,6 +624,11 @@ class _SpanPainter extends CustomPainter {
         final x1 = cell.to * dw;
         if (chartBand(index(cell.day))) {
           canvas.drawRect(Rect.fromLTRB(x0, top, x1, top + h), banded);
+        }
+        // Only a merged cell's edges, not its days'.
+        final edge = x0.roundToDouble() - 0.5;
+        if (edge > 0) {
+          canvas.drawLine(Offset(edge, top), Offset(edge, top + h), line);
         }
         final t = TextPainter(
           text: TextSpan(
@@ -541,6 +649,8 @@ class _SpanPainter extends CustomPainter {
         canvas.restore();
         t.dispose();
       }
+      final under = (top + h).roundToDouble() - 0.5;
+      canvas.drawLine(Offset(0, under), Offset(size.width, under), line);
     }
 
     canvas.save();
@@ -576,6 +686,7 @@ class _SpanPainter extends CustomPainter {
       old.ink != ink ||
       old.panel != panel ||
       old.band != band ||
+      old.grid != grid ||
       old.lang != lang ||
       old.yearTop != yearTop ||
       old.monthTop != monthTop;
@@ -685,8 +796,15 @@ class _HeaderPainter extends CustomPainter {
     required this.lang,
     required this.numberWidth,
     required this.dateTop,
+    required this.noteTop,
+    required this.grid,
     this.weekdayTop,
   });
+
+  /// The faint lines of a sheet's grid: one at each day's edge through
+  /// the date, weekday and event rows, one between rows.
+  final Color grid;
+  final double noteTop;
 
   final double numberWidth;
   final ChartWindow window;
@@ -771,6 +889,7 @@ class _HeaderPainter extends CustomPainter {
     final dw = size.width / window.days;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
+    _grid(canvas, size, dw);
     _row(canvas, dw, dateTop, numberWidth, 11, (d) => '${d.day}');
     if (weekdayTop case final y?) {
       final names = weekdayNames(lang);
@@ -781,8 +900,29 @@ class _HeaderPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Under the labels: a line at every day's edge from the date row down
+  /// (none when days are too narrow to tell apart), one over each row.
+  void _grid(Canvas canvas, Size size, double dw) {
+    final line = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    if (dw >= ChartHeader.minGridDay) {
+      for (var i = 1; i < window.days; i++) {
+        final x = (i * dw).roundToDouble() - 0.5;
+        canvas.drawLine(Offset(x, dateTop), Offset(x, size.height), line);
+      }
+    }
+    for (final y in [dateTop, ?weekdayTop, noteTop]) {
+      if (y <= ChartHeader.top) continue;
+      final at = y.roundToDouble() - 0.5;
+      canvas.drawLine(Offset(0, at), Offset(size.width, at), line);
+    }
+  }
+
   @override
   bool shouldRepaint(_HeaderPainter old) =>
+      old.grid != grid ||
+      old.noteTop != noteTop ||
       old.window != window ||
       old.today != today ||
       old.muted != muted ||
