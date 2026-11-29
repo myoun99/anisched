@@ -105,16 +105,21 @@ void main() {
       ),
     );
     final tasksBefore = store.taskRows().length;
-    RegistrationDraft genga(CutDraft cuts, {String part = 'A'}) =>
-        RegistrationDraft(
-          workId: w,
-          episodeId: ep,
-          partLabel: part,
-          stages: ['원화'],
-          cuts: cuts,
-        );
+    RegistrationDraft genga(
+      CutDraft cuts, {
+      String part = 'A',
+      DateTime? dueAt,
+    }) => RegistrationDraft(
+      workId: w,
+      episodeId: ep,
+      partLabel: part,
+      stages: ['원화'],
+      cuts: cuts,
+      dueAt: dueAt,
+    );
 
-    final some = genga(CutDraft(start: 2, count: 3));
+    final gengaDue = DateTime(2026, 12, 20);
+    final some = genga(CutDraft(start: 2, count: 3), dueAt: gengaDue);
     expect(
       registrationPreview(
         store,
@@ -161,6 +166,13 @@ void main() {
 
     final rest = genga(CutDraft(start: 5, count: 1)..add('C007'), part: 'B');
     expect(register(store, rest), hasLength(2));
+    // C005 joined A's 原画 card: the card keeps the deadline it had.
+    final gengaA = store.partGroups().singleWhere(
+      (g) => g.stageName == '원화' && g.partLabel == 'A',
+    );
+    expect(gengaA.tasks, hasLength(4));
+    expect(gengaA.dueAt, gengaDue.toUtc());
+    expect(gengaA.kickoffAt, now.toUtc());
     // A reused cut stays in its part; the new one goes to B.
     final parts = {for (final p in store.parts(ep)) p.id: p.label};
     expect({
