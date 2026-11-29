@@ -75,6 +75,7 @@ void main() {
       'statsTree (year, $cuts cuts)',
       () => store.statsTree(from: DateTime(2026), to: DateTime(2027)),
     );
+    bench('dashboard', () => store.dashboard());
     bench(
       'events + holidays (a month)',
       () => store
@@ -137,6 +138,15 @@ void main() {
     await Future<void>.value();
     rows.add(('undo that delete', time(() => UndoHistory.of(db)!.undo())));
     await UndoHistory.of(db)!.detach();
+
+    // ---- every card's plan in three spans (v23) ----
+    db.execute('''
+INSERT INTO plan_spans (part_id, stage_id, start_at, end_at)
+SELECT part_id, stage_id, end_at + k * 432000000, end_at + k * 432000000 + 172800000
+FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
+    final spans = db.select('SELECT COUNT(*) AS n FROM plan_spans').first['n'];
+    bench('calendarLayout ($spans spans)', () => store.calendarLayout());
+    bench('partGroups ($spans spans)', () => store.partGroups());
 
     // ---- document out and in ----
     final out = '${dir.path}/out.anisched';
@@ -260,7 +270,7 @@ void _fill(CatalogueStore store) {
               [part, s, now.add(Duration(days: offset)).millisecondsSinceEpoch],
             )
             ..execute(
-              'INSERT INTO part_stage_plans (part_id, stage_id, start_at, '
+              'INSERT INTO plan_spans (part_id, stage_id, start_at, '
               'end_at) VALUES (?, ?, ?, ?);',
               [
                 part,

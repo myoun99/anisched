@@ -97,10 +97,10 @@ class CatalogueStore {
   String cutKey(String typed) => storedNumber(typed, settings.cutStyle);
 
   /// The stored value of an episode number the user typed.
-  String episodeKey(String typed) => storedNumber(typed, settings.episodeStyle);
+  String _episodeKey(String typed) => storedNumber(typed, settings.episodeStyle);
 
   int addEpisode(int workId, String number, {String? title}) {
-    final v = episodeKey(number);
+    final v = _episodeKey(number);
     db.execute(
       'INSERT INTO episodes (work_id, number, sort_key, title) '
       'VALUES (?, ?, ?, ?);',
@@ -527,7 +527,7 @@ ORDER BY sort_key, id;''')) {
   /// Renames an episode (its number keeps sorting naturally) and sets or
   /// clears its title.
   void renameEpisode(int episodeId, String number, {String? title}) {
-    final v = episodeKey(number);
+    final v = _episodeKey(number);
     db.execute(
       'UPDATE episodes SET number = ?, sort_key = ?, title = ? WHERE id = ?;',
       [v, naturalSortKey(v), title, episodeId],
@@ -798,10 +798,12 @@ ORDER BY sort_key, id;''')) {
 
   /// Open cuts in hand and on hold, over every live unit — the 「보유」
   /// figure and what waits beside it.
-  ({int inHand, int waiting}) holding() {
+  ({int inHand, int waiting}) holding() => _holdingOf(taskRows());
+
+  static ({int inHand, int waiting}) _holdingOf(Iterable<TaskRow> rows) {
     var inHand = 0;
     var waiting = 0;
-    for (final t in taskRows()) {
+    for (final t in rows) {
       if (!t.status.isOpen) continue;
       if (t.waiting) {
         waiting++;
@@ -2091,8 +2093,9 @@ UPDATE tasks SET kickoff_at = ? WHERE id = ? AND kickoff_at IS NULL
     for (final r in db.select(
       '''
 SELECT t2.id FROM tasks t JOIN cuts c ON c.id = t.cut_id
-JOIN cuts c2 ON c2.archived_at IS NULL
-  AND COALESCE(c2.shared_with, c2.id) = COALESCE(c.shared_with, c.id)
+-- live_tasks leaves out the tasks of archived cuts.
+JOIN cuts c2
+  ON COALESCE(c2.shared_with, c2.id) = COALESCE(c.shared_with, c.id)
 JOIN live_tasks t2 ON t2.cut_id = c2.id AND t2.stage_id = t.stage_id
 WHERE t.id = ?1 AND t2.id <> ?1;''',
       [taskId],
@@ -2198,7 +2201,7 @@ WHERE id = ? AND submitted_at IS NULL;''',
 
   /// The task's rate: its own override, else its episode's rate for the
   /// stage, else null.
-  Rate? rateFor(int taskId) {
+  Rate? _rateFor(int taskId) {
     final rows = db.select(
       '''
 SELECT COALESCE(t.rate_unit, r.unit) AS unit,
@@ -2236,7 +2239,7 @@ WHERE t.id = ?;''',
 
   /// The task's pay at its rate, retakes left out; null like [payFor].
   int? _basePay(int taskId) {
-    final rate = rateFor(taskId);
+    final rate = _rateFor(taskId);
     if (rate == null) return null;
     final row = db.select(
       'SELECT c.length_ms, w.seconds_rounding FROM tasks t '
@@ -2609,7 +2612,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// unless it overlaps another pinned bar or the lane is past the lane
   /// count — then it overflows.
   void pinLane(String key, int lane) {
-    if (_spanId(key) case final id?) return moveSpanToLane(id, lane);
+    if (_spanId(key) case final id?) return _moveSpanToLane(id, lane);
     db.execute(
       'INSERT INTO lane_pins (group_key, lane) VALUES (?, ?) '
       'ON CONFLICT (group_key) DO UPDATE SET lane = excluded.lane;',
@@ -2619,7 +2622,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
 
   /// Lets one bar be placed automatically again.
   void unpinLane(String key) {
-    if (_spanId(key) case final id?) return moveSpanToLane(id, null);
+    if (_spanId(key) case final id?) return _moveSpanToLane(id, null);
     db.execute('DELETE FROM lane_pins WHERE group_key = ?;', [key]);
   }
 
@@ -2699,12 +2702,12 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     dayStartMinutes: settings.dayStartMinutes,
     restWeekdays: settings.restWeekdays,
     daysOff: _daysOff(),
-    isHoliday: restHoliday(),
+    isHoliday: _restHoliday(),
     endAt: settings.paceEnd,
   );
 
   /// The public-holiday test when the user rests on holidays, else null.
-  bool Function(DateTime)? restHoliday() =>
+  bool Function(DateTime)? _restHoliday() =>
       settings.restOnHolidays ? holidayTest(settings.holidayCountry) : null;
 
   /// [settings.holidayCountry]'s holidays on the local days from [from] up
@@ -2738,7 +2741,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
       today.start,
       restWeekdays: settings.restWeekdays,
       daysOff: _daysOff(from: from),
-      isHoliday: restHoliday(),
+      isHoliday: _restHoliday(),
     );
     return [
       for (final r in db.select(
@@ -2769,7 +2772,7 @@ GROUP BY s.name ORDER BY s.name;''',
     final today = dayRange(now, settings.dayStartMinutes);
     final rest = settings.restWeekdays;
     final off = _daysOff();
-    final holiday = restHoliday();
+    final holiday = _restHoliday();
     final overall = <String, UsualPace>{};
     for (final r in db.select(
       '''
@@ -2833,7 +2836,7 @@ GROUP BY s.name;''',
     final dayStart = settings.dayStartMinutes;
     final rest = settings.restWeekdays;
     final off = _daysOff(from: now);
-    final holiday = restHoliday();
+    final holiday = _restHoliday();
     final paceEnd = settings.paceEnd;
     final recent = recentPerDay();
     return {
@@ -3071,7 +3074,8 @@ GROUP BY s.name;''',
       holidays: holidays(from: day, to: plus(2)),
       retakeCuts: retakeUnits.length,
       retakeCards: retakeCards,
-      waiting: holding().waiting,
+      // The groups hold the same rows as [taskRows]: no second read.
+      waiting: _holdingOf(groups.expand((g) => g.tasks)).waiting,
       thisWeek: range(weekFrom, weekPlus(7)),
       lastWeek: range(weekPlus(-7), weekFrom),
       weekFrom: weekFrom,
@@ -3083,7 +3087,7 @@ GROUP BY s.name;''',
     final dayStart = settings.dayStartMinutes;
     final rest = settings.restWeekdays;
     final off = _daysOff();
-    final holiday = restHoliday();
+    final holiday = _restHoliday();
     DateTime dateOf(DateTime t) {
       final d = dayRange(t, dayStart).start;
       return DateTime(d.year, d.month, d.day);
@@ -3320,7 +3324,7 @@ GROUP BY s.name;''',
   });
 
   /// Pins span [id]'s bar to [lane]; null lets it be placed automatically.
-  void moveSpanToLane(int id, int? lane) =>
+  void _moveSpanToLane(int id, int? lane) =>
       db.execute('UPDATE plan_spans SET lane = ? WHERE id = ?;', [lane, id]);
 
   /// Replaces [card]'s spans with one ([start]..[end]); both null removes

@@ -115,6 +115,25 @@ INSERT INTO events (episode_id, day, time_min, title, note, rest) VALUES
     );
     expect(store.settings.numberClashes.map((c) => c.number), ['C012']);
     expect(store.episodes(1).map((e) => e.number), ['#01', '#02']);
+    // The chain through v22 and v23: done is submitted at its done time;
+    // the part's plan is one span, on its pinned lane.
+    expect(
+      writer
+          .select('SELECT status, submitted_at FROM tasks WHERE id IN (4, 5)')
+          .map((r) => (r['status'], r['submitted_at'])),
+      [('submitted', ms(7)), ('submitted', ms(7))],
+    );
+    expect(
+      writer
+          .select(
+            'SELECT part_id, stage_id, start_at, end_at, lane '
+            'FROM plan_spans',
+          )
+          .map((r) => r.values),
+      [
+        [1, 1, ms(20), ms(28), 1],
+      ],
+    );
     // Everything reads.
     expect(store.partGroups(includeHandedOff: true), isNotEmpty);
     expect(store.today().entries, isNotEmpty);

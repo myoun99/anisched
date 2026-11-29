@@ -750,37 +750,10 @@ Pace? paceFor(
   final today = dateOf(now);
   final remaining = unitCount(group.tasks.where((t) => t.status.isOpen));
 
-  // The plan's spans (유저 2026-11-29): the working days left in all of
-  // them, a day in two overlapping spans counted once; between spans
-  // today asks nothing.
+  // The plan's spans (유저 2026-11-29).
   final spans = endAt == PaceEnd.plan ? group.planSpans : const <PlanSpan>[];
   if (spans.isNotEmpty) {
-    final days = <DateTime>{};
-    var inToday = false;
-    DateTime? first;
-    var last = spans.first.end;
-    for (final s in spans) {
-      final from = dateOf(s.start);
-      final to = dateOf(s.end);
-      if (first == null || from.isBefore(first)) first = from;
-      if (s.end.isAfter(last)) last = s.end;
-      if (!today.isBefore(from) && !today.isAfter(to)) inToday = true;
-      for (
-        var d = from.isBefore(today) ? today : from;
-        !d.isAfter(to);
-        d = d.add(const Duration(days: 1))
-      ) {
-        if (!off(d)) days.add(d);
-      }
-    }
-    return Pace(
-      remaining: remaining,
-      workDays: days.length,
-      startsLater: first!.isAfter(today),
-      end: last,
-      restToday: off(today),
-      outsidePlan: !inToday && days.isNotEmpty,
-    );
+    return _spanPace(spans, remaining, today, dateOf, off);
   }
 
   final endTime = switch (endAt) {
@@ -803,6 +776,44 @@ Pace? paceFor(
     startsLater: startsLater,
     end: endTime,
     restToday: off(today),
+  );
+}
+
+/// [paceFor] over plan spans: the working days left in all of them, a day
+/// in two overlapping spans counted once; between spans today asks
+/// nothing ([Pace.outsidePlan]).
+Pace _spanPace(
+  List<PlanSpan> spans,
+  int remaining,
+  DateTime today,
+  DateTime Function(DateTime t) dateOf,
+  bool Function(DateTime d) off,
+) {
+  final days = <DateTime>{};
+  var inToday = false;
+  DateTime? first;
+  var last = spans.first.end;
+  for (final s in spans) {
+    final from = dateOf(s.start);
+    final to = dateOf(s.end);
+    if (first == null || from.isBefore(first)) first = from;
+    if (s.end.isAfter(last)) last = s.end;
+    if (!today.isBefore(from) && !today.isAfter(to)) inToday = true;
+    for (
+      var d = from.isBefore(today) ? today : from;
+      !d.isAfter(to);
+      d = d.add(const Duration(days: 1))
+    ) {
+      if (!off(d)) days.add(d);
+    }
+  }
+  return Pace(
+    remaining: remaining,
+    workDays: days.length,
+    startsLater: first!.isAfter(today),
+    end: last,
+    restToday: off(today),
+    outsidePlan: !inToday && days.isNotEmpty,
   );
 }
 

@@ -145,6 +145,11 @@ INSERT INTO tasks (id, stage_id, cut_id, storyboard_id, plan_start_at,
       p = pace();
       expect((p.workDays, p.outsidePlan, p.today), (2, false, 2));
 
+      now = DateTime(2026, 12, 7, 10); // the last day of the last span
+      p = pace();
+      expect((p.workDays, p.outsidePlan, p.today), (1, false, 4));
+      expect(p.end, endOf(12, 7).toUtc()); // the last span's end
+
       now = DateTime(2026, 12, 9, 10); // after the last
       p = pace();
       expect((p.workDays, p.behind, p.today), (0, true, 4));
@@ -175,38 +180,6 @@ INSERT INTO tasks (id, stage_id, cut_id, storyboard_id, plan_start_at,
 
       store.deleteTasks([for (final t in store.partGroups().first.tasks) t.id]);
       expect(db.select('SELECT 1 FROM plan_spans'), isEmpty);
-    });
-
-    test('bench: 1,000 cards of three spans laid out', () {
-      final work = store.createWork('대량');
-      final genga = store.stages(work).firstWhere((s) => s.name == '원화').id;
-      final ep = store.addEpisode(work, '1');
-      for (var i = 0; i < 1000; i++) {
-        final p = store.addPart(ep, 'P$i');
-        store
-          ..addCuts(ep, ['${10 + i}'], partId: p)
-          ..addTasksForPart(p, genga);
-        // Straight in: the layout is what is measured.
-        for (var k = 0; k < 3; k++) {
-          db.execute(
-            'INSERT INTO plan_spans (part_id, stage_id, start_at, end_at) '
-            'VALUES (?, ?, ?, ?);',
-            [
-              p,
-              genga,
-              DateTime(2026, 12, 1 + k * 5 + i % 3).millisecondsSinceEpoch,
-              DateTime(2026, 12, 3 + k * 5 + i % 3).millisecondsSinceEpoch,
-            ],
-          );
-        }
-      }
-      final sw = Stopwatch()..start();
-      final layout = store.calendarLayout().layout;
-      sw.stop();
-      expect(layout.spans.length, greaterThanOrEqualTo(3000));
-      // ignore: avoid_print
-      print('layout, 1,000 cards × 3 spans: ${sw.elapsedMilliseconds}ms');
-      expect(sw.elapsedMilliseconds, lessThan(5000));
     });
   });
 
