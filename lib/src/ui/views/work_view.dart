@@ -566,6 +566,7 @@ class _WorkViewState extends State<WorkView> {
       color: color,
       textColor: barInk,
       outline: over ? red : null,
+      stage: g == null ? null : stageText(g.stageName),
       label: label,
       onDates: g == null
           ? null
@@ -594,7 +595,7 @@ class _WorkViewState extends State<WorkView> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Text(
-                label,
+                g == null ? label : '${stageText(g.stageName)}  $label',
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -613,7 +614,7 @@ class _WorkViewState extends State<WorkView> {
   }
 }
 
-/// 「별빛 정류장 #07 · 원화 · 4 cut」.
+/// 「별빛 정류장 #07 · 4 cut」, after the bar's stage name.
 String workBarLabel(PartGroup g) =>
-    '${g.workTitle} ${g.episodeNumber} · ${stageText(g.stageName)} · '
+    '${g.workTitle} ${g.episodeNumber} · '
     '${g.kind == GroupKind.storyboard ? groupCount(g) : '${g.total} cut'}';

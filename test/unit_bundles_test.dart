@@ -190,13 +190,31 @@ void main() {
       t.getRect(bars[0]).center.dy,
       moreOrLessEquals(t.getRect(bars[1]).center.dy),
     );
-    expect(t.widget<ChartBar>(bars[0]).label, 'LO');
-    expect(t.widget<ChartBar>(bars[1]).label, '원화');
+    expect(t.widget<ChartBar>(bars[0]).stage, 'LO');
+    expect(t.widget<ChartBar>(bars[1]).stage, '원화');
 
     // Opened, the stages get rows of their own, as in the list.
     await t.tap(find.byKey(Key('tl-label-$key')));
     await t.pump();
     expect(find.byKey(Key('tl-bar-${lo.key}')), findsOneWidget);
     expect(find.byKey(Key('tl-bar-${genga.key}')), findsOneWidget);
+    // Every bar names its stage, not only a bundle's (유저 2026-11-29),
+    // and draws it first, bold.
+    for (final (g, name) in [(lo, 'LO'), (genga, '원화')]) {
+      final bar = find.byKey(Key('tl-bar-${g.key}'));
+      expect(t.widget<ChartBar>(bar).stage, name);
+      final words = t
+          .widget<RichText>(
+            find.descendant(of: bar, matching: find.byType(RichText)).first,
+          )
+          .text;
+      expect(words.toPlainText(), startsWith(name));
+      TextStyle? first;
+      words.visitChildren((span) {
+        if (span is TextSpan && span.text == name) first ??= span.style;
+        return first == null;
+      });
+      expect(first?.fontWeight, FontWeight.w700);
+    }
   });
 }
