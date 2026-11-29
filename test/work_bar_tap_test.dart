@@ -1,4 +1,5 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
@@ -8,13 +9,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
+late CatalogueStore _store;
 
 Future<void> pumpWork(WidgetTester t, {AppView view = AppView.work}) async {
   t.view.physicalSize = const Size(1280, 900);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
-  final store = sampleCatalogue(now);
+  final store = _store = sampleCatalogue(now);
   await t.pumpWidget(
     MaterialApp(
       theme: AppTheme.light(),
@@ -29,8 +31,12 @@ Future<void> pumpWork(WidgetTester t, {AppView view = AppView.work}) async {
   await t.pump();
 }
 
-/// The work bars on screen, widest first: (key, the drawn bar's rect).
+/// The work bars on screen, widest first: (their card's key, the drawn
+/// bar's rect). A plan span's bar (`span:<id>`) names its card.
 List<(String, Rect)> bars(WidgetTester t) {
+  final cardOf = {
+    for (final s in _store.calendarLayout().layout.spans) s.key: s.group,
+  };
   final out = <(String, Rect)>[];
   for (final e
       in find
@@ -48,7 +54,7 @@ List<(String, Rect)> bars(WidgetTester t) {
       matching: find.byKey(const Key('bar-tap')),
     );
     if (tap.evaluate().isEmpty) continue;
-    out.add((key, t.getRect(tap)));
+    out.add((cardOf[key] ?? key, t.getRect(tap)));
   }
   return out..sort((a, b) => b.$2.width.compareTo(a.$2.width));
 }

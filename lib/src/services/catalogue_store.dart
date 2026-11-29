@@ -1680,11 +1680,13 @@ ORDER BY i.started_at;''',
         stage,
       )) {
         _forgetPlace('nopart:$episode:$stage');
-        db.execute(
-          'DELETE FROM events WHERE episode_id = ? AND part_id IS NULL '
-          'AND stage_id = ?;',
-          [episode, stage],
-        );
+        for (final table in const ['events', 'plan_spans']) {
+          db.execute(
+            'DELETE FROM $table WHERE episode_id = ? AND part_id IS NULL '
+            'AND stage_id = ?;',
+            [episode, stage],
+          );
+        }
       }
     }
     db
@@ -1812,6 +1814,7 @@ ORDER BY i.started_at;''',
     'events', // the card's events
     'part_stage_dues',
     'part_stage_plans',
+    'plan_spans', // the card's plan spans
     'part_stage_kickoffs',
     'part_stage_waits',
     'due_revisions',
@@ -2321,8 +2324,6 @@ WITH open_units AS MATERIALIZED (
 )
 SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        d.due_at AS part_due,
-       t.plan_start_at AS own_plan_start, t.plan_end_at AS own_plan_end,
-       pl.start_at AS part_plan_start, pl.end_at AS part_plan_end,
        t.kickoff_at AS own_kickoff, k.kickoff_at AS part_kickoff,
        COALESCE(tr.n, 0) AS own_revs, tr.first AS own_first,
        COALESCE(pr.n, 0) AS part_revs, pr.first AS part_first,
@@ -2359,8 +2360,6 @@ LEFT JOIN part_stage_dues d
   ON d.part_id = c.part_id AND d.stage_id = t.stage_id
 LEFT JOIN part_stage_kickoffs k
   ON k.part_id = c.part_id AND k.stage_id = t.stage_id
-LEFT JOIN part_stage_plans pl
-  ON pl.part_id = c.part_id AND pl.stage_id = t.stage_id
 LEFT JOIN episode_rates r ON r.episode_id = e.id AND r.stage_id = t.stage_id
 LEFT JOIN (SELECT task_id, COUNT(*) AS n,
                   MIN(CASE WHEN revision = 1 THEN due_at END) AS first
@@ -2398,6 +2397,13 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
       ],
     );
     final sharedLabels = _sharedLabels();
+    final plans = _planSpans();
+    List<PlanSpan> cardPlans(Row r) => r['storyboard_id'] != null
+        ? const []
+        : plans.cards[r['part_id'] != null
+                  ? 'part:${r['part_id']}:${r['stage_id']}'
+                  : 'nopart:${r['episode_id']}:${r['stage_id']}'] ??
+              const [];
     final cutStyle = settings.cutStyle;
     final episodeStyle = settings.episodeStyle;
     // Many rows share an episode, and a cut its stages: show each once.
@@ -2436,10 +2442,12 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           receivedAt: _utcOrNull(r['received_at']),
           ownDueAt: _utcOrNull(r['own_due']),
           partDueAt: _utcOrNull(r['part_due']),
-          ownPlanStartAt: _utcOrNull(r['own_plan_start']),
-          ownPlanEndAt: _utcOrNull(r['own_plan_end']),
-          partPlanStartAt: _utcOrNull(r['part_plan_start']),
-          partPlanEndAt: _utcOrNull(r['part_plan_end']),
+          ownPlanStartAt: _firstStart(plans.tasks[r['id']]),
+          ownPlanEndAt: _lastEnd(plans.tasks[r['id']]),
+          partPlanStartAt: _firstStart(cardPlans(r)),
+          partPlanEndAt: _lastEnd(cardPlans(r)),
+          ownPlans: plans.tasks[r['id']] ?? const [],
+          cardPlans: cardPlans(r),
           ownKickoffAt: _utcOrNull(r['own_kickoff']),
           sharedHeadCutId: r['shared_head'] as int?,
           sharedLabel: sharedLabels[r['shared_head']],
@@ -2505,8 +2513,20 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   ) {
     final spans = <Span>[];
     final unplaced = <String>[];
+    final spanPins = <String, int>{};
     for (final g in groups) {
       if (!g.status.isOpen) continue;
+      // The work plan's spans (유저 2026-11-29): a bar each.
+      final plan = basis == CalendarBasis.work
+          ? g.planSpans
+          : const <PlanSpan>[];
+      if (plan.isNotEmpty) {
+        for (final p in plan) {
+          spans.add(Span(p.key, p.start, p.end, group: g.key));
+          if (p.lane != null) spanPins[p.key] = p.lane!;
+        }
+        continue;
+      }
       final (start, end) = switch (basis) {
         CalendarBasis.production => (g.kickoffAt, g.dueAt),
         CalendarBasis.work => (
@@ -2527,6 +2547,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         pinned: {
           for (final r in db.select('SELECT group_key, lane FROM lane_pins;'))
             r['group_key'] as String: r['lane'] as int,
+          ...spanPins,
         },
       ),
       unplaced: unplaced,
@@ -2547,10 +2568,17 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     final layout = _layout(groups, CalendarBasis.work).layout;
     for (final MapEntry(key: key, value: lane) in layout.laneOf.entries) {
       if (layout.pinned.contains(key)) continue;
-      db.execute(
-        'INSERT OR IGNORE INTO lane_pins (group_key, lane) VALUES (?, ?);',
-        [key, lane],
-      );
+      if (_spanId(key) case final id?) {
+        db.execute(
+          'UPDATE plan_spans SET lane = ? WHERE id = ? AND lane IS NULL;',
+          [lane, id],
+        );
+      } else {
+        db.execute(
+          'INSERT OR IGNORE INTO lane_pins (group_key, lane) VALUES (?, ?);',
+          [key, lane],
+        );
+      }
     }
     final listed = {
       for (final r in db.select('SELECT group_key FROM group_order;'))
@@ -2572,21 +2600,33 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     }
   });
 
-  /// Pins a calendar bar (by group key) to [lane], as after a drag
-  /// between lanes. The layout keeps it there unless it overlaps another
-  /// pinned bar or the lane is past the lane count — then it overflows.
-  void pinLane(String groupKey, int lane) => db.execute(
-    'INSERT INTO lane_pins (group_key, lane) VALUES (?, ?) '
-    'ON CONFLICT (group_key) DO UPDATE SET lane = excluded.lane;',
-    [groupKey, lane],
-  );
+  /// A plan span's id from its bar's key (`span:<id>`), else null.
+  static int? _spanId(String key) =>
+      key.startsWith('span:') ? int.tryParse(key.substring(5)) : null;
+
+  /// Pins a calendar bar ([Span.key]: a card's, or a plan span's) to
+  /// [lane], as after a drag between lanes. The layout keeps it there
+  /// unless it overlaps another pinned bar or the lane is past the lane
+  /// count — then it overflows.
+  void pinLane(String key, int lane) {
+    if (_spanId(key) case final id?) return moveSpanToLane(id, lane);
+    db.execute(
+      'INSERT INTO lane_pins (group_key, lane) VALUES (?, ?) '
+      'ON CONFLICT (group_key) DO UPDATE SET lane = excluded.lane;',
+      [key, lane],
+    );
+  }
 
   /// Lets one bar be placed automatically again.
-  void unpinLane(String groupKey) =>
-      db.execute('DELETE FROM lane_pins WHERE group_key = ?;', [groupKey]);
+  void unpinLane(String key) {
+    if (_spanId(key) case final id?) return moveSpanToLane(id, null);
+    db.execute('DELETE FROM lane_pins WHERE group_key = ?;', [key]);
+  }
 
   /// Lets every bar be placed automatically again.
-  void clearLanePins() => db.execute('DELETE FROM lane_pins;');
+  void clearLanePins() => db
+    ..execute('DELETE FROM lane_pins;')
+    ..execute('UPDATE plan_spans SET lane = NULL;');
 
   // ---- lines (the work tab's lanes) ----
   // The lane count and names live in the settings (parallel_lanes,
@@ -2612,7 +2652,9 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     if (names.length == 1) throw StateError('The last lane cannot go.');
     db
       ..execute('DELETE FROM lane_pins WHERE lane = ?;', [index])
-      ..execute('UPDATE lane_pins SET lane = lane - 1 WHERE lane > ?;', [
+      ..execute('UPDATE lane_pins SET lane = lane - 1 WHERE lane > ?;', [index])
+      ..execute('UPDATE plan_spans SET lane = NULL WHERE lane = ?;', [index])
+      ..execute('UPDATE plan_spans SET lane = lane - 1 WHERE lane > ?;', [
         index,
       ]);
     names.removeAt(index);
@@ -3020,6 +3062,7 @@ GROUP BY s.name;''',
     return Dashboard(
       day: day,
       today: today,
+      todayPlan: _todayPlan(groups, now),
       todayStats: range(day, plus(1)),
       running: runningTimer(),
       timerTarget: timerTarget(),
@@ -3033,6 +3076,62 @@ GROUP BY s.name;''',
       lastWeek: range(weekPlus(-7), weekFrom),
       weekFrom: weekFrom,
     );
+  }
+
+  /// The cards planned for today ([Dashboard.todayPlan]).
+  List<DashboardPlan> _todayPlan(List<PartGroup> groups, DateTime now) {
+    final dayStart = settings.dayStartMinutes;
+    final rest = settings.restWeekdays;
+    final off = _daysOff();
+    final holiday = restHoliday();
+    DateTime dateOf(DateTime t) {
+      final d = dayRange(t, dayStart).start;
+      return DateTime(d.year, d.month, d.day);
+    }
+
+    int workDays(DateTime from, DateTime to) => workDaysBetween(
+      from,
+      to,
+      restWeekdays: rest,
+      daysOff: off,
+      isHoliday: holiday,
+    );
+
+    final today = dateOf(now);
+    final out = <DashboardPlan>[];
+    for (final g in groups) {
+      if (!g.status.isOpen) continue;
+      final span = g.planSpans
+          .where(
+            (s) =>
+                !today.isBefore(dateOf(s.start)) &&
+                !today.isAfter(dateOf(s.end)),
+          )
+          .firstOrNull;
+      if (span == null) continue;
+      final pace = paceFor(
+        g,
+        now,
+        dayStartMinutes: dayStart,
+        restWeekdays: rest,
+        daysOff: off,
+        isHoliday: holiday,
+      )!;
+      out.add(
+        DashboardPlan(
+          group: g,
+          span: span,
+          pace: pace,
+          spanDay: workDays(dateOf(span.start), today),
+          spanDays: workDays(dateOf(span.start), dateOf(span.end)),
+        ),
+      );
+    }
+    out.sort((a, b) {
+      final c = a.spanEnd.compareTo(b.spanEnd);
+      return c != 0 ? c : a.group.key.compareTo(b.group.key);
+    });
+    return out;
   }
 
   /// Events by day, all-day first, then time, then id — as [events] lists.
@@ -3113,39 +3212,226 @@ GROUP BY s.name;''',
     }
   });
 
-  /// Sets the user's own plan for a part × stage. Both null removes it.
-  void setPartPlan(int partId, int stageId, {DateTime? start, DateTime? end}) =>
-      _transaction(() => _setPartPlan(partId, stageId, start, end));
+  // ---- the work plan: several spans per card (유저 2026-11-29) ----
 
-  void _setPartPlan(int partId, int stageId, DateTime? start, DateTime? end) {
-    _holdBeforeDates();
-    if (start == null && end == null) {
-      db.execute(
-        'DELETE FROM part_stage_plans WHERE part_id = ? AND stage_id = ?;',
-        [partId, stageId],
+  /// Every plan span, by task (its own) and by card key (`part:p:s`,
+  /// `nopart:e:s`), each list by start.
+  ({Map<int, List<PlanSpan>> tasks, Map<String, List<PlanSpan>> cards})
+  _planSpans() {
+    final tasks = <int, List<PlanSpan>>{};
+    final cards = <String, List<PlanSpan>>{};
+    for (final r in db.select(
+      'SELECT id, part_id, episode_id, stage_id, task_id, start_at, end_at, '
+      'lane FROM plan_spans ORDER BY start_at, id;',
+    )) {
+      final span = PlanSpan(
+        id: r['id'] as int,
+        start: _utc(r['start_at'] as int),
+        end: _utc(r['end_at'] as int),
+        lane: r['lane'] as int?,
       );
-      return;
+      final task = r['task_id'] as int?;
+      if (task != null) {
+        (tasks[task] ??= []).add(span);
+      } else {
+        final key = r['part_id'] != null
+            ? 'part:${r['part_id']}:${r['stage_id']}'
+            : 'nopart:${r['episode_id']}:${r['stage_id']}';
+        (cards[key] ??= []).add(span);
+      }
     }
-    db.execute(
-      'INSERT INTO part_stage_plans (part_id, stage_id, start_at, end_at) '
-      'VALUES (?, ?, ?, ?) ON CONFLICT (part_id, stage_id) '
-      'DO UPDATE SET start_at = excluded.start_at, end_at = excluded.end_at;',
-      [partId, stageId, _ms(start), _ms(end)],
-    );
+    return (tasks: tasks, cards: cards);
   }
 
-  /// Sets one task's own plan; a null end follows the part's.
-  void setTaskPlan(int taskId, {DateTime? start, DateTime? end}) {
-    if (start != null && end != null && end.isBefore(start)) {
-      throw ArgumentError('A plan cannot end before it starts.');
+  static DateTime? _firstStart(List<PlanSpan>? spans) =>
+      spans == null || spans.isEmpty ? null : spans.first.start;
+
+  static DateTime? _lastEnd(List<PlanSpan>? spans) => spans?.fold<DateTime?>(
+    null,
+    (m, s) => m == null || s.end.isAfter(m) ? s.end : m,
+  );
+
+  /// Where a span of [card] goes: `part:P:S`, `nopart:E:S`, or a task's own
+  /// — `storyboard:T` or `task:T` (P part, E episode, S stage, T task).
+  ({int? part, int? episode, int? stage, int? task}) _spanPlace(String card) {
+    final p = card.split(':');
+    int at(int i) => int.parse(p[i]);
+    return switch (p.first) {
+      'part' when p.length == 3 => (
+        part: at(1),
+        episode: null,
+        stage: at(2),
+        task: null,
+      ),
+      'nopart' when p.length == 3 => (
+        part: null,
+        episode: at(1),
+        stage: at(2),
+        task: null,
+      ),
+      'storyboard' || 'task' when p.length == 2 => (
+        part: null,
+        episode: null,
+        stage: null,
+        task: at(1),
+      ),
+      _ => throw ArgumentError.value(card, 'card', 'not a card key'),
+    };
+  }
+
+  static void _checkSpan(DateTime start, DateTime end) {
+    if (end.isBefore(start)) {
+      throw ArgumentError('A plan span cannot end before it starts.');
     }
+  }
+
+  /// Adds a span to [card]'s plan (a [PartGroup.key], or `task:<id>` for a
+  /// cut's own); [lane] pins its bar. Spans of one card may overlap — each
+  /// stays its own bar. Answers its id.
+  int addPlanSpan(String card, DateTime start, DateTime end, {int? lane}) {
+    _checkSpan(start, end);
+    final at = _spanPlace(card);
+    return _transaction(() {
+      _holdBeforeDates();
+      db.execute(
+        'INSERT INTO plan_spans (part_id, episode_id, stage_id, task_id, '
+        'start_at, end_at, lane) VALUES (?, ?, ?, ?, ?, ?, ?);',
+        [at.part, at.episode, at.stage, at.task, _ms(start), _ms(end), lane],
+      );
+      return db.lastInsertRowId;
+    });
+  }
+
+  /// Moves span [id] to [start]..[end]; its bar keeps its lane.
+  void updatePlanSpan(int id, DateTime start, DateTime end) {
+    _checkSpan(start, end);
     _transaction(() {
       _holdBeforeDates();
       db.execute(
-        'UPDATE tasks SET plan_start_at = ?, plan_end_at = ? WHERE id = ?;',
-        [_ms(start), _ms(end), taskId],
+        'UPDATE plan_spans SET start_at = ?, end_at = ? WHERE id = ?;',
+        [_ms(start), _ms(end), id],
       );
     });
+  }
+
+  void deletePlanSpan(int id) => _transaction(() {
+    _holdBeforeDates();
+    db.execute('DELETE FROM plan_spans WHERE id = ?;', [id]);
+  });
+
+  /// Pins span [id]'s bar to [lane]; null lets it be placed automatically.
+  void moveSpanToLane(int id, int? lane) =>
+      db.execute('UPDATE plan_spans SET lane = ? WHERE id = ?;', [lane, id]);
+
+  /// Replaces [card]'s spans with one ([start]..[end]); both null removes
+  /// them all. The bar keeps the first span's lane.
+  void _replacePlan(String card, DateTime? start, DateTime? end) {
+    final at = _spanPlace(card);
+    final where = at.task != null
+        ? 'task_id = ${at.task}'
+        : at.part != null
+        ? 'part_id = ${at.part} AND stage_id = ${at.stage}'
+        : 'episode_id = ${at.episode} AND part_id IS NULL '
+              'AND stage_id = ${at.stage}';
+    _transaction(() {
+      _holdBeforeDates();
+      final lane = db.select(
+        'SELECT lane FROM plan_spans WHERE $where ORDER BY start_at, id '
+        'LIMIT 1;',
+      );
+      if (start == null && end == null) {
+        db.execute('DELETE FROM plan_spans WHERE $where;');
+        return;
+      }
+      var (from, to) = (start, end);
+      if (from == null || to == null) {
+        // One end given: the other as the work bar showed it — the card's
+        // plan (for a cut's own), else the kickoff and the deadline; a
+        // start-only plan past the deadline is one day.
+        final fb = _planFallback(at);
+        from ??= fb.start ?? clock();
+        to ??= fb.end ?? from;
+        if (to.isBefore(from)) to = from;
+      }
+      _checkSpan(from, to);
+      db.execute('DELETE FROM plan_spans WHERE $where;');
+      start = from;
+      end = to;
+      db.execute(
+        'INSERT INTO plan_spans (part_id, episode_id, stage_id, task_id, '
+        'start_at, end_at, lane) VALUES (?, ?, ?, ?, ?, ?, ?);',
+        [
+          at.part,
+          at.episode,
+          at.stage,
+          at.task,
+          _ms(start),
+          _ms(end),
+          lane.firstOrNull?['lane'],
+        ],
+      );
+    });
+  }
+
+  /// The start and end a one-sided plan of [at] takes: for a task, its
+  /// card's plan, then its own kickoff and deadline, then its part's; for
+  /// a card, its kickoff and deadline.
+  ({DateTime? start, DateTime? end}) _planFallback(
+    ({int? part, int? episode, int? stage, int? task}) at,
+  ) {
+    final r = db.select(switch (at) {
+      (task: final int _, part: _, episode: _, stage: _) =>
+        '''
+SELECT COALESCE(
+         (SELECT MIN(s.start_at) FROM plan_spans s
+          WHERE (s.part_id = c.part_id AND s.stage_id = t.stage_id)
+             OR (c.part_id IS NULL AND s.episode_id = c.episode_id
+                 AND s.part_id IS NULL AND s.stage_id = t.stage_id)),
+         t.kickoff_at, k.kickoff_at) AS s,
+       COALESCE(
+         (SELECT MAX(s.end_at) FROM plan_spans s
+          WHERE (s.part_id = c.part_id AND s.stage_id = t.stage_id)
+             OR (c.part_id IS NULL AND s.episode_id = c.episode_id
+                 AND s.part_id IS NULL AND s.stage_id = t.stage_id)),
+         t.due_at, d.due_at) AS e
+FROM tasks t LEFT JOIN cuts c ON c.id = t.cut_id
+LEFT JOIN part_stage_kickoffs k
+  ON k.part_id = c.part_id AND k.stage_id = t.stage_id
+LEFT JOIN part_stage_dues d ON d.part_id = c.part_id AND d.stage_id = t.stage_id
+WHERE t.id = ${at.task};''',
+      (part: final int p, task: _, episode: _, stage: final st) =>
+        '''
+SELECT (SELECT kickoff_at FROM part_stage_kickoffs
+        WHERE part_id = $p AND stage_id = $st) AS s,
+       (SELECT due_at FROM part_stage_dues
+        WHERE part_id = $p AND stage_id = $st) AS e;''',
+      (episode: final ep, stage: final st, part: _, task: _) =>
+        '''
+SELECT MIN(t.kickoff_at) AS s, MAX(t.due_at) AS e
+FROM tasks t JOIN cuts c ON c.id = t.cut_id
+WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
+    });
+    if (r.isEmpty) return (start: null, end: null);
+    return (start: _utcOrNull(r.first['s']), end: _utcOrNull(r.first['e']));
+  }
+
+  /// Makes a part × stage's plan one span; both null removes the plan.
+  void setPartPlan(int partId, int stageId, {DateTime? start, DateTime? end}) =>
+      _replacePlan('part:$partId:$stageId', start, end);
+
+  /// One task's plan as one span: a storyboard's, or a cut's own inside its
+  /// part; for a cut outside any part, its card's (the part-less cuts of an
+  /// episode × stage share one plan). Both null removes it.
+  void setTaskPlan(int taskId, {DateTime? start, DateTime? end}) {
+    final r = db.select(
+      'SELECT t.stage_id, t.storyboard_id, c.part_id, c.episode_id '
+      'FROM tasks t LEFT JOIN cuts c ON c.id = t.cut_id WHERE t.id = ?;',
+      [taskId],
+    ).first;
+    final card = r['storyboard_id'] == null && r['part_id'] == null
+        ? 'nopart:${r['episode_id']}:${r['stage_id']}'
+        : 'task:$taskId';
+    _replacePlan(card, start, end);
   }
 
   /// The rate unit preselected when entering this work's rates.
@@ -3302,25 +3588,33 @@ WITH units AS (
               WHEN c.part_id IS NULL
                 THEN 'nopart:' || c.episode_id || ':' || t.stage_id
               ELSE 'part:' || c.part_id || ':' || t.stage_id END AS key,
-         MAX(t.kickoff_at IS NOT NULL OR t.plan_start_at IS NOT NULL
-             OR k.kickoff_at IS NOT NULL OR pl.start_at IS NOT NULL)
-           AND MAX(t.due_at IS NOT NULL OR t.plan_end_at IS NOT NULL
-             OR d.due_at IS NOT NULL OR pl.end_at IS NOT NULL) AS dated
+         MAX(t.kickoff_at IS NOT NULL OR k.kickoff_at IS NOT NULL)
+           AND MAX(t.due_at IS NOT NULL OR d.due_at IS NOT NULL) AS dated,
+         MAX(sp.id IS NOT NULL) AS spanned,
+         MAX(sp.id IS NOT NULL AND sp.lane IS NULL) AS loose
   FROM live_tasks t
   LEFT JOIN cuts c ON c.id = t.cut_id
   LEFT JOIN part_stage_dues d
     ON d.part_id = c.part_id AND d.stage_id = t.stage_id
   LEFT JOIN part_stage_kickoffs k
     ON k.part_id = c.part_id AND k.stage_id = t.stage_id
-  LEFT JOIN part_stage_plans pl
-    ON pl.part_id = c.part_id AND pl.stage_id = t.stage_id
+  -- The card's plan spans (its bars): a part's, the part-less cuts', or a
+  -- storyboard's own.
+  LEFT JOIN plan_spans sp
+    ON (c.part_id IS NOT NULL AND sp.part_id = c.part_id
+        AND sp.stage_id = t.stage_id)
+    OR (t.cut_id IS NOT NULL AND c.part_id IS NULL
+        AND sp.episode_id = c.episode_id AND sp.part_id IS NULL
+        AND sp.stage_id = t.stage_id)
+    OR (t.storyboard_id IS NOT NULL AND sp.task_id = t.id)
   WHERE t.handed_off_at IS NULL AND t.status <> 'submitted'
   GROUP BY key
 )
 SELECT NOT EXISTS (
   SELECT 1 FROM units u
   WHERE NOT EXISTS (SELECT 1 FROM group_order o WHERE o.group_key = u.key)
-     OR (u.dated AND NOT EXISTS (
+     OR u.loose
+     OR (NOT u.spanned AND u.dated AND NOT EXISTS (
            SELECT 1 FROM lane_pins l WHERE l.group_key = u.key))
 ) AS held;''').first['held'] ==
       1;

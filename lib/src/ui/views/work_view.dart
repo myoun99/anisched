@@ -31,6 +31,7 @@ class WorkView extends StatefulWidget {
     this.onPin,
     this.onClearPins,
     this.onPlan,
+    this.onSpan,
     this.laneNames = const [],
     this.onAddLane,
     this.onEditLane,
@@ -69,6 +70,10 @@ class WorkView extends StatefulWidget {
 
   /// Saves a dragged work start and end (local days).
   final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
+
+  /// A plan span's bar given new dates (유저 2026-11-29: a card has several
+  /// spans, each its own bar): its id, start and end.
+  final void Function(int span, DateTime start, DateTime end)? onSpan;
 
   /// The date ruler's long press (a new event of no episode: a day off,
   /// a note) and its events' taps.
@@ -435,7 +440,11 @@ class _WorkViewState extends State<WorkView> {
   }
 
   Widget _bar(Span s, ChartWindow window, Set<String> overflow, Color red) {
-    final g = widget.parts[s.key];
+    // A plan span's bar names its card in [Span.group].
+    final g = widget.parts[s.group];
+    final span = s.key.startsWith('span:')
+        ? int.tryParse(s.key.substring(5))
+        : null;
     final label = g == null ? s.key : workBarLabel(g);
     // The stage's colour; work past the lanes is ringed red.
     final color = g == null ? stageTones.first : stageColor(g.stageName);
@@ -451,11 +460,15 @@ class _WorkViewState extends State<WorkView> {
       textColor: barInk,
       outline: over ? red : null,
       label: label,
-      onDates: g == null || widget.onPlan == null
+      onDates: g == null
           ? null
-          : (a, b) => widget.onPlan!(g, a, b),
+          : span != null
+          ? (widget.onSpan == null
+                ? null
+                : (a, b) => widget.onSpan!(span, a, b))
+          : (widget.onPlan == null ? null : (a, b) => widget.onPlan!(g, a, b)),
       wrapBody: (face) {
-        final open = _open == s.key;
+        final open = _open == s.group;
         final ring = open
             ? DecoratedBox(
                 position: DecorationPosition.foreground,
@@ -488,7 +501,7 @@ class _WorkViewState extends State<WorkView> {
         );
         return body;
       },
-      onTap: g == null || widget.wiring == null ? null : () => _show(s.key),
+      onTap: g == null || widget.wiring == null ? null : () => _show(s.group),
     );
   }
 }

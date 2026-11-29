@@ -1004,6 +1004,15 @@ class _AppShellState extends State<AppShell> {
             : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
+        onSpan: writable
+            ? (id, a, b) => _write(
+                (s) => s.updatePlanSpan(
+                  id,
+                  _startOf(a),
+                  _endOf(b.isBefore(_startOf(a)) ? a : b),
+                ),
+              )
+            : null,
         laneNames: widget.store?.lanes() ?? const [],
         onAddLane: writable ? () => _write((s) => s.addLane()) : null,
         onEditLane: writable
