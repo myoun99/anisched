@@ -48,6 +48,7 @@ class RegisterView extends StatefulWidget {
     this.onRegister,
     this.preview,
     this.stageKind,
+    this.usesScenes,
     this.onClientColor,
     this.onWrite,
     this.onUndo,
@@ -79,8 +80,14 @@ class RegisterView extends StatefulWidget {
   /// Saves the form in one step: the cuts for the cut stages (null when
   /// none) and each item stage's lines; the tasks made and what was
   /// skipped. Null: read-only.
-  final Registered Function(RegistrationDraft? cuts, List<ItemDraft> items)?
+  final Registered Function(
+    List<RegistrationDraft> cuts,
+    List<ItemDraft> items,
+  )?
   onRegister;
+
+  /// Whether a work counts its cuts by scene (`S1 C001`); null: never.
+  final bool Function(int workId)? usesScenes;
 
   /// A stage's kind in [workId] (a cut stage takes the cut grid, an item
   /// stage its own list of names); null: by its name alone
@@ -110,7 +117,18 @@ class _RegisterViewState extends State<RegisterView> {
   PickOption<int>? _episode;
   String? _part;
   final _stages = <String>{};
-  CutDraft _cuts = CutDraft(count: 0);
+
+  /// The cuts to register: one draft, or one a scene (S1, S2 …) for a
+  /// work counted by scene ([_scenes]).
+  List<CutDraft> _blocks = [CutDraft(count: 0)];
+
+  /// The work counts its cuts by scene: a block a scene.
+  bool _scenes = false;
+
+  /// The block the picked cells are in (picking in another starts over).
+  int _pickBlock = 0;
+
+  CutDraft get _cuts => _blocks[_pickBlock];
 
   /// Each item stage's lines as typed, by stage name.
   final _items = <String, List<ItemLine>>{};
@@ -203,6 +221,7 @@ class _RegisterViewState extends State<RegisterView> {
       _work = w;
       _episode = null;
       _part = null;
+      _setScenes(widget.usesScenes?.call(w.value) ?? false);
     });
     final f = (await widget.reader?.numberStyles())?.cut;
     if (!mounted || f == null) return;
@@ -214,21 +233,65 @@ class _RegisterViewState extends State<RegisterView> {
     _part = null;
   });
 
-  /// The list in the work's notation, its blocks kept.
+  /// [old] again, its cells kept, in another notation or scene.
+  static CutDraft _redraft(
+    CutDraft old, {
+    String? prefix,
+    int? width,
+    String? scene,
+    bool keepScene = true,
+  }) =>
+      CutDraft(
+          count: 0,
+          prefix: prefix ?? old.prefix,
+          width: width ?? old.width,
+          scene: keepScene ? old.scene : scene,
+        )
+        ..extras.addAll(old.extras)
+        ..renames.addAll(old.renames)
+        ..removed.addAll(old.removed)
+        ..shared.addAll(old.shared);
+
+  /// The lists in the work's notation, their cells kept.
   void _rebuildCuts({String? prefix, int? width}) {
-    final old = _cuts;
-    _cuts =
-        CutDraft(
-            count: 0,
-            prefix: prefix ?? old.prefix,
-            width: width ?? old.width,
-          )
-          ..extras.addAll(old.extras)
-          ..renames.addAll(old.renames)
-          ..shared.addAll(old.shared);
-    final cells = _cuts.cells.toSet();
-    _picked.retainWhere(cells.contains);
+    _blocks = [
+      for (final b in _blocks) _redraft(b, prefix: prefix, width: width),
+    ];
+    _picked.clear();
   }
+
+  /// Scenes on: the cuts so far become S1, more scenes added below; off:
+  /// the first block alone, without its scene.
+  void _setScenes(bool on) {
+    if (on == _scenes) return;
+    _scenes = on;
+    _blocks = on
+        ? [_redraft(_blocks.first, scene: 'S1', keepScene: false)]
+        : [_redraft(_blocks.first, scene: null, keepScene: false)];
+    _pickBlock = 0;
+    _picked.clear();
+  }
+
+  /// 「신 추가」: the next scene, empty, in the same notation.
+  void _addScene() => setState(() {
+    final f = _blocks.first;
+    _blocks = [
+      ..._blocks,
+      CutDraft(
+        count: 0,
+        prefix: f.prefix,
+        width: f.width,
+        scene: 'S${_blocks.length + 1}',
+      ),
+    ];
+  });
+
+  /// A scene's block taken away (the others keep their names).
+  void _dropScene(int b) => setState(() {
+    _blocks = [..._blocks]..removeAt(b);
+    _pickBlock = 0;
+    _picked.clear();
+  });
 
   // ---- grid picking ----
 
@@ -247,8 +310,17 @@ class _RegisterViewState extends State<RegisterView> {
   }
 
   void _paintAt(Offset global, {bool start = false}) {
-    final n = _cellAt(global);
-    if (n == null) return;
+    final at = _cellAt(global);
+    if (at == null) return;
+    // 「<block>|<cell>」: picking stays inside one block (a scene's).
+    final bar = at.indexOf('|');
+    final b = int.parse(at.substring(0, bar));
+    final n = at.substring(bar + 1);
+    if (b != _pickBlock) {
+      if (!start) return;
+      _picked.clear();
+      _pickBlock = b;
+    }
     setState(() {
       final has = _picked.contains(n);
       if (start) _paint = !has;
@@ -320,21 +392,28 @@ class _RegisterViewState extends State<RegisterView> {
   /// What registering does with each cell (the data's rule: an existing
   /// cut takes the stages it lacks; only one that has them all, or a
   /// name twice on the grid, clashes). Empty before an episode is picked.
-  Map<String, CellPlan> _plan() {
+  List<Map<String, CellPlan>> _plan() {
     final e = _episode;
     final p = widget.preview;
     final stages = _cutStages;
-    if (e == null || p == null || stages.isEmpty) return const {};
-    return p(e.value, _cuts, stages);
+    final none = e == null || p == null || stages.isEmpty;
+    return [
+      for (final b in _blocks)
+        if (none) const <String, CellPlan>{} else p(e.value, b, stages),
+    ];
   }
 
-  /// Cuts to register for the cut stages: some, and not all skipped.
-  bool _cutsReady(Map<String, CellPlan> plan) =>
-      _cutStages.isNotEmpty &&
-      _cuts.total > 0 &&
-      (plan.isEmpty || plan.values.any((p) => p is! CellClash));
+  /// A block with cuts to register, not all skipped.
+  static bool _blockReady(CutDraft b, Map<String, CellPlan> plan) =>
+      b.total > 0 && (plan.isEmpty || plan.values.any((p) => p is! CellClash));
 
-  bool _readyWith(Map<String, CellPlan> plan) =>
+  /// Cuts to register for the cut stages: some, and not all skipped.
+  bool _cutsReady(List<Map<String, CellPlan>> plan) =>
+      _cutStages.isNotEmpty &&
+      [for (final (i, b) in _blocks.indexed) _blockReady(b, plan[i])]
+          .any((x) => x);
+
+  bool _readyWith(List<Map<String, CellPlan>> plan) =>
       widget.onRegister != null &&
       _work != null &&
       _episode != null &&
@@ -346,40 +425,43 @@ class _RegisterViewState extends State<RegisterView> {
     final cb = widget.onRegister;
     final plan = _plan();
     if (cb == null || !_readyWith(plan)) return;
-    final cuts = _cuts;
-    final withCuts = _cutsReady(plan);
     final cutStages = _cutStages;
     final items = _itemDrafts();
-    final done = cb(
-      withCuts
-          ? RegistrationDraft(
-              workId: _work!.value,
-              episodeId: _episode!.value,
-              partLabel: _part,
-              stages: cutStages,
-              cuts: cuts,
-              kickoffAt: _kickoff,
-              schedules: {
-                for (final s in cutStages)
-                  s: (
-                    kickoffAt: _datesOf(s).kickoff,
-                    dueAt: _endOf(_datesOf(s).due),
-                  ),
-              },
-            )
-          : null,
-      items,
-    );
+    // A draft a block with cuts to register (a scene's, or the one).
+    final ready = [
+      for (final (i, b) in _blocks.indexed)
+        if (cutStages.isNotEmpty && _blockReady(b, plan[i])) (b, plan[i]),
+    ];
+    final done = cb([
+      for (final (b, _) in ready)
+        RegistrationDraft(
+          workId: _work!.value,
+          episodeId: _episode!.value,
+          partLabel: _part,
+          stages: cutStages,
+          cuts: b,
+          kickoffAt: _kickoff,
+          schedules: {
+            for (final s in cutStages)
+              s: (
+                kickoffAt: _datesOf(s).kickoff,
+                dueAt: _endOf(_datesOf(s).due),
+              ),
+          },
+        ),
+    ], items);
     final skipped = done.skipped.length;
-    final cutSkips = withCuts
-        ? [for (final p in plan.values) p].whereType<CellClash>().length
-        : 0;
+    final withCuts = ready.isNotEmpty;
+    var cutCount = 0;
+    for (final (b, p) in ready) {
+      cutCount += b.total - p.values.whereType<CellClash>().length;
+    }
     // Saved: the form starts over, as when the screen first opened.
     setState(_clear);
     _snack(
       [
         S.register.t,
-        if (withCuts) '${cuts.total - cutSkips} cut',
+        if (withCuts) '$cutCount cut',
         for (final d in items) '${stageText(d.stage)} ${d.items.length}',
         if (skipped > 0) S.skippedN.f({'n': skipped}),
       ].join(' · '),
@@ -394,7 +476,8 @@ class _RegisterViewState extends State<RegisterView> {
     PickOption<int>? episode,
     String? part,
     Set<String> stages,
-    CutDraft cuts,
+    List<CutDraft> cuts,
+    bool scenes,
     Map<String, List<ItemLine>> items,
     Map<String, ({DateTime? kickoff, DateTime? due})> dates,
   })
@@ -404,7 +487,8 @@ class _RegisterViewState extends State<RegisterView> {
     episode: _episode,
     part: _part,
     stages: {..._stages},
-    cuts: _cuts,
+    cuts: _blocks,
+    scenes: _scenes,
     items: {
       for (final MapEntry(key: k, value: v) in _items.entries)
         k: [for (final l in v) l.copy()],
@@ -422,7 +506,10 @@ class _RegisterViewState extends State<RegisterView> {
     _stages
       ..clear()
       ..addAll(widget.roles.isEmpty ? const [] : widget.roles.first.stages);
-    _cuts = CutDraft(count: 0, prefix: _cuts.prefix, width: _cuts.width);
+    final f = _blocks.first;
+    _blocks = [CutDraft(count: 0, prefix: f.prefix, width: f.width)];
+    _scenes = false;
+    _pickBlock = 0;
     _ownDates.clear();
     _items.clear();
     _picked.clear();
@@ -445,7 +532,9 @@ class _RegisterViewState extends State<RegisterView> {
           _stages
             ..clear()
             ..addAll(was.stages);
-          _cuts = was.cuts;
+          _blocks = was.cuts;
+          _scenes = was.scenes;
+          _pickBlock = 0;
           _items
             ..clear()
             ..addAll(was.items);
@@ -603,6 +692,7 @@ class _RegisterViewState extends State<RegisterView> {
                             key: 'reg-sec-cuts',
                             icon: Icons.view_module_outlined,
                             title: S.toRegister.f({'x': S.cutNoun.t}),
+                            trailing: _sceneSwitch(context),
                             child: _cutList(context),
                           ),
                         for (final st in _itemStages)
@@ -626,6 +716,32 @@ class _RegisterViewState extends State<RegisterView> {
           ),
           _actions(context),
         ],
+      ),
+    );
+  }
+
+  /// The section head's scene switch (유저 2026-11-29): the work counts
+  /// its cuts by scene or not, saved with the work; an icon, lit when on.
+  Widget? _sceneSwitch(BuildContext context) {
+    final w = _work;
+    final write = widget.onWrite;
+    if (w == null || widget.usesScenes == null) return null;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: IconButton(
+        key: const Key('scene-switch'),
+        tooltip: S.scene.t,
+        isSelected: _scenes,
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Icons.movie_filter_outlined, size: 18),
+        selectedIcon: const Icon(Icons.movie_filter, size: 18),
+        onPressed: write == null
+            ? null
+            : () {
+                final on = !_scenes;
+                write((s) => s.setWorkUsesScenes(w.value, on));
+                setState(() => _setScenes(on));
+              },
       ),
     );
   }
@@ -990,58 +1106,125 @@ class _RegisterViewState extends State<RegisterView> {
 
   /// The tools that fill the list (first cut ~ last cut and 「범위로
   /// 추가」, 「직접 추가」), the count, then the list itself: one block a
-  /// cut, a shared pair one block.
+  /// cut, a shared pair one block. A work counted by scene has a list a
+  /// scene (S1, S2 … each from cut 1), and 「신 추가」 under them.
   Widget _cutList(BuildContext context) {
     final c = AppColors.of(context);
     final plan = _plan();
-    final cells = _cuts.cells;
+    final total = _blocks.fold(0, (n, b) => n + b.total);
+    Widget blocks(int b) => Padding(
+      padding: _listPadding,
+      child: Wrap(
+        key: Key(_scenes ? 'cut-blocks-${_blocks[b].scene}' : 'cut-blocks'),
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final id in _blocks[b].cells)
+            // A shared pair is one block, on its first cell.
+            if (!_blocks[b].shared.containsValue(id))
+              _block(context, b, id, plan[b]),
+        ],
+      ),
+    );
+    Widget scene(int b) {
+      final d = _blocks[b];
+      return Column(
+        key: Key('scene-${d.scene}'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              Text(
+                d.scene!,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text('${d.total} cut', style: TextStyle(color: c.muted)),
+              const Spacer(),
+              if (_blocks.length > 1)
+                IconButton(
+                  key: Key('scene-drop-${d.scene}'),
+                  tooltip: S.remove.t,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, size: 16, color: c.faint),
+                  onPressed: () => _dropScene(b),
+                ),
+            ],
+          ),
+          CutAddTools(draft: d, first: 1, onChanged: () => setState(() {})),
+          if (Folds.newCuts.value) blocks(b),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        CutAddTools(draft: _cuts, first: 1, onChanged: () => setState(() {})),
+        if (!_scenes)
+          CutAddTools(
+            draft: _blocks.first,
+            first: 1,
+            onChanged: () => setState(() {}),
+          ),
         Row(
           spacing: 8,
           children: [
             FoldToggle(
               key: const Key('fold-new-cuts'),
               state: Folds.newCuts,
-              label: '${_cuts.total} cut',
+              label: '$total cut',
             ),
-            Text('× ${_stages.length}', style: TextStyle(color: c.muted)),
+            Text('× ${_cutStages.length}', style: TextStyle(color: c.muted)),
             Expanded(child: _pickTools(context)),
           ],
         ),
-        if (Folds.newCuts.value)
-          Padding(
-            padding: _listPadding,
-            child: Wrap(
-              key: const Key('cut-blocks'),
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final id in cells)
-                  // A shared pair is one block, on its first cell.
-                  if (!_cuts.shared.containsValue(id))
-                    _block(context, id, plan),
-              ],
+        if (!_scenes && Folds.newCuts.value) blocks(0),
+        if (_scenes) ...[
+          for (var b = 0; b < _blocks.length; b++) ...[
+            if (b > 0) Divider(height: 1, color: c.line),
+            scene(b),
+          ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('scene-add'),
+              onPressed: _addScene,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(S.addX.f({'x': S.scene.t})),
             ),
           ),
+        ],
       ],
     );
   }
 
   /// One block: a cut, or a shared pair (「C012/C013」); picked by a tap
-  /// or a drag across, renamed by a long press.
-  Widget _block(BuildContext context, String id, Map<String, CellPlan> plan) {
-    final pair = _cuts.shared[id];
+  /// or a drag across (inside its own list), renamed by a long press.
+  Widget _block(
+    BuildContext context,
+    int b,
+    String id,
+    Map<String, CellPlan> plan,
+  ) {
+    final d = _blocks[b];
+    final pair = d.shared[id];
     final ids = [id, ?pair];
-    final on = ids.every(_picked.contains);
+    final on = b == _pickBlock && ids.every(_picked.contains);
     return MetaData(
-      metaData: id,
+      metaData: '$b|$id',
       behavior: HitTestBehavior.opaque,
       child: GestureDetector(
-        onLongPress: pair == null ? () => _rename(id) : null,
+        onLongPress: pair == null
+            ? () {
+                setState(() {
+                  _pickBlock = b;
+                  _picked.clear();
+                });
+                unawaited(_rename(id));
+              }
+            : null,
         child: Listener(
           onPointerDown: (e) {
             if (e.kind == PointerDeviceKind.mouse &&
@@ -1054,8 +1237,8 @@ class _RegisterViewState extends State<RegisterView> {
             if (_paint != null) _paintAt(e.position);
           },
           child: PlannedCutBlock(
-            key: Key('cell-$id'),
-            label: ids.map(_cuts.shown).join('/'),
+            key: Key(_scenes ? 'cell-${d.scene}-$id' : 'cell-$id'),
+            label: ids.map(d.shown).join('/'),
             plans: [for (final i in ids) plan[i]],
             picked: on,
           ),

@@ -1112,7 +1112,7 @@ class _AppShellState extends State<AppShell> {
                 // One write, one undo step, for the whole form.
                 _write((s) {
                   final all = [
-                    if (cuts != null) register(s, cuts),
+                    for (final d in cuts) register(s, d),
                     for (final d in items) registerItems(s, d),
                   ];
                   done = (
@@ -1123,6 +1123,7 @@ class _AppShellState extends State<AppShell> {
                 return done;
               }
             : null,
+        usesScenes: widget.store?.workUsesScenes,
         stageKind: switch (widget.store) {
           final store? => (workId, name) {
             if (workId == null) return defaultStageKind(name);

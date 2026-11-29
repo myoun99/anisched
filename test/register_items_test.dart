@@ -3,6 +3,7 @@
 // 「등록할 …」 list of names, a line's rate and memo opened under it.
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/ui/cut_add_tools.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,5 +98,54 @@ void main() {
     expect(find.byKey(const Key('registered-snack')), findsOneWidget);
     expect(find.textContaining('캐릭터디자인 2'), findsOneWidget);
     expect(find.textContaining('2 cut'), findsWidgets);
+  });
+
+  // A work counted by scene (유저 2026-11-29): the switch in the cuts'
+  // head; a list a scene, each from cut 1; picking stays in one scene.
+  testWidgets('scenes: S1 and S2 each from cut 1, registered with their '
+      'scene; the switch is the work\'s', (t) async {
+    final store = await pumpRegister(t, const Size(1280, 900));
+    await pickEpisode(t, '#93');
+    expect(find.byKey(const Key('scene-S1')), findsNothing);
+    await tapIn(t, find.byKey(const Key('scene-switch')));
+    expect(find.byKey(const Key('scene-S1')), findsOneWidget);
+    Finder inScene(String s, String key) => find.descendant(
+      of: find.byKey(Key('scene-$s')),
+      matching: find.byKey(Key(key)),
+    );
+    Future<void> range(String s, int a, int b) async {
+      await t.enterText(inScene(s, 'reg-first'), '$a');
+      await t.enterText(inScene(s, 'reg-last'), '$b');
+      await t.pump();
+      await tapIn(t, inScene(s, 'cut-add-range'));
+    }
+
+    await range('S1', 1, 3);
+    await tapIn(t, find.byKey(const Key('scene-add')));
+    expect(find.byKey(const Key('scene-S2')), findsOneWidget);
+    await range('S2', 1, 2);
+    expect(find.byKey(const Key('cell-S1-C001')), findsOneWidget);
+    expect(find.byKey(const Key('cell-S2-C001')), findsOneWidget);
+    // Picking in S2 drops what was picked in S1.
+    await tapIn(t, find.byKey(const Key('cell-S1-C001')));
+    await tapIn(t, find.byKey(const Key('cell-S2-C002')));
+    bool picked(String k) =>
+        t.widget<PlannedCutBlock>(find.byKey(Key(k))).picked;
+    expect(picked('cell-S2-C002'), isTrue);
+    expect(picked('cell-S1-C001'), isFalse);
+    await tapIn(t, find.byKey(const Key('cut-clear')));
+
+    await tapIn(t, find.byKey(const Key('register')));
+    await t.pump();
+    final work = store.works().firstWhere((w) => w.title == '별빛 정류장');
+    expect(store.workUsesScenes(work.id), isTrue);
+    final ep = store.episodes(work.id).firstWhere((e) => e.number == '#93');
+    final cuts = store.cuts(ep.id);
+    expect(cuts, hasLength(5));
+    // Stored as values (S1 → 1), shown `S1 C001`.
+    expect({
+      for (final c in cuts) (c.scene, c.number),
+    }, containsAll([('1', 'C001'), ('1', 'C003'), ('2', 'C002')]));
+    expect(find.textContaining('5 cut'), findsWidgets);
   });
 }
