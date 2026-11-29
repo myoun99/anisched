@@ -294,9 +294,7 @@ class _TimelineViewState extends State<TimelineView> {
       // Every stage's bar on the one row, in stage order, each named by
       // its stage; where they overlap the row splits into thinner
       // tracks ([rowTracks]); the episode's events once.
-      final tracks = rowTracks([
-        for (final s in b.stages) ?_span(s),
-      ]);
+      final tracks = rowTracks([for (final s in b.stages) ?_span(s)]);
       return [
         for (final (n, s) in b.stages.indexed)
           ..._bars(

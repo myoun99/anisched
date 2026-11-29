@@ -515,8 +515,14 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    Color? edge(String cell) =>
-        t.widget<CutBlock>(find.byKey(Key('cell-$cell'))).edge;
+    Color? edge(String cell) => t
+        .widget<CutBlock>(
+          find.descendant(
+            of: find.byKey(Key('cell-$cell')),
+            matching: find.byType(CutBlock),
+          ),
+        )
+        .edge;
     final red = Theme.of(t.element(find.byType(Scaffold).first))
         .colorScheme
         .error;

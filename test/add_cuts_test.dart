@@ -4,6 +4,7 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
+import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -80,21 +81,62 @@ void main() {
     expect(find.text('${g.total + 3} cut'), findsWidgets);
   });
 
-  testWidgets('a number already in the episode blocks saving', (t) async {
+  // The register screen's rule on a card (유저 2026-11-29): a cut the card
+  // has already is red and skipped; one the episode has under another
+  // stage takes this card's stage; the same blocks show it.
+  testWidgets('a cut the card has is red; alone it cannot be added', (t) async {
     final store = await pumpShell(t);
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
-    final taken = store.cuts(g.episodeId).first.number;
-    final n = int.parse(RegExp(r'\d+').firstMatch(taken)![0]!);
+    final own = g.tasks.first.cutNumber!;
+    final n = int.parse(RegExp(r'\d+').firstMatch(own)![0]!);
     await openAdd(t, g);
     await t.enterText(find.byKey(const Key('reg-first')), '$n');
     await t.pump();
     await t.tap(find.byKey(const Key('cut-add-range')));
     await t.pump();
     expect(find.byKey(const Key('add-clash')), findsOneWidget);
+    final red = Theme.of(t.element(find.byKey(const Key('add-cuts'))))
+        .colorScheme
+        .error;
+    final block = t.widget<CutBlock>(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (w) => '${w.key}'.startsWith("[<'add-cell-"),
+        ),
+        matching: find.byType(CutBlock),
+      ),
+    );
+    expect(block.edge, red);
     expect(
       t.widget<FilledButton>(find.byKey(const Key('add-ok'))).onPressed,
       isNull,
     );
+  });
+
+  testWidgets('with a new one too: added, the red one skipped and said', (
+    t,
+  ) async {
+    final store = await pumpShell(t);
+    final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
+    final own = g.tasks.first.cutNumber!;
+    final n = int.parse(RegExp(r'\d+').firstMatch(own)![0]!);
+    await openAdd(t, g);
+    await t.enterText(find.byKey(const Key('reg-first')), '$n');
+    await t.pump();
+    await t.tap(find.byKey(const Key('cut-add-range')));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('cut-add-name')), '977');
+    await t.pump();
+    await t.tap(find.byKey(const Key('cut-add-one')));
+    await t.pump();
+    final ok = find.byKey(const Key('add-ok'));
+    expect(t.widget<FilledButton>(ok).onPressed, isNotNull);
+    await t.tap(ok);
+    await t.pump();
+    await t.pump();
+    expect(unit(store, g.key).total, g.total + 1);
+    expect(find.byKey(const Key('add-skipped')), findsOneWidget);
+    expect(find.textContaining('1개 건너뜀'), findsOneWidget);
   });
 
   testWidgets('loose cuts get their own task under the unit deadline', (
