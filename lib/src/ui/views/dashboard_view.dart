@@ -259,80 +259,101 @@ class _DashboardViewState extends State<DashboardView> {
     );
   }
 
+  static const _bold = TextStyle(fontWeight: FontWeight.w700);
+  static const _figures = TextStyle(
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  // Figure columns are as wide as their widest entry in the card
+  // ([widestText]): lined up, never squeezed with room to spare; the
+  // card's name gives way first, and only when the figures would take
+  // more than [_figureShare] of a line do they give way too.
+
+  static const _figureShare = 0.55;
+
+  /// The widest entry of each column of [lines]' figures.
+  List<double> _wants(BuildContext context, List<List<_Figure>> lines) => [
+    for (var i = 0; i < (lines.isEmpty ? 0 : lines.first.length); i++)
+      widestText(context, [
+        for (final l in lines) l[i].text,
+      ], lines.first[i].style),
+  ];
+
   Widget _dueSoon(BuildContext context, Dashboard d) {
+    final c = AppColors.of(context);
     final red = Theme.of(context).colorScheme.error;
+    // Cuts left, per day, D-n.
+    final lines = [
+      for (final due in d.dueSoon)
+        <_Figure>[
+          (
+            text: '${due.remaining} cut',
+            style: TextStyle(color: c.muted),
+            key: null,
+          ),
+          (
+            text: perDayText(due.pace),
+            style: TextStyle(color: c.muted),
+            key: null,
+          ),
+          (
+            text: dueDaysText(due.daysLeft),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: due.late ? red : null,
+            ),
+            key: Key('dash-due-days-${due.group.key}'),
+          ),
+        ],
+    ];
+    final wants = _wants(context, lines);
     return _card(
       context,
       key: 'dash-due',
       icon: Icons.schedule,
       title: S.dashDue.t,
-      children: [for (final due in d.dueSoon) _dueLine(context, due, red)],
+      children: [
+        for (final (i, due) in d.dueSoon.indexed)
+          _unitLine(context, 'dash-due', due.group, lines[i], wants),
+      ],
     );
-  }
-
-  /// One card due soon: its name, then cuts left, per day and D-n — on
-  /// one line on every screen. A tap opens the card on the list.
-  Widget _dueLine(BuildContext context, DashboardDue due, Color red) {
-    final c = AppColors.of(context);
-    final k = due.group.key;
-    return _unitLine(context, 'dash-due', due.group, [
-      Text('${due.remaining} cut', style: TextStyle(color: c.muted)),
-      SizedBox(
-        width: 64,
-        child: FitText(
-          perDayText(due.pace),
-          textAlign: TextAlign.right,
-          style: TextStyle(color: c.muted),
-        ),
-      ),
-      SizedBox(
-        key: Key('dash-due-days-$k'),
-        width: 64,
-        child: FitText(
-          dueDaysText(due.daysLeft),
-          textAlign: TextAlign.right,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: due.late ? red : null,
-          ),
-        ),
-      ),
-    ]);
   }
 
   /// The cards today's stretches of the user's own estimate fall on:
   /// each with today's share, its cuts left and when the stretch ends.
-  Widget _todayPlan(BuildContext context, Dashboard d) => _card(
-    context,
-    key: 'dash-plan',
-    icon: Icons.event_note_outlined,
-    title: S.dashTodayPlan.t,
-    children: [for (final p in d.todayPlan) _planLine(context, p)],
-  );
-
-  Widget _planLine(BuildContext context, DashboardPlan p) {
+  Widget _todayPlan(BuildContext context, Dashboard d) {
     final c = AppColors.of(context);
-    final k = p.group.key;
-    return _unitLine(context, 'dash-plan', p.group, [
-      SizedBox(
-        key: Key('dash-plan-today-$k'),
-        width: 56,
-        child: FitText(
-          '${_cuts(p.today)} cut',
-          textAlign: TextAlign.right,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-      Text('/ ${p.remaining}', style: TextStyle(color: c.muted)),
-      SizedBox(
-        width: 64,
-        child: FitText(
-          '~ ${formatDate(p.spanEnd)}',
-          textAlign: TextAlign.right,
-          style: TextStyle(color: c.muted),
-        ),
-      ),
-    ]);
+    final lines = [
+      for (final p in d.todayPlan)
+        <_Figure>[
+          (
+            text: '${_cuts(p.today)} cut',
+            style: _bold,
+            key: Key('dash-plan-today-${p.group.key}'),
+          ),
+          (
+            text: '/ ${p.remaining}',
+            style: TextStyle(color: c.muted),
+            key: null,
+          ),
+          (
+            text: '~ ${formatDate(p.spanEnd)}',
+            style: TextStyle(color: c.muted),
+            key: null,
+          ),
+        ],
+    ];
+    final wants = _wants(context, lines);
+    return _card(
+      context,
+      key: 'dash-plan',
+      icon: Icons.event_note_outlined,
+      title: S.dashTodayPlan.t,
+      children: [
+        for (final (i, p) in d.todayPlan.indexed)
+          _unitLine(context, 'dash-plan', p.group, lines[i], wants),
+      ],
+    );
   }
 
   /// One card's line on the dashboard ([kind] keys it): its client, stage
@@ -342,7 +363,8 @@ class _DashboardViewState extends State<DashboardView> {
     BuildContext context,
     String kind,
     PartGroup g,
-    List<Widget> figures,
+    List<_Figure> figures,
+    List<double> wants,
   ) {
     final k = g.key;
     final name = Row(
@@ -362,12 +384,29 @@ class _DashboardViewState extends State<DashboardView> {
       onTap: widget.onOpen == null ? null : () => widget.onOpen!(g),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          spacing: 8,
-          children: [
-            Expanded(child: name),
-            ...figures,
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final widths = fitColumns(
+              wants,
+              box.maxWidth * _figureShare - 8 * figures.length,
+            );
+            return Row(
+              spacing: 8,
+              children: [
+                Expanded(child: name),
+                for (final (i, f) in figures.indexed)
+                  SizedBox(
+                    key: f.key,
+                    width: widths[i],
+                    child: FitText(
+                      f.text,
+                      textAlign: TextAlign.right,
+                      style: f.style,
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -379,27 +418,19 @@ class _DashboardViewState extends State<DashboardView> {
     final day = DateTime(d.day.year, d.day.month, d.day.day);
     String when(DateTime t) =>
         DateTime(t.year, t.month, t.day) == day ? S.today.t : S.tomorrow.t;
+    String clock(int m) => '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}';
     final lines =
-        <(DateTime, int, Widget)>[
+        <(DateTime, int, String, String, String, Color?)>[
           for (final h in d.holidays)
-            (
-              h.date,
-              -1,
-              _agendaLine(context, when(h.date), '', h.name, c.restDay),
-            ),
+            (h.date, -1, when(h.date), '', h.name, c.restDay),
           for (final e in d.events)
             (
               e.date,
               e.timeMinutes ?? -1,
-              _agendaLine(
-                context,
-                when(e.date),
-                e.timeMinutes == null
-                    ? ''
-                    : '${e.timeMinutes! ~/ 60}:${(e.timeMinutes! % 60).toString().padLeft(2, '0')}',
-                [e.title, ?e.card].join(' · '),
-                e.rest ? c.restDay : null,
-              ),
+              when(e.date),
+              e.timeMinutes == null ? '' : clock(e.timeMinutes!),
+              [e.title, ?e.card].join(' · '),
+              e.rest ? c.restDay : null,
             ),
         ]..sort((a, b) {
           final k = DateTime(
@@ -409,21 +440,34 @@ class _DashboardViewState extends State<DashboardView> {
           ).compareTo(DateTime(b.$1.year, b.$1.month, b.$1.day));
           return k != 0 ? k : a.$2.compareTo(b.$2);
         });
+    final dayWidth = widestText(context, [
+      for (final l in lines) l.$3,
+    ], const TextStyle(fontSize: 12));
+    final timeWidth = widestText(context, [
+      for (final l in lines) l.$4,
+    ], _figures);
     return _card(
       context,
       key: 'dash-agenda',
       icon: Icons.event_outlined,
       title: S.dashAgenda.t,
-      children: [for (final l in lines) l.$3],
+      children: [
+        for (final (_, _, day, time, title, color) in lines)
+          _agendaLine(
+            context,
+            (day: day, time: time, title: title, color: color),
+            dayWidth,
+            timeWidth,
+          ),
+      ],
     );
   }
 
   Widget _agendaLine(
     BuildContext context,
-    String day,
-    String time,
-    String title,
-    Color? color,
+    ({String day, String time, String title, Color? color}) l,
+    double dayWidth,
+    double timeWidth,
   ) {
     final c = AppColors.of(context);
     return SizedBox(
@@ -432,20 +476,18 @@ class _DashboardViewState extends State<DashboardView> {
         spacing: 8,
         children: [
           SizedBox(
-            width: 40,
-            child: FitText(day, style: TextStyle(fontSize: 12, color: c.muted)),
-          ),
-          SizedBox(
-            width: 40,
-            child: Text(
-              time,
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
+            width: dayWidth,
+            child: FitText(
+              l.day,
+              style: TextStyle(fontSize: 12, color: c.muted),
             ),
           ),
+          SizedBox(
+            width: timeWidth,
+            child: FitText(l.time, style: _figures),
+          ),
           Expanded(
-            child: FitText(title, style: TextStyle(color: color)),
+            child: FitText(l.title, style: TextStyle(color: l.color)),
           ),
         ],
       ),
@@ -510,6 +552,12 @@ class _DashboardViewState extends State<DashboardView> {
   /// timer time, each with an arrow.
   Widget _week(BuildContext context, Dashboard d) {
     final c = AppColors.of(context);
+    final a = d.thisWeek;
+    final b = d.lastWeek;
+    final beforeWidth = widestText(context, [
+      '${b.handed} cut',
+      formatWorked(b.worked),
+    ], const TextStyle(fontSize: 12));
     Widget line(
       String key,
       String label,
@@ -540,7 +588,7 @@ class _DashboardViewState extends State<DashboardView> {
             color: diff > 0 ? c.good : (diff < 0 ? c.retake : c.faint),
           ),
           SizedBox(
-            width: 64,
+            width: beforeWidth,
             child: FitText(
               before,
               textAlign: TextAlign.right,
@@ -550,8 +598,6 @@ class _DashboardViewState extends State<DashboardView> {
         ],
       ),
     );
-    final a = d.thisWeek;
-    final b = d.lastWeek;
     return _card(
       context,
       key: 'dash-week',
@@ -576,3 +622,6 @@ class _DashboardViewState extends State<DashboardView> {
     );
   }
 }
+
+/// One figure on a card's line: its words, style and key.
+typedef _Figure = ({String text, TextStyle style, Key? key});

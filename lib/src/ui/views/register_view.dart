@@ -16,6 +16,7 @@ import '../cut_add_tools.dart';
 import '../date_span.dart';
 import '../sliding_row.dart';
 import '../fold.dart';
+import '../fit_text.dart';
 import '../format.dart';
 import '../due_button.dart';
 import '../pick_field.dart';
@@ -480,14 +481,26 @@ class _RegisterViewState extends State<RegisterView> {
                           key: 'reg-sec-dates',
                           icon: Icons.event_outlined,
                           title: S.schedule.t,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 4,
-                            children: [
-                              // Each card the register makes (one per
-                              // stage) with its own production dates.
-                              for (final s in _checked) _stageDates(s),
-                            ],
+                          // Each card the register makes (one per stage)
+                          // with its own production dates; the names as
+                          // wide as the longest of them.
+                          child: LayoutBuilder(
+                            builder: (context, box) {
+                              final name = nameColumnWidth(
+                                widestText(context, [
+                                  for (final s in _checked) stageText(s),
+                                ], _stageName),
+                                box.maxWidth,
+                              );
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 4,
+                                children: [
+                                  for (final s in _checked)
+                                    _stageDates(s, name),
+                                ],
+                              );
+                            },
                           ),
                         ),
                         _section(
@@ -748,7 +761,7 @@ class _RegisterViewState extends State<RegisterView> {
           for (final role in widget.roles)
             ToolbarButton(
               key: Key('role-${role.name}'),
-              label: role.name,
+              label: roleText(role.name),
               selected: _roleOn(role.stages),
               onTap: () => setState(() => _toggleRole(role.stages)),
             ),
@@ -994,9 +1007,11 @@ class _RegisterViewState extends State<RegisterView> {
     );
   }
 
+  static const _stageName = TextStyle(fontWeight: FontWeight.w700);
+
   /// One stage's row: its name, then 「제작」 [start → deadline]; a date
   /// copied from the stage above shows faint until set here.
-  Widget _stageDates(String stage) {
+  Widget _stageDates(String stage, double nameWidth) {
     final c = AppColors.of(context);
     final d = _datesOf(stage);
     final can = widget.onRegister != null;
@@ -1021,13 +1036,8 @@ class _RegisterViewState extends State<RegisterView> {
       spacing: 10,
       children: [
         SizedBox(
-          width: 56,
-          child: Text(
-            stageText(stage),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
+          width: nameWidth,
+          child: FitText(stageText(stage), style: _stageName),
         ),
         Flexible(
           child: DateSpanPill(

@@ -195,6 +195,21 @@ String stageText(String stored) {
   return check == null ? work : '$work/${_checkWords[check]![lang.index]}';
 }
 
+/// A role (담당) as shown: the seeded ones (원화 · 연출 · 작감 · 총작감 ·
+/// 콘티, stored as the Korean short forms of a work or a checker) in the
+/// screen's language, from the stage words; a name the user gave is kept
+/// as typed.
+String roleText(String stored) {
+  final lang = appLang.value.index;
+  for (final w in StageWork.values) {
+    if (w.korean == stored) return _stageWords[w]![lang];
+  }
+  for (final k in StageCheck.values) {
+    if (k.korean == stored) return _checkWords[k]![lang];
+  }
+  return stored;
+}
+
 // Anicel's `layerProcessAbbrev` / `layerReviseAbbrev`, in Lang order
 // (en, ja, ko, fr, zh-Hans).
 const _stageWords = {
