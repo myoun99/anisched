@@ -155,6 +155,101 @@
 - 안 쓰는 API: 앱에서 아직 안 부르는 스토어 쓰기 API(이름 바꾸기 · 프리셋 · 역할 · 단가 등)는 1회차 결정대로 UI 연결 대기 — 유지.
 - 조사용 임시 프로브는 지움. 벤치는 `tool/bench/` 에 남김(다시 돌릴 수 있게).
 
+## 3회차 (2026-11-29) — v19~v23 · 완료/제출 합침 · 작업 예상 구간 뒤 점검
+
+### 성능 (`tool/bench`, 컷 1만 · 작업 2만, 5회 중앙값)
+
+벤치를 먼저 고침: 채우기가 v23 뒤로 안 읽히는 `part_stage_plans` 에 계획을 넣고 있어 **계획이 하나도 없는 채로** 재고 있었다 → `plan_spans` 로.
+새 측정: `dashboard` · 「카드마다 구간 3개(2400구간)」 레이아웃 · partGroups.
+
+| 측정 | 2회차 후 | 3회차 전 | 3회차 후 | 메모 |
+|---|---:|---:|---:|---|
+| taskRows | 291 | 226 | 246 | 컨테이너 흔들림 안(빌드 자체가 2.6 → 3.4초로 느렸던 실행) |
+| partGroups | 298 | 232 | 260 | 〃 |
+| calendarLayout | 322 | 252 | 262 | 구간마다 막대여도 그대로 |
+| calendarLayout (2400구간) | — | 248 | 280 | 카드당 구간 3개 = 1개와 같은 급 |
+| today | 382 | 325 | 334 | — |
+| signals | 361 | 286 | 297 | — |
+| stats (1년 · 월별) | 473 | 406 | 477 | — |
+| statsTree (1년) | — | 410 | 513 | — |
+| **dashboard** | — | 884 | 890 | 같은 실행 안 A/B(프로브): **1024 → 747 (−27%)** — 「대기 중」 수를 위해 목록 전체를 한 번 더 읽던 것(`holding()`) → 이미 읽은 묶음에서 셈 |
+| 날짜 쓰기(자리 굳힘) | 23 | 23 | 17 | — |
+| 저장 / 열기 | 44 / 408 | 30 / 329 | 31 / 342 | — |
+| 리더 partGroups / statsTree | 410 / — | 364 / 431 | 405 / 468 | — |
+
+- 회귀 없음: 2회차보다 모두 같거나 빠름(v22 로 `done` 이 빠져 열린 묶음 CTE 가 가벼워진 몫).
+- 대시보드에 남은 것: 묶음 읽기(≈220) + 통계 사실 읽기(완료·빠짐 포함 목록 ≈200) + 셈. 사실 읽기를 묶음 읽기와 합치려면
+  「끝난 묶음은 목록에서 빠짐」 SQL 규칙을 Dart 로 한 벌 더 써야 해서 안 함(사본 금지) — 다음 후보.
+
+### 점검
+
+| 항목 | 결과 |
+|---|---|
+| v19~v23 이행 연쇄 | 옛 문서(v18) 열기 테스트가 이제 v22(완료 → 제출, 제출 시각 = 완료 시각) · v23(파트 계획 → 구간 하나, 고정 레인 그대로)까지 확인. 새 문서는 `schema_test` 처음부터 최신. 이행 테스트 중복 없음(같은 버전 두 개는 서로 다른 면) — 테스트 하나짜리 `done_merge_test` 는 `schema_test` 로 합침 |
+| 안 쓰는 열·표 | `tasks.done_at` · `tasks.plan_*` · `part_stage_plans`: 이행 밖 읽기·쓰기 0. 열·표는 남김(1회차 규칙). `part_stage_plans` 는 카드 정리 목록에만 남음 — v23 이 남긴 옛 행을 카드와 함께 치우는 일이라 유지 |
+| plan_spans ↔ 옛 계획 경로 사본 | 없음 — `setPartPlan` · `setTaskPlan` 은 구간 하나로 바꾸는 `_replacePlan` 하나를 거침, 계획 날짜 4개는 구간에서 파생 |
+| undo 트리거 대상 | 표 목록을 `sqlite_master` 에서 매번 읽음 ⇒ `plan_spans` 포함(구간 테스트의 undo/redo 가 확인) |
+| 안전 저장 | 판정(`_repair`) 경계 3개가 무방비였음 → 테스트 3개(아래 뮤턴트) |
+| 의존 방향 | 래칫 그대로 초록, 장부 0 |
+
+### 손 뮤테이션 (24개, 이번 이후 들어온 로직)
+
+**1차: 13 잡힘 · 11 생존** → 보강 8 · 죽은 코드 삭제 1 · 동등 2. **2차: 생존 = 동등 2뿐.**
+
+| 뮤턴트 | 1차 | 처리 |
+|---|---|---|
+| 구간 pace: 오늘 ∈ 구간 판정 `!isAfter(to)` → `isBefore(to)` | 생존 | 보강 — 마지막 구간의 끝날은 구간 안 |
+| 구간 pace: 끝 = 마지막 구간 끝 줄 빼기 | 생존 | 보강 — `Pace.end` 확인 |
+| 구간 pace: 바깥 판정 · 지난 날 세기 · 쉬는 날 · 늦은 시작 | 잡힘(4) | — |
+| `isOpen` 에서 리테이크 빼기 · pace 남은 컷에서 `isOpen` 빼기 | 잡힘(2) | — |
+| 대시보드 「마감 임박」에서 `isOpen` 빼기 | 생존 | 보강 — 열린 컷이 남에게 넘어가 제출 컷만 보이는 카드(상태 = 제출)는 임박 아님 |
+| 겸용: 형제에게 상태 안 넘기기 | 잡힘 | — |
+| 겸용 형제 SQL 의 `c2.archived_at IS NULL` 빼기 | 생존 | **동등 → 삭제**: `live_tasks` 가 보관 컷의 작업을 이미 뺌. 테스트(보관 컷은 상태 유지)는 남김 |
+| 겸용 단위 키에서 공정 빼기 | 생존 | 보강 — 겸용 쌍은 통계에서 공정마다 1컷 |
+| 번호: 접두어 길이 `<=` → `<` | 생존 | **동등** — 접두어만 친 것은 뒤 숫자 검사에서 어차피 떨어짐 |
+| 번호: 접두어 뒤가 숫자인지 안 보기 | 생존 | 보강 — 겹치는 접두어(`C0` 표기에 `C0X` → `0X`): 「숫자가 남는 첫 접두어」 |
+| 번호: 대문자화 · 공백 제거 | 잡힘(2) | — |
+| 컷 순서: 이름 키 · 패딩 · 안정 정렬 | 잡힘(3) | — |
+| 안전 저장: 「끝난 쓰기」 조건 빼기 | 생존 | 보강 — 내 쓰기가 끝난 뒤 깨진 파일은 남의 것, 손대지 않음 |
+| 안전 저장: 같은 크기 지름길 빼기 | 생존 | **동등** — 같은 크기면 다 쓴 것으로 보는 지름길, 빼도 확인 한 번 더 할 뿐 결과 같음 |
+| 안전 저장: 온전한 남의 문서도 덮기 | 생존 | 보강 — 끊긴 뒤 다른 기기가 통째로 저장한 문서는 그쪽 것(크기가 달라야 이 길을 타므로 크기 다르게) |
+| 안전 저장: 되쓴 크기 확인 빼기 | 생존 | 보강 — 크기가 안 돌아온 복구는 복구로 보고하지 않음 |
+| 안전 저장: 원자 교체 판정 뒤집기 | 잡힘 | — |
+
+### 인지 복잡도 15 초과 (근사 스크립트 · 2회차와 스크립트가 달라 숫자 몇 점 차이는 측정 차)
+
+| 함수 | 점수 | 판단 |
+|---|---:|---|
+| `models/lanes.dart` `layoutLanes` | 51 | 유지(2회차 판단) |
+| `controllers/registration.dart` `register` | 40 | 유지(1회차 판단) |
+| `services/schema.dart` `_v20NumbersAsValuesAgain` · `_v16NumbersAsValues` | 37 · 33 | 유지 — 한 번 돌고 끝나는 이행, 리터럴 사본 |
+| `services/catalogue_store.dart` `_todayOf` | 36 | 유지(옛 `today` 를 대시보드와 나눠 쓰게 뺀 것) |
+| `models/progress.dart` `paceFor` | 29 → 15 이하 | **나눔** — 구간 갈래를 `_spanPace`(16)로 |
+| `models/stats.dart` `timer` · `_handed` · `days` | 29 · 23 · 18 | 유지(2회차에 나눈 단계) |
+| `models/holidays.dart` `_korea` · `_japan` | 25 · 17 | 유지 |
+| `models/progress.dart` `groupRows` · `planSignal` | 24 · 17 | 유지 |
+| `services/catalogue_store.dart` `_layout` · `deleteTasks` · `dashboard` | 22 · 19 · 17 | 유지 — 순서대로 읽힘 |
+| `services/document_session_io.dart` `_writeTo` · `_load` | 20 · 16 | 유지 — 파일 안전 순서가 한눈에 보여야 함 |
+| `services/device_settings.dart` `fromJson` · `_save` | (스크립트 과대) · 20 | 유지 — 컬렉션 if 로 된 방어적 JSON 읽기 |
+| `controllers/unit_actions.dart` `of` · `models/cut_numbers.dart` `formatCutNumbers` | 19 · 16 | 유지 |
+
+### 죽은 API · 정리
+
+- 스토어 안에서만 쓰던 공개 메서드 4개 → 비공개: `episodeKey` · `rateFor` · `restHoliday` · `moveSpanToLane`(구간 레인은 `pinLane('span:<id>')`).
+- UI 가 아직 안 부르는 공개 스토어 메서드(테스트만 부름) 40개, 대부분 쓰기 — 이름 바꾸기(`renameStage` · `renamePreset` · `renameRole`) ·
+  프리셋/역할(`createPreset` · `deletePreset` · `setPresetStages` · `setDefaultPreset` · `createRole` · `deleteRole` · `setRoleStages` · `applyRole`) ·
+  단가/정산(`setTaskRate` · `setWorkCurrency` · `setWorkRounding` · `setWorkDefaultRateUnit` · `setClientClosingDay`) ·
+  컷(`removeCuts` · `setCutsPart` · `setCutLength` · `addCutRun` · `setPlannedCutCount`) · 마감(`clearPartDue` · `removeDueRevision`) ·
+  구간(`addPlanSpan` · `deletePlanSpan`) · 그 밖(`handOffPart` · `setTaskWaiting` · `addRestDays` · `reorderStages` · `unpinLane` 등) ·
+  읽기(`usualPaces` · `presetStages` · `roleStageIds` · `dueFor` · `cutNumberFor` 등).
+  **판단: 유지** — 1회차 결정(UI 연결 대기)과 같고, 모두 테스트가 동작을 지켜 죽은 채로 썩지 않음. 구간 추가/삭제는 작업 예상 화면이 붙일 것.
+
+### 테스트 수 · 시간
+
+- 전체 597 → 601(대시보드 +1 · 겸용 +2 · 안전 저장 +3 · 스위트 안 벤치 2개 → `tool/bench` 로 −2). 이행 확인은 기존 테스트에 덧붙임.
+- 전체 실행(컨테이너, 같은 시각 연달아): 2분 37초 → 2분 32초. 데이터 쪽에서 가장 느리던 둘이 그 벤치(0.76 · 0.55초) — 시간 상한은 결정적이지 않고
+  `tool/bench` 가 더 큰 데이터로 재므로 옮김. 남은 가장 느린 데이터 테스트: 리더 대조(실 isolate 0.43초) · v18 문서 열기(0.42초) — 법 때문이라 유지.
+
 ## 웹 백엔드 테스트 (브라우저에서만)
 
 - `test/web/` 는 `@TestOn('browser')` — 그냥 `flutter test` 에서는 건너뛴다(게이트 그대로).

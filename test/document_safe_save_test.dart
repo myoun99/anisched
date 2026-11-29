@@ -99,6 +99,74 @@ void main() {
     await stop(db, session);
   });
 
+  test(
+    'a repair whose size does not come back is not reported as one',
+    () async {
+      Directory('${tmp.path}/drive').createSync();
+      var (db, session) = await start();
+      CatalogueStore(db).addClient('회사');
+      await session.saveAs(doc());
+      CatalogueStore(db).addClient('두 번째');
+      files.killed = true;
+      await expectLater(session.save(), throwsStateError);
+      await stop(db, session);
+
+      files.reportedSize = 7;
+      (db, session) = await start();
+      expect(await session.resume(), isNot(isA<RemoteRepaired>()));
+      expect(session.dirty, isTrue);
+      await stop(db, session);
+    },
+  );
+
+  test('a broken document is not ours to put right once our write '
+      'finished', () async {
+    Directory('${tmp.path}/drive').createSync();
+    var (db, session) = await start();
+    CatalogueStore(db).addClient('회사');
+    await session.saveAs(doc());
+    await stop(db, session);
+    File(doc().location).writeAsBytesSync([1, 2, 3]); // not by this device
+
+    (db, session) = await start();
+    expect(await session.resume(), isNot(isA<RemoteRepaired>()));
+    expect(File(doc().location).readAsBytesSync(), [1, 2, 3]);
+    await stop(db, session);
+  });
+
+  test('a write cut short and then saved whole by another device stays '
+      'theirs', () async {
+    Directory('${tmp.path}/drive').createSync();
+    var (db, session) = await start();
+    CatalogueStore(db).addClient('회사');
+    await session.saveAs(doc());
+    CatalogueStore(db).addClient('두 번째');
+    files.killed = true;
+    await expectLater(session.save(), throwsStateError);
+    await stop(db, session);
+    // Another device saves its own document there.
+    final other = openAppDatabase('${tmp.path}/other.db');
+    final store = CatalogueStore(other);
+    for (var i = 0; i < 400; i++) {
+      store.addClient('다른 기기 $i'); // a size of its own: pages more
+    }
+    other.close();
+    // The size of the write that was cut short (this device's copy).
+    final pinned = Directory('${tmp.path}/app/last-written')
+        .listSync()
+        .whereType<File>()
+        .singleWhere((f) => f.path.endsWith('.anisched'))
+        .lengthSync();
+    await exportDocument('${tmp.path}/other.db', doc().location);
+    final theirs = File(doc().location).readAsBytesSync();
+    expect(theirs.length, isNot(pinned));
+
+    (db, session) = await start();
+    expect(await session.resume(), isNot(isA<RemoteRepaired>()));
+    expect(File(doc().location).readAsBytesSync(), theirs);
+    await stop(db, session);
+  });
+
   test('leaving the screen does not touch a document that is not replaced '
       'atomically; coming back saves it', () async {
     Directory('${tmp.path}/drive').createSync();

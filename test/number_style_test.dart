@@ -16,6 +16,8 @@ void main() {
     expect(storedNumber('C1234567890', c3), 'C1234567890'); // too long
     // C and # are prefixes whatever the style (유저 2026-11-28 bug).
     expect(storedNumber('C12', (prefix: '', digits: 3)), '12');
+    // The first prefix that leaves a number: not C0's X, but C's 0X.
+    expect(storedNumber('C0X', (prefix: 'C0', digits: 3)), '0X');
   });
 
   test('one value however a number is typed (parseCutInput / '

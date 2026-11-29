@@ -356,6 +356,37 @@ void main() {
     expect(stats.total.earned['JPY'], 7500);
   });
 
+  test('a shared pair is one cut per stage in the statistics', () {
+    final w = store.createWork('W');
+    final r = store.addEpisodeWithCuts(w, '#1', 'C1~C2', partLabel: 'B');
+    store.linkSharedCuts(r.cutIds);
+    final ids = [
+      for (final name in ['LO', '원화'])
+        ...store.addTasksForPart(r.partId!, stage(w, name)),
+    ];
+    store.setStatusMany(ids, TaskStatus.submitted);
+    final stats = store.stats(from: DateTime(2026, 11), to: DateTime(2026, 12));
+    expect(stats.total.handed, 2); // the pair once in LO, once in 원화
+  });
+
+  test('an archived cut of a shared group keeps its status', () {
+    final w = store.createWork('W');
+    final r = store.addEpisodeWithCuts(w, '#1', 'C1~C2', partLabel: 'B');
+    final lo = stage(w, 'LO');
+    store
+      ..addTasksForPart(r.partId!, lo)
+      ..linkSharedCuts(r.cutIds)
+      ..archive(ArchiveKind.cut, r.cutIds[1]);
+    final live = store.partGroups().single.tasks.single.id;
+    store.setStatus(live, TaskStatus.submitted);
+    expect(
+      db
+          .select('SELECT status FROM tasks ORDER BY id')
+          .map((row) => row['status']),
+      ['submitted', 'received'],
+    );
+  });
+
   test('retaking one cut of a shared pair retakes the pair, each paid at '
       'its own rate (유저 2026-11-28)', () {
     final w = store.createWork('W');

@@ -60,6 +60,7 @@ void main() {
       ..setStatus(a[0], TaskStatus.submitted)
       ..setStatus(a[1], TaskStatus.retake);
     interval(DateTime(2026, 11, 28, 9), const Duration(hours: 2), a[0]);
+    store.setWaitingMany([a[2], b[1]], waiting: true);
 
     store
       ..addEvent(date: DateTime(2026, 11, 28), timeMinutes: 600, title: '회의')
@@ -111,6 +112,7 @@ void main() {
     expect(d.retakeCuts, 1);
     expect(d.retakeCards, ['part:$partA:$lo']);
     expect(d.waiting, store.holding().waiting);
+    expect(d.waiting, 2);
 
     // This week (Monday start) against the last.
     expect(d.weekFrom, DateTime(2026, 11, 23));
@@ -130,30 +132,21 @@ void main() {
     expect(d.lastWeek.worked, const Duration(hours: 1));
   });
 
+  test('a card whose only open cut went to someone else is not due', () {
+    // B's other cut is handed off: the card shows its submitted cut only.
+    store.handOff([b[1]]);
+    final cardB = store.partGroups().singleWhere((g) => g.partId == partB);
+    expect(cardB.status, TaskStatus.submitted);
+    store.setPartDue(partB, lo, DateTime(2026, 11, 30));
+    expect(store.dashboard().dueSoon.map((x) => x.group.partId), [
+      partC,
+      partA,
+    ]);
+  });
+
   test('the reader answers the same in one round trip', () async {
     final d = await SyncCatalogueReader(store).dashboard(dueLimit: 1);
     expect(d.dueSoon.single.group.partId, partC);
     expect(d.today.cutsToday, store.today().cutsToday);
-  });
-
-  test('bench: 10,000 cuts', () {
-    final work = store.createWork('극장판');
-    final genga = store.stages(work).firstWhere((s) => s.name == '원화').id;
-    final r = store.addEpisodeWithCuts(
-      work,
-      '극장판',
-      '1~3000, 3001~6000, 6001~9000, 9001~10000',
-      partLabel: 'All',
-    );
-    store
-      ..addTasksForPart(r.partId!, genga)
-      ..setPartDue(r.partId!, genga, DateTime(2026, 12, 2));
-    final sw = Stopwatch()..start();
-    final d = store.dashboard();
-    sw.stop();
-    expect(d.dueSoon.map((x) => x.group.total), contains(10000));
-    // ignore: avoid_print
-    print('dashboard, 10,000 cuts: ${sw.elapsedMilliseconds}ms');
-    expect(sw.elapsedMilliseconds, lessThan(5000));
   });
 }
