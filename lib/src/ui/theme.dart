@@ -199,6 +199,22 @@ abstract final class AppTheme {
         ),
         textStyle: TextStyle(fontSize: 13, color: ink),
       ),
+      // Cascading menus (the file menu, the ruler rows) look like the
+      // popup menus: the panel, a thin line, the same corners.
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(c.panel),
+          surfaceTintColor: const WidgetStatePropertyAll(Color(0x00000000)),
+          elevation: const WidgetStatePropertyAll(8),
+          shadowColor: const WidgetStatePropertyAll(Color(0x33000000)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: c.line),
+            ),
+          ),
+        ),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: c.panel,
         surfaceTintColor: const Color(0x00000000),

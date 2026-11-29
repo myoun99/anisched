@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   saveAsTests();
+  fileMenuTests();
   testWidgets('untitled shows 무제; 저장 binds a file and shows its name', (
     t,
   ) async {
@@ -176,5 +177,112 @@ void saveAsTests() {
     await t.tap(find.byKey(const Key('name-ok')));
     await t.pumpAndSettle();
     expect(picker.asked, 'abc.anisched', reason: 'one extension, not two');
+  });
+}
+
+/// A session for the menu alone: a bound document or none, dirty or
+/// clean, some recents; counts its saves.
+class _FakeSession implements DocumentSessionBase {
+  _FakeSession({this.document, this.dirty = false, this.recents = const []});
+
+  @override
+  final DocumentRef? document;
+  @override
+  final bool dirty;
+  @override
+  final List<RecentDocument> recents;
+
+  int saves = 0;
+
+  @override
+  Future<void> save() async => saves++;
+
+  @override
+  Object? get lastSaveError => null;
+
+  @override
+  bool hasLastWritten(DocumentRef ref) => false;
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+DocumentRef _ref(String name) =>
+    DocumentRef(location: '/docs/$name.anisched', name: '$name.anisched');
+
+Future<void> _pumpMenu(WidgetTester t, _FakeSession session) async {
+  await t.pumpWidget(
+    MaterialApp(
+      key: UniqueKey(),
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: DocumentMenu(
+            session: session,
+            picker: const PathPromptPicker(),
+            browser: false,
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.tap(find.byKey(const Key('file-menu')));
+  await t.pumpAndSettle();
+}
+
+bool _enabled(WidgetTester t, String key) =>
+    t.widget<MenuItemButton>(find.byKey(Key(key))).onPressed != null;
+
+void fileMenuTests() {
+  // Anicel's file menu (유저 2026-11-29): 새로 · 열기 · 저장 · 다른 이름으로
+  // 저장; 저장 writes now and greys when nothing is unsaved.
+  testWidgets('four items; 저장 writes now, greyed when clean', (t) async {
+    final dirty = _FakeSession(document: _ref('일정'), dirty: true);
+    await _pumpMenu(t, dirty);
+    for (final k in ['file-new', 'file-open', 'file-save', 'file-save-as']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    expect(_enabled(t, 'file-save'), isTrue);
+    await t.tap(find.byKey(const Key('file-save')));
+    await t.pumpAndSettle();
+    expect(dirty.saves, 1);
+
+    final clean = _FakeSession(document: _ref('일정'));
+    await _pumpMenu(t, clean);
+    expect(_enabled(t, 'file-save'), isFalse);
+    // Untitled: 저장 asks where (open even with no edits).
+    await _pumpMenu(t, _FakeSession());
+    expect(_enabled(t, 'file-save'), isTrue);
+  });
+
+  testWidgets('recent files: no line with none; their names one step in', (
+    t,
+  ) async {
+    await _pumpMenu(t, _FakeSession(document: _ref('일정')));
+    expect(find.byKey(const Key('file-recent')), findsNothing);
+
+    final now = DateTime(2026, 11, 29);
+    await _pumpMenu(
+      t,
+      _FakeSession(
+        document: _ref('일정'),
+        recents: [
+          (ref: _ref('일정'), openedAt: now),
+          (ref: _ref('10월 정산'), openedAt: now),
+          (ref: _ref('MV 콘티'), openedAt: now),
+        ],
+      ),
+    );
+    expect(find.byKey(const Key('file-recent')), findsOneWidget);
+    // Not on the first step: one step in.
+    expect(find.text('10월 정산'), findsNothing);
+    await t.tap(find.byKey(const Key('file-recent')));
+    await t.pumpAndSettle();
+    expect(find.text('10월 정산'), findsOneWidget);
+    expect(find.text('MV 콘티'), findsOneWidget);
+    // The open document is not among them; no extension shown.
+    expect(find.byKey(const Key('file-recent-2')), findsNothing);
+    expect(find.textContaining('.anisched'), findsNothing);
   });
 }

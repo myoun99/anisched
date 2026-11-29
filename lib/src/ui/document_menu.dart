@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 
-import 'instant.dart';
 
 import '../models/document.dart';
 import '../platform/documents.dart';
@@ -79,7 +78,8 @@ String saveAsName(String typed) => documentDisplayName(typed.trim()).trim();
 
 /// The document's name in the top bar (「무제」 before it is saved
 /// somewhere), a small save-state icon in a fixed slot, and the file
-/// menu: 새로 · 열기 · 다른 이름으로 저장 · recent files.
+/// menu (Anicel's): 새로 · 열기 · 저장 · 다른 이름으로 저장, then 「최근
+/// 파일」 opening its list one step in.
 class DocumentMenu extends StatelessWidget {
   const DocumentMenu({
     super.key,
@@ -132,7 +132,17 @@ class DocumentMenu extends StatelessWidget {
   /// 「다른 이름으로 저장」: the name first, in the app's own small window
   /// (the name alone; 「.anisched」 shown faint, never typed), then the
   /// platform's place.
-  Future<void> _saveAs(BuildContext context) async {
+  /// 「새로」: a new untitled document.
+  Future<void> newDocument(BuildContext context) =>
+      _run(context, session.startUntitled);
+
+  /// 「저장」: the document now (autosave aside); an untitled one asks
+  /// where, as 「다른 이름으로 저장」.
+  Future<void> saveNow(BuildContext context) => session.document == null
+      ? saveAs(context)
+      : _run(context, session.save, ref: session.document);
+
+  Future<void> saveAs(BuildContext context) async {
     final typed = await askName(
       context,
       title: S.fileSave.t,
@@ -148,7 +158,8 @@ class DocumentMenu extends StatelessWidget {
     );
   }
 
-  Future<void> _open(BuildContext context, DocumentRef? known) async {
+  /// 「열기」: [known] (a recent file) or one the platform picks.
+  Future<void> open(BuildContext context, [DocumentRef? known]) async {
     final ref = known ?? await picker.pickOpen(context);
     if (ref == null || !context.mounted) return;
     await _run(context, () => session.openDocument(ref), ref: ref);
@@ -162,46 +173,73 @@ class DocumentMenu extends StatelessWidget {
       for (final r in session.recents)
         if (r.ref.location != doc?.location) r.ref,
     ];
-    return PopupMenuButton<void Function()>(
-      key: const Key('file-menu'),
-      tooltip: '',
-      popUpAnimationStyle: instant,
-      onSelected: (f) => f(),
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          key: const Key('file-new'),
-          value: () => unawaited(_run(context, session.startUntitled)),
-          child: MenuLine(icon: Icons.note_add_outlined, label: S.fileNew.t),
+    // 「저장」: now, past the autosave; an untitled document asks where
+    // first. Greyed with nothing unsaved.
+    final canSave = doc == null || session.dirty;
+    Widget item(
+      String key,
+      IconData icon,
+      String label,
+      VoidCallback? onPressed,
+    ) => MenuItemButton(
+      key: Key(key),
+      onPressed: onPressed,
+      child: MenuLine(icon: icon, label: label, enabled: onPressed != null),
+    );
+    return MenuAnchor(
+      menuChildren: [
+        item(
+          'file-new',
+          Icons.note_add_outlined,
+          S.fileNew.t,
+          () => unawaited(newDocument(context)),
         ),
-        PopupMenuItem(
-          key: const Key('file-open'),
-          value: () => unawaited(_open(context, null)),
-          child: MenuLine(
-            icon: browser
-                ? Icons.upload_file_outlined
-                : Icons.folder_open_outlined,
-            label: browser ? S.fileImport.t : S.fileOpen.t,
+        item(
+          'file-open',
+          browser ? Icons.upload_file_outlined : Icons.folder_open_outlined,
+          browser ? S.fileImport.t : S.fileOpen.t,
+          () => unawaited(open(context)),
+        ),
+        if (!browser)
+          item(
+            'file-save',
+            Icons.save_outlined,
+            S.fileSave.t,
+            canSave ? () => unawaited(saveNow(context)) : null,
           ),
+        item(
+          'file-save-as',
+          browser ? Icons.download_outlined : Icons.save_as_outlined,
+          browser ? S.fileExport.t : S.fileSaveAs.t,
+          () => unawaited(saveAs(context)),
         ),
-        PopupMenuItem(
-          key: const Key('file-save-as'),
-          value: () => unawaited(_saveAs(context)),
-          child: browser
-              ? MenuLine(icon: Icons.download_outlined, label: S.fileExport.t)
-              : MenuLine(
-                  icon: doc == null
-                      ? Icons.save_outlined
-                      : Icons.save_as_outlined,
-                  label: doc == null ? S.fileSave.t : S.fileSaveAs.t,
+        // The recent files, one step in; no line at all with none.
+        if (recents.isNotEmpty) ...[
+          const Divider(height: 1),
+          SubmenuButton(
+            key: const Key('file-recent'),
+            menuChildren: [
+              for (final (i, r) in recents.indexed)
+                item(
+                  'file-recent-$i',
+                  Icons.description_outlined,
+                  displayName(r),
+                  () => unawaited(open(context, r)),
                 ),
-        ),
-        if (recents.isNotEmpty) const PopupMenuDivider(),
-        for (final r in recents)
-          PopupMenuItem(
-            value: () => unawaited(_open(context, r)),
-            child: MenuLine(icon: Icons.history, label: displayName(r)),
+            ],
+            child: MenuLine(
+              icon: Icons.history_outlined,
+              label: S.recentFiles.t,
+            ),
           ),
+        ],
       ],
+      builder: (context, menu, child) => InkWell(
+        key: const Key('file-menu'),
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => menu.isOpen ? menu.close() : menu.open(),
+        child: child,
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(

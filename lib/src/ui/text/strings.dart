@@ -170,6 +170,7 @@ enum S {
   fileNew('New', '新規', '새로', 'Nouveau', '新建'),
   fileOpen('Open', '開く', '열기', 'Ouvrir', '打开'),
   fileSave('Save', '保存', '저장', 'Enregistrer', '保存'),
+  recentFiles('Recent files', '最近のファイル', '최근 파일', 'Fichiers récents', '最近的文件'),
   fileSaveAs('Save as', '名前を付けて保存', '다른 이름으로 저장', 'Enregistrer sous', '另存为'),
   fileExport(
     'Export to file',
