@@ -143,7 +143,11 @@ class DocumentMenu extends StatelessWidget {
   /// 「다른 이름으로 저장」. A short 「저장함」 after.
   Future<void> saveNow(BuildContext context) async {
     if (session.document == null) return saveAs(context);
-    final ok = await _run(context, session.save, ref: session.document);
+    final ok = await _run(
+      context,
+      () => session.save(force: true),
+      ref: session.document,
+    );
     if (ok && context.mounted) {
       showNotice(
         context,
@@ -219,20 +223,27 @@ class DocumentMenu extends StatelessWidget {
       child: MenuLine(icon: icon, label: label, note: note),
     );
     return MenuAnchor(
+      // Each recent row asked afresh whether it can still be reached
+      // (a cheap look, no read); the session's change redraws the flag.
+      onOpen: () {
+        for (final r in recents) {
+          unawaited(session.needsReconnect(r.ref));
+        }
+      },
       menuChildren: [
         item(
           'file-new',
           Icons.note_add_outlined,
           S.fileNew.t,
           () => unawaited(newDocument(context)),
-          action: ShortcutAction.newDocument,
+          action: ShortcutAction.fileNew,
         ),
         item(
           'file-open',
           browser ? Icons.upload_file_outlined : Icons.folder_open_outlined,
           browser ? S.fileImport.t : S.fileOpen.t,
           () => unawaited(open(context)),
-          action: ShortcutAction.open,
+          action: ShortcutAction.fileOpen,
         ),
         if (!browser)
           item(
@@ -240,14 +251,14 @@ class DocumentMenu extends StatelessWidget {
             Icons.save_outlined,
             S.fileSave.t,
             () => unawaited(saveNow(context)),
-            action: ShortcutAction.save,
+            action: ShortcutAction.fileSave,
           ),
         item(
           'file-save-as',
           browser ? Icons.download_outlined : Icons.save_as_outlined,
           browser ? S.fileExport.t : S.fileSaveAs.t,
           () => unawaited(saveAs(context)),
-          action: ShortcutAction.saveAs,
+          action: ShortcutAction.fileSaveAs,
         ),
         // The recent files, one step in; no line at all with none.
         if (recents.isNotEmpty) ...[

@@ -958,6 +958,10 @@ class _MenuSession implements DocumentSessionBase {
   final List<RecentDocument> recents;
 
   @override
+  Future<bool> needsReconnect(DocumentRef ref) async =>
+      recents.any((r) => r.ref == ref && r.needsReconnect);
+
+  @override
   Object? get lastSaveError => null;
 
   @override

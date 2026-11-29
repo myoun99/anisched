@@ -206,9 +206,20 @@ class _FakeSession implements DocumentSessionBase {
   final List<RecentDocument> recents;
 
   int saves = 0;
+  final forced = <bool>[];
+  final asked = <String>[];
 
   @override
-  Future<void> save() async => saves++;
+  Future<void> save({bool force = false}) async {
+    saves++;
+    forced.add(force);
+  }
+
+  @override
+  Future<bool> needsReconnect(DocumentRef ref) async {
+    asked.add(ref.location);
+    return false;
+  }
 
   @override
   Future<void> openDocument(DocumentRef ref) async {
@@ -270,6 +281,7 @@ void fileMenuTests() {
     await t.tap(find.byKey(const Key('file-save')));
     await t.pumpAndSettle();
     expect(clean.saves, 1, reason: 'one write with nothing changed');
+    expect(clean.forced, [true], reason: 'past the clean shortcut');
     expect(find.byKey(const Key('file-saved')), findsOneWidget);
     expect(find.text('저장함'), findsOneWidget);
 
@@ -289,18 +301,18 @@ void fileMenuTests() {
     expect(find.byKey(const Key('file-recent')), findsNothing);
 
     final now = DateTime(2026, 11, 29);
-    await _pumpMenu(
-      t,
-      _FakeSession(
-        document: _ref('일정'),
-        recents: [
-          (ref: _ref('일정'), openedAt: now, needsReconnect: false),
-          (ref: _ref('10월 정산'), openedAt: now, needsReconnect: false),
-          (ref: _ref('MV 콘티'), openedAt: now, needsReconnect: false),
-        ],
-      ),
+    final session = _FakeSession(
+      document: _ref('일정'),
+      recents: [
+        (ref: _ref('일정'), openedAt: now, needsReconnect: false),
+        (ref: _ref('10월 정산'), openedAt: now, needsReconnect: false),
+        (ref: _ref('MV 콘티'), openedAt: now, needsReconnect: false),
+      ],
     );
+    await _pumpMenu(t, session);
     expect(find.byKey(const Key('file-recent')), findsOneWidget);
+    // Opening the menu asks once per row shown whether it still reaches.
+    expect(session.asked, [_ref('10월 정산').location, _ref('MV 콘티').location]);
     // Not on the first step: one step in.
     expect(find.text('10월 정산'), findsNothing);
     await t.tap(find.byKey(const Key('file-recent')));

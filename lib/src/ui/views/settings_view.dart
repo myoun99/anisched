@@ -359,10 +359,10 @@ class _SettingsViewState extends State<SettingsView> {
         for (final (action, label) in [
           (ShortcutAction.undo, S.undo.t),
           (ShortcutAction.redo, S.redo.t),
-          (ShortcutAction.newDocument, S.fileNew.t),
-          (ShortcutAction.open, S.fileOpen.t),
-          (ShortcutAction.save, S.fileSave.t),
-          (ShortcutAction.saveAs, S.fileSaveAs.t),
+          (ShortcutAction.fileNew, S.fileNew.t),
+          (ShortcutAction.fileOpen, S.fileOpen.t),
+          (ShortcutAction.fileSave, S.fileSave.t),
+          (ShortcutAction.fileSaveAs, S.fileSaveAs.t),
         ])
           _ShortcutRow(action: action, label: label),
       ],

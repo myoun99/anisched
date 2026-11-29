@@ -557,10 +557,11 @@ class _AppShellState extends State<AppShell> {
     void run(Future<void> Function(BuildContext) job) =>
         unawaited(job(context));
     return {
-      ShortcutAction.newDocument: () => run(menu.newDocument),
-      ShortcutAction.open: () => run(menu.open),
-      ShortcutAction.save: () => run(menu.browser ? menu.saveAs : menu.saveNow),
-      ShortcutAction.saveAs: () => run(menu.saveAs),
+      ShortcutAction.fileNew: () => run(menu.newDocument),
+      ShortcutAction.fileOpen: () => run(menu.open),
+      ShortcutAction.fileSave: () =>
+          run(menu.browser ? menu.saveAs : menu.saveNow),
+      ShortcutAction.fileSaveAs: () => run(menu.saveAs),
     };
   }
 
