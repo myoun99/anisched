@@ -525,6 +525,7 @@ class PartDetails extends StatelessWidget {
           near: g.kickoffAt,
         ),
         trailing: [RoundBadge(g.dueRevision)],
+        length: spanLengthText(g.kickoffAt, g.dueAt),
       ),
       // The estimate's stretches, one pill a row, the head on the first;
       // a 「+」 after them adds another (its dates picked in turn).
@@ -547,6 +548,7 @@ class PartDetails extends StatelessWidget {
             S.pickPlanEnd.t,
             near: sp.start,
           ),
+          length: spanLengthText(sp.start, sp.end),
           trailing: [
             if (onRemoveSpan != null)
               _SpanRemove(

@@ -411,6 +411,12 @@ enum S {
     'A déjà ces étapes',
     '已有这些工序',
   ),
+  // A stretch's length, short (유저 2026-11-29): 2주2일 · 2週2日 · 2w 2d.
+  lenYears('{n}y', '{n}年', '{n}년', '{n} an', '{n}年'),
+  lenMonths('{n}mo', '{n}か月', '{n}개월', '{n} mois', '{n}个月'),
+  lenWeeks('{n}w', '{n}週', '{n}주', '{n} sem', '{n}周'),
+  lenDays('{n}d', '{n}日', '{n}일', '{n} j', '{n}天'),
+  lenTwo('{a} {b}', '{a}{b}', '{a}{b}', '{a} {b}', '{a}{b}'),
   skippedN('{n} skipped', '{n}件スキップ', '{n}개 건너뜀', '{n} ignorés', '跳过 {n} 个'),
   stage('Stage', '工程', '공정', 'Étape', '工序'),
   schedule('Schedule', '日程', '일정', 'Calendrier', '日程'),

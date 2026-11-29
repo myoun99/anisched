@@ -8,11 +8,7 @@ void main() {
   const red = Color(0xFFD1453B);
   const muted = Color(0xFF666B78);
   const rest = Color(0xFF3B78E0);
-  const marks = {
-    DayKind.rest: rest,
-    DayKind.off: rest,
-    DayKind.holiday: rest,
-  };
+  const marks = {DayKind.rest: rest, DayKind.off: rest, DayKind.holiday: rest};
   Color ink(DateTime d, DayKind kind, {bool today = false}) => dayLabelInk(
     d,
     today: today,
