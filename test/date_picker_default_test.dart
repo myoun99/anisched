@@ -91,17 +91,27 @@ void main() {
     expect(end.initialDate, day(DateTime.now()));
     await t.tap(find.text('OK'));
     await t.pump();
-    final h = store.partGroups().firstWhere((x) => x.key == g.key);
-    expect(day(h.planStartAt!), day(DateTime.now()));
-    expect(day(h.planEndAt!), day(DateTime.now()));
+    PartGroup now() => store.partGroups().firstWhere((x) => x.key == g.key);
+    final first = now().planSpans.single;
+    expect(day(first.start), day(DateTime.now()));
+    expect(day(first.end), day(DateTime.now()));
     expect(find.byKey(Key('span-work-${g.key}')), findsOneWidget);
-    // One stretch today: no 「+」 while it stands.
-    expect(find.byKey(Key('span-add-${g.key}')), findsNothing);
+    // Several stretches (data v23): the 「+」 stays; a second one's start
+    // opens on the first's end.
+    await t.tap(find.byKey(Key('span-add-${g.key}')));
+    await t.pump();
+    final second = t.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect(second.initialDate, day(first.end));
+    await t.tap(find.text('OK'));
+    await t.pump();
+    await t.tap(find.text('OK'));
+    await t.pump();
+    expect(now().planSpans, hasLength(2));
+    expect(find.byKey(Key('span-work-${g.key}-1')), findsOneWidget);
+    // The first's × takes only it away.
     await t.tap(find.byKey(Key('span-remove-${g.key}-0')));
     await t.pump();
-    final k = store.partGroups().firstWhere((x) => x.key == g.key);
-    expect(k.planStartAt, isNull);
-    expect(k.planEndAt, isNull);
-    expect(find.byKey(Key('span-add-${g.key}')), findsOneWidget);
+    expect(now().planSpans, hasLength(1));
+    expect(now().planSpans.single.id, isNot(first.id));
   });
 }

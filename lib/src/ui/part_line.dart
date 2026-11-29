@@ -430,15 +430,15 @@ class PartDetails extends StatelessWidget {
   /// Sets the user's own work start and end.
   /// The user's own estimate: its stretches of work, each a pill of its
   /// own (start → end, ×), then a 「+」 for another.
-  final List<EstimateSpan> spans;
+  final List<PlanSpan> spans;
 
-  /// One stretch's new dates; null keeps them fixed.
-  final void Function(int index, DateTime start, DateTime end)? onSpan;
+  /// One stretch's new dates (by its id); null keeps them fixed.
+  final void Function(int span, DateTime start, DateTime end)? onSpan;
 
   /// A new stretch; null hides the 「+」.
   final void Function(DateTime start, DateTime end)? onAddSpan;
 
-  /// Takes a stretch away; null hides the ×.
+  /// Takes a stretch away (by its id); null hides the ×.
   final ValueChanged<int>? onRemoveSpan;
 
   /// Long press on a cut: picks it for the bar's actions.
@@ -514,14 +514,14 @@ class PartDetails extends StatelessWidget {
           start: date(
             i == 0 ? 'details-plan-start' : 'details-plan-start-$i',
             sp.start,
-            onSpan == null ? null : (d) => onSpan!(i, d, sp.end),
+            onSpan == null ? null : (d) => onSpan!(sp.id, d, sp.end),
             S.pickPlanStart.t,
             near: sp.end,
           ),
           end: date(
             i == 0 ? 'details-plan-end' : 'details-plan-end-$i',
             sp.end,
-            onSpan == null ? null : (d) => onSpan!(i, sp.start, d),
+            onSpan == null ? null : (d) => onSpan!(sp.id, sp.start, d),
             S.pickPlanEnd.t,
             near: sp.start,
           ),
@@ -529,7 +529,7 @@ class PartDetails extends StatelessWidget {
             if (onRemoveSpan != null)
               _SpanRemove(
                 key: Key('span-remove-${g.key}-$i'),
-                onTap: () => onRemoveSpan!(i),
+                onTap: () => onRemoveSpan!(sp.id),
               ),
           ],
         ),
@@ -931,7 +931,9 @@ class UnitWiring {
     this.onDue,
     this.onKickoff,
     this.onPlan,
-    this.onClearPlan,
+    this.onSpan,
+    this.onAddSpan,
+    this.onRemoveSpan,
     this.onHold,
     this.revisionsOf,
     this.onEditRevision,
@@ -964,8 +966,11 @@ class UnitWiring {
   final void Function(PartGroup group, DateTime kickoff)? onKickoff;
   final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
 
-  /// Takes the unit's estimate away.
-  final void Function(PartGroup group)? onClearPlan;
+  /// The estimate's stretches: one's new dates, a new one for a unit,
+  /// one taken away (by id).
+  final void Function(int span, DateTime start, DateTime end)? onSpan;
+  final void Function(PartGroup group, DateTime start, DateTime end)? onAddSpan;
+  final ValueChanged<int>? onRemoveSpan;
   final void Function(PartGroup group)? onHold;
   final Future<List<DueRevision>> Function(PartGroup group)? revisionsOf;
   final void Function(PartGroup group, int revision, DateTime due)?
@@ -986,13 +991,10 @@ class UnitWiring {
       onDue: onDue == null ? null : (d) => onDue!(p, d),
       onTaskLongPress: sel?.toggleUnit,
       onKickoff: onKickoff == null ? null : (d) => onKickoff!(p, d),
-      spans: estimateSpans(p),
-      onSpan: onPlan == null ? null : (i, a, b) => onPlan!(p, a, b),
-      // One stretch today (data v23 brings more): the 「+」 while none.
-      onAddSpan: onPlan == null || estimateSpans(p).isNotEmpty
-          ? null
-          : (a, b) => onPlan!(p, a, b),
-      onRemoveSpan: onClearPlan == null ? null : (_) => onClearPlan!(p),
+      spans: p.planSpans,
+      onSpan: onSpan,
+      onAddSpan: onAddSpan == null ? null : (a, b) => onAddSpan!(p, a, b),
+      onRemoveSpan: onRemoveSpan,
       onHold: onHold == null ? null : () => onHold!(p),
       loadRevisions: revisionsOf == null || p.kind == GroupKind.noPart
           ? null
@@ -1006,16 +1008,6 @@ class UnitWiring {
     );
   }
 }
-
-/// One stretch of the user's own estimated work on a unit.
-typedef EstimateSpan = ({DateTime start, DateTime end});
-
-/// [g]'s estimated stretches, in order. Today a unit has at most one
-/// (its plan's start and end); data v23 brings several.
-List<EstimateSpan> estimateSpans(PartGroup g) => [
-  if ((g.planStartAt, g.planEndAt) case (final a?, final b?))
-    (start: a, end: b),
-];
 
 /// A stretch's ×: takes it away.
 class _SpanRemove extends StatelessWidget {

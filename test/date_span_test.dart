@@ -58,8 +58,13 @@ Future<void> open(WidgetTester t, AppView view, PartGroup g) async {
       of: find.byKey(Key('tl-bar-${g.key}')),
       matching: find.byKey(const Key('bar-tap')),
     ),
+    // A work bar is a stretch's (data v23): its span's key.
     _ => find.descendant(
-      of: find.byKey(Key('work-bar-${g.key}')),
+      of: find.byKey(
+        Key(
+          'work-bar-${g.planSpans.isEmpty ? g.key : 'span:${g.planSpans.first.id}'}',
+        ),
+      ),
       matching: find.byKey(const Key('bar-tap')),
     ),
   };
@@ -88,7 +93,7 @@ void main() {
         end: DateTime(2026, 11, 29, 23, 59),
       );
       await reload(t, store, view);
-      await open(t, view, g);
+      await open(t, view, store.partGroups().firstWhere((x) => x.key == g.key));
       final production = find.byKey(Key('span-production-${g.key}'));
       expect(production, findsOneWidget);
       expect(t.widget(production), isA<DateSpanPill>());

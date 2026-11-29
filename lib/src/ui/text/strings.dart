@@ -90,6 +90,14 @@ enum S {
   dashAsk('To do today', '今日の分', '오늘 할 컷', "À faire aujourd'hui", '今天要做'),
   dashHanded('Done today', '今日の完了', '오늘 완료', "Terminés aujourd'hui", '今天完成'),
   dashWorked('Worked today', '今日の作業', '오늘 작업', "Travail aujourd'hui", '今天工作'),
+  dashTodayPlan(
+    'Planned today',
+    '今日の作業予定',
+    '오늘 작업 예정',
+    "Prévu aujourd'hui",
+    '今天计划',
+  ),
+  dashPlanned('planned', '予定', '예정', 'prévu', '计划'),
   dashDue('Due soon', 'もうすぐ締切', '곧 마감', 'Bientôt dus', '即将截止'),
   dashAgenda(
     'Today · tomorrow',

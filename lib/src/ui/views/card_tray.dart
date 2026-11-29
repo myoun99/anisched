@@ -8,7 +8,6 @@ import '../format.dart';
 import '../instant.dart';
 import '../palette.dart';
 import '../sliding_row.dart';
-import '../part_line.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -29,7 +28,7 @@ List<PartGroup> trayCards(Iterable<PartGroup> groups) {
     for (final g in groups)
       if (!g.archived && cutsLeft(g) > 0) g,
   ];
-  int rank(PartGroup g) => estimateSpans(g).isEmpty ? 0 : 1;
+  int rank(PartGroup g) => g.planSpans.isEmpty ? 0 : 1;
   final far = DateTime(9999);
   open.sort((a, b) {
     final r = rank(a).compareTo(rank(b));

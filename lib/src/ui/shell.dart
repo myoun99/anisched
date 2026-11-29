@@ -886,27 +886,30 @@ class _AppShellState extends State<AppShell> {
   });
 
   /// A work bar's end dragged: the user's own start and end.
-  /// Takes [g]'s estimate away.
-  void _clearPlan(PartGroup g) => _write((store) {
-    if (g.kind == GroupKind.part) {
-      store.setPartPlan(g.partId!, g.stageId);
-    } else {
-      for (final t in g.tasks) {
-        store.setTaskPlan(t.id);
-      }
-    }
+  /// A stretch of [g]'s estimate, [start] to [end] (whole days), in
+  /// [lane] when given.
+  void _addSpan(PartGroup g, DateTime start, DateTime end, {int? lane}) =>
+      _write((store) {
+        final a = _startOf(start);
+        store.addPlanSpan(
+          g.key,
+          a,
+          _endOf(end.isBefore(a) ? start : end),
+          lane: lane,
+        );
+      });
+
+  void _updateSpan(int id, DateTime start, DateTime end) => _write((store) {
+    final a = _startOf(start);
+    store.updatePlanSpan(id, a, _endOf(end.isBefore(a) ? start : end));
   });
 
   void _plan(PartGroup g, DateTime start, DateTime end) =>
       _write((store) => _planIn(store, g, start, end));
 
-  /// A tray card dropped on a lane's day: its stretch there and its lane,
-  /// in one write (one undo).
+  /// A tray card dropped on a lane's day: a new stretch there.
   void _dropCard(PartGroup g, int lane, DateTime start, DateTime end) =>
-      _write((store) {
-        _planIn(store, g, start, end);
-        store.pinLane(g.key, lane);
-      });
+      _addSpan(g, start, end, lane: lane);
 
   void _planIn(
     CatalogueStore store,
@@ -969,7 +972,11 @@ class _AppShellState extends State<AppShell> {
       onHold: writable ? (g) => unawaited(_toggleHold(g.tasks)) : null,
       onKickoff: writable ? _setKickoff : null,
       onPlan: writable ? _plan : null,
-      onClearPlan: writable ? _clearPlan : null,
+      onSpan: writable ? _updateSpan : null,
+      onAddSpan: writable ? _addSpan : null,
+      onRemoveSpan: writable
+          ? (id) => _write((s) => s.deletePlanSpan(id))
+          : null,
       revisionsOf: widget.reader == null ? null : _revisions,
       onEditRevision: writable ? _editRevision : null,
       onAddCuts: writable ? (g) => unawaited(_addCuts(g)) : null,

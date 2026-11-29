@@ -1,6 +1,5 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
-import 'package:anisched/src/ui/part_line.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/card_tray.dart';
@@ -65,7 +64,7 @@ void main() {
       }
       // The first card offered: one with no estimate yet.
       final g = trayCards(store.partGroups()).first;
-      expect(estimateSpans(g), isEmpty);
+      expect(g.planSpans, isEmpty);
       final chip = find.byKey(Key('tray-chip-${g.key}'));
       expect(chip, findsOneWidget);
       // Lane 1's third day column.
@@ -82,15 +81,12 @@ void main() {
       await t.pump();
       await gesture.up();
       await t.pump();
+      // A new stretch from that day, in that lane.
       final h = store.partGroups().firstWhere((x) => x.key == g.key);
-      final start = window.dayAt(2);
-      expect(day(h.planStartAt!), day(start));
-      expect(h.planEndAt!.isBefore(h.planStartAt!), isFalse);
-      final pin = store.db.select(
-        'SELECT lane FROM lane_pins WHERE group_key = ?;',
-        [g.key],
-      );
-      expect(pin.single['lane'], 1);
+      final span = h.planSpans.single;
+      expect(day(span.start), day(window.dayAt(2)));
+      expect(span.end.isBefore(span.start), isFalse);
+      expect(span.lane, 1);
     });
   }
 }
