@@ -5,6 +5,7 @@ import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/card_tray.dart';
 import 'package:anisched/src/ui/views/chart.dart';
+import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -74,12 +75,22 @@ void main() {
       await t.pump();
       final tray = t.getRect(find.byKey(const Key('card-tray')));
       final board = t.getRect(find.byType(ChartBoard));
-      // Over the board; under it on a phone.
-      if (size.width < 600) {
-        expect(tray.top, greaterThanOrEqualTo(board.bottom - 0.5));
-      } else {
-        expect(tray.bottom, lessThanOrEqualTo(board.top + 0.5));
-      }
+      // Right under the toolbar, over the board, on every screen.
+      final bar = t.getRect(find.byType(ViewToolbar));
+      expect(tray.top, closeTo(bar.bottom, 0.5));
+      expect(tray.bottom, lessThanOrEqualTo(board.top + 0.5));
+      // Its button is the first tool, with its word, filled while open.
+      final button = t.widget<ToolbarButton>(
+        find.byKey(const Key('tray-toggle')),
+      );
+      expect(button.selected, isTrue);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tray-toggle')),
+          matching: find.text('카드'),
+        ),
+        findsOneWidget,
+      );
       // The first card offered: one with no estimate yet.
       final g = trayCards(store.partGroups()).first;
       expect(g.planSpans, isEmpty);
@@ -93,7 +104,7 @@ void main() {
       final target = Offset(ruler.left + dw * 2.5, lane.center.dy);
       final gesture = await t.startGesture(t.getCenter(chip));
       // Up or down first: sideways would slide the tray.
-      await gesture.moveBy(Offset(0, size.width < 600 ? -30 : 30));
+      await gesture.moveBy(const Offset(0, 30));
       await t.pump();
       await gesture.moveTo(target);
       await t.pump();

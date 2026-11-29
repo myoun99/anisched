@@ -479,10 +479,8 @@ class _SettingsViewState extends State<SettingsView> {
           child: LayoutBuilder(
             builder: (context, box) {
               const gap = 16.0;
-              final two = box.maxWidth >= 1000;
-              final colWidth = two
-                  ? ((box.maxWidth - 36 - gap) / 2).clamp(0.0, 540.0)
-                  : (box.maxWidth - 36).clamp(0.0, 560.0);
+              // One column on every screen (유저 2026-11-29).
+              final colWidth = (box.maxWidth - 36).clamp(0.0, 560.0);
               Widget column(List<Widget> gs) => SizedBox(
                 width: colWidth,
                 child: Column(
@@ -496,17 +494,7 @@ class _SettingsViewState extends State<SettingsView> {
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
                 child: Align(
                   alignment: Alignment.topCenter,
-                  child: two
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: gap,
-                          children: [
-                            column([display, restDays, workLines]),
-                            column([notation, pay, keys, ?storage]),
-                          ],
-                        )
-                      : column(groups),
+                  child: column(groups),
                 ),
               );
             },

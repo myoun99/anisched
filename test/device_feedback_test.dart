@@ -104,17 +104,26 @@ void main() {
     expect(r.left, greaterThanOrEqualTo(0), reason: key);
   }
 
-  for (final size in const [Size(390, 844), Size(844, 390)]) {
-    testWidgets('a phone shows submit, ⋯ and ✕ at $size', (t) async {
+  // Every pick action by its name on every screen (유저 2026-11-29:
+  // nothing hidden behind ⋯ on a phone): a narrow bar slides sideways.
+  for (final size in const [Size(390, 844), Size(844, 390), Size(1280, 800)]) {
+    testWidgets('at $size every pick action is on the bar', (t) async {
       await pumpShell(t, size);
       expect(find.byKey(const Key('pick-clear')), findsNothing);
       await pickOne(t);
+      expect(find.byKey(const Key('pick-more')), findsNothing);
       for (final key in const [
         'picked-count',
+        'apply-in_progress',
         'apply-submitted',
-        'pick-more',
+        'apply-retake',
+        'pick-hold',
+        'pick-drop',
         'pick-clear',
       ]) {
+        expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+        await t.ensureVisible(find.byKey(Key(key)));
+        await t.pump();
         onBar(t, size, key);
       }
       expect(find.text('완료'), findsWidgets);
@@ -122,18 +131,13 @@ void main() {
     });
   }
 
-  testWidgets('phone upright: ⋯ holds the rest, by name, and acts', (t) async {
+  testWidgets('phone upright: a far action slides in and acts', (t) async {
     final store = await pumpShell(t, const Size(390, 844));
     final g = store.partGroups().firstWhere((g) => g.inHand > 0);
     await t.longPress(find.byKey(Key('line-${g.key}')).first);
     await t.pump();
-    expect(find.byKey(const Key('apply-in_progress')), findsNothing);
-    expect(find.byKey(const Key('pick-drop')), findsNothing);
-    await t.tap(find.byKey(const Key('pick-more')));
+    await t.ensureVisible(find.byKey(const Key('apply-retake')));
     await t.pump();
-    for (final name in const ['작업중', '리테이크', '받음']) {
-      expect(find.text(name), findsOneWidget, reason: name);
-    }
     await t.tap(find.byKey(const Key('apply-retake')));
     await t.pump();
     await t.pump();
@@ -141,28 +145,6 @@ void main() {
         .partGroups(includeDone: true)
         .firstWhere((x) => x.key == g.key);
     expect(after.tasks.every((x) => x.status == TaskStatus.retake), isTrue);
-    expect(find.byKey(const Key('pick-more')), findsNothing);
-    expect(t.takeException(), isNull);
-  });
-
-  // Fifteen actions now (the cut tools joined): a wide desktop window
-  // holds them all; a 1440 one sends the last under ⋯.
-  testWidgets('a wide desktop shows every action by name, no ⋯', (t) async {
-    const size = Size(2560, 1000);
-    await pumpShell(t, size);
-    await pickOne(t);
-    for (final key in const [
-      'picked-count',
-      'apply-in_progress',
-      'apply-submitted',
-      'pick-hold',
-      'pick-drop',
-      'pick-clear',
-    ]) {
-      onBar(t, size, key);
-    }
-    expect(find.byKey(const Key('pick-more')), findsNothing);
-    expect(find.text('완료'), findsWidgets);
     expect(t.takeException(), isNull);
   });
 

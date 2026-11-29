@@ -5,7 +5,6 @@ import '../models/progress.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'fit_text.dart';
-import 'text/strings.dart';
 
 extension StatusColor on AppColors {
   Color of(TaskStatus s) => switch (s) {
@@ -345,7 +344,12 @@ class ToolbarButton extends StatelessWidget {
     this.enabled = true,
     this.dropdown = false,
     this.icon,
+    this.showLabel = false,
   });
+
+  /// The words after the [icon] too (a tool that must be found at a
+  /// glance, the card tray's).
+  final bool showLabel;
 
   /// The words; with an [icon], only its tooltip (toolbars speak in
   /// icons — the user's rule).
@@ -367,31 +371,29 @@ class ToolbarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final small = CompactTools.of(context);
     final body = DecoratedBox(
       decoration: BoxDecoration(
         color: selected ? c.selected : c.panel,
         border: Border.all(color: selected ? c.selected : c.line),
-        borderRadius: BorderRadius.circular(small ? 6 : 8),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: SizedBox(
-        height: small ? CompactTools.size : 34,
-        width: small && icon != null ? CompactTools.size : null,
+        height: 34,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: icon == null ? 12 : (small ? 0 : 7),
+            horizontal: icon == null || showLabel ? 10 : 7,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 5,
             children: [
               if (icon case final i?)
                 Icon(
                   i,
-                  size: small ? CompactTools.icon : 20,
+                  size: 20,
                   color: !enabled ? c.faint : (selected ? null : c.muted),
-                )
-              else
+                ),
+              if (icon == null || showLabel)
                 Text(label, style: enabled ? null : TextStyle(color: c.faint)),
               if (dropdown && icon == null)
                 Icon(Icons.arrow_drop_down, size: 20, color: c.muted),
@@ -407,110 +409,10 @@ class ToolbarButton extends StatelessWidget {
             onTap: onTap,
             child: body,
           );
-    return icon == null ? tapped : Tooltip(message: label, child: tapped);
+    return icon == null || showLabel
+        ? tapped
+        : Tooltip(message: label, child: tapped);
   }
-}
-
-/// Tools drawn small and square ([size]), icons only: a chart's tools in
-/// the corner over its row names ([CornerTools]).
-class CompactTools extends InheritedWidget {
-  const CompactTools({super.key, required super.child});
-
-  static const size = 28.0;
-  static const icon = 17.0;
-  static const gap = 4.0;
-
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<CompactTools>() != null;
-
-  @override
-  bool updateShouldNotify(CompactTools old) => false;
-}
-
-/// A chart's tools in the corner over its row names, in place of a
-/// toolbar row (유저 2026-11-29): its basis small at the top, then the
-/// tools as small squares, row after row, right-aligned; what does not
-/// fit goes behind a ⋯ that opens the rest.
-class CornerTools extends StatelessWidget {
-  const CornerTools({super.key, required this.tools, this.basis});
-
-  final List<Widget> tools;
-  final ToolbarBasis? basis;
-
-  static const _basisHeight = 12.0;
-
-  @override
-  Widget build(BuildContext context) {
-    const s = CompactTools.size;
-    const gap = CompactTools.gap;
-    return CompactTools(
-      child: Padding(
-        key: const Key('corner-tools'),
-        padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (basis case final b?) SizedBox(height: _basisHeight, child: b),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final cols = ((box.maxWidth + gap) / (s + gap)).floor();
-                  final rows = ((box.maxHeight + gap) / (s + gap)).floor();
-                  final room = cols < 1 || rows < 1 ? 1 : cols * rows;
-                  final fits = tools.length <= room;
-                  final shown = fits ? tools : tools.take(room - 1).toList();
-                  final rest = fits ? const <Widget>[] : tools.skip(room - 1);
-                  return Align(
-                    alignment: Alignment.bottomRight,
-                    child: Wrap(
-                      key: const Key('view-toolbar'),
-                      alignment: WrapAlignment.end,
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        ...shown,
-                        if (rest.isNotEmpty) _More(rest.toList()),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The corner's ⋯: the tools that did not fit, in a small panel.
-class _More extends StatelessWidget {
-  const _More(this.tools);
-
-  final List<Widget> tools;
-
-  @override
-  Widget build(BuildContext context) => MenuAnchor(
-    menuChildren: [
-      CompactTools(
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Wrap(
-            spacing: CompactTools.gap,
-            runSpacing: CompactTools.gap,
-            children: tools,
-          ),
-        ),
-      ),
-    ],
-    builder: (context, menu, _) => ToolbarButton(
-      key: const Key('corner-more'),
-      label: S.more.t,
-      icon: Icons.more_horiz,
-      selected: menu.isOpen,
-      onTap: () => menu.isOpen ? menu.close() : menu.open(),
-    ),
-  );
 }
 
 /// The row of controls above a view's list, at its right end (tools sit
@@ -572,18 +474,14 @@ class ToolbarBasis extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final small = CompactTools.of(context);
     return Row(
       key: const Key('toolbar-basis'),
       mainAxisSize: MainAxisSize.min,
-      spacing: small ? 3 : 5,
+      spacing: 5,
       children: [
-        Icon(icon, size: small ? 11 : 15, color: c.muted),
+        Icon(icon, size: 15, color: c.muted),
         Flexible(
-          child: FitText(
-            text,
-            style: TextStyle(fontSize: small ? 10 : 12, color: c.muted),
-          ),
+          child: FitText(text, style: TextStyle(fontSize: 12, color: c.muted)),
         ),
       ],
     );

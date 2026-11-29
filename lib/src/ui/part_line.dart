@@ -23,16 +23,34 @@ const lineInset = 14.0;
 const _progressW = 112.0;
 const _signalW = 100.0;
 
-/// What today asks of a unit (「3/day」): wide lines only; a narrow one
-/// shows it in its opened details.
+/// What today asks of a unit (「3/day」).
 const _perDayW = 64.0;
 
-/// The client column: a chip on wide lines, its square on narrow ones.
+/// The client column: its chip.
 const _clientW = 104.0;
-const _clientNarrowW = 28.0;
 
-/// Lines narrower than this show the client as its square only.
+/// Lines narrower than this squeeze their columns (every column stays, on
+/// every screen: 유저 2026-11-29, 「폰이라고 다르게 하지 않음」).
 const _narrowLine = 560.0;
+
+/// A line's column widths: full, or squeezed under [_narrowLine].
+typedef _Cols = ({
+  double progress,
+  double bar,
+  double perDay,
+  double client,
+  double signal,
+});
+
+_Cols _colsFor(double width) => width >= _narrowLine
+    ? (
+        progress: _progressW,
+        bar: 40,
+        perDay: _perDayW,
+        client: _clientW,
+        signal: _signalW,
+      )
+    : (progress: 64, bar: 22, perDay: 40, client: 58, signal: 60);
 const _tabular = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
 class PartHeader extends StatelessWidget {
@@ -50,35 +68,41 @@ class PartHeader extends StatelessWidget {
       child: SizedBox(
         height: 30,
         child: LayoutBuilder(
-          builder: (context, box) => Row(
-            children: [
-              const SizedBox(width: lineInset),
-              Expanded(child: Text(S.title.t, style: style)),
-              SizedBox(
-                width: _progressW,
-                child: Text(S.progress.t, style: style),
-              ),
-              if (box.maxWidth >= _narrowLine)
+          builder: (context, box) {
+            final cols = _colsFor(box.maxWidth);
+            return Row(
+              children: [
+                const SizedBox(width: lineInset),
+                Expanded(child: FitText(S.title.t, style: style)),
                 SizedBox(
-                  width: _perDayW,
-                  child: Text(
+                  width: cols.progress,
+                  child: FitText(S.progress.t, style: style),
+                ),
+                SizedBox(
+                  width: cols.perDay,
+                  child: FitText(
                     S.perDay.t,
                     style: style,
                     textAlign: TextAlign.right,
                   ),
                 ),
-              if (box.maxWidth >= _narrowLine) const SizedBox(width: 10),
-              SizedBox(
-                width: _clientW,
-                child: Text(S.client.t, style: style),
-              ),
-              SizedBox(
-                width: _signalW,
-                child: Text(S.due.t, style: style, textAlign: TextAlign.right),
-              ),
-              const SizedBox(width: 14),
-            ],
-          ),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: cols.client,
+                  child: FitText(S.client.t, style: style),
+                ),
+                SizedBox(
+                  width: cols.signal,
+                  child: FitText(
+                    S.due.t,
+                    style: style,
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+                const SizedBox(width: 14),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -151,7 +175,7 @@ class PartLine extends StatelessWidget {
       // tell it is open (a tap opens and closes it).
       Picked.none => expanded ? c.panelAlt : (selected ? c.hover : c.panel),
     };
-    Widget lineOf(bool wide) => Material(
+    Widget lineOf(_Cols cols) => Material(
       color: fill,
       child: InkWell(
         key: Key('line-${b?.key ?? g.key}'),
@@ -171,22 +195,21 @@ class PartLine extends StatelessWidget {
                   const SizedBox(width: lineInset),
                   Expanded(child: _title(c, b)),
                   SizedBox(
-                    width: wide ? _progressW : 70,
-                    child: _progressCell(c, b, wide),
+                    width: cols.progress,
+                    child: _progressCell(c, b, cols.bar),
                   ),
-                  if (wide)
-                    SizedBox(
-                      key: Key('per-day-${b?.key ?? g.key}'),
-                      width: _perDayW,
-                      child: FitText(
-                        perDayText(signals?.pace),
-                        textAlign: TextAlign.right,
-                        style: TextStyle(color: c.muted),
-                      ),
-                    ),
-                  if (wide) const SizedBox(width: 10),
                   SizedBox(
-                    width: wide ? _clientW : _clientNarrowW,
+                    key: Key('per-day-${b?.key ?? g.key}'),
+                    width: cols.perDay,
+                    child: FitText(
+                      perDayText(signals?.pace),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(color: c.muted),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: cols.client,
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: client == null
@@ -194,14 +217,13 @@ class PartLine extends StatelessWidget {
                           : ClientChip(
                               client!,
                               key: Key('client-${b?.key ?? g.key}'),
-                              compact: !wide,
                             ),
                     ),
                   ),
                   // Only the D label opens the date picker; the rest of the
                   // slot belongs to the line (open / pick).
                   SizedBox(
-                    width: wide ? _signalW : 66,
+                    width: cols.signal,
                     height: 40,
                     child: Align(
                       alignment: Alignment.centerRight,
@@ -217,7 +239,7 @@ class PartLine extends StatelessWidget {
       ),
     );
     final line = LayoutBuilder(
-      builder: (context, box) => lineOf(box.maxWidth >= _narrowLine),
+      builder: (context, box) => lineOf(_colsFor(box.maxWidth)),
     );
     final fade =
         dimmed ||
@@ -275,12 +297,12 @@ class PartLine extends StatelessWidget {
   }
 
   /// The progress bar(s), handed / all, and the hold mark.
-  Widget _progressCell(AppColors c, UnitBundle? b, bool wide) {
+  Widget _progressCell(AppColors c, UnitBundle? b, double bar) {
     final g = group;
     return Row(
       spacing: 5,
       children: [
-        SizedBox(width: wide ? 40 : 26, child: _progress(b)),
+        SizedBox(width: bar, child: _progress(b)),
         Flexible(
           child: Text(
             b == null ? '${g.handed}/${g.total}' : '${b.handed}/${b.total}',

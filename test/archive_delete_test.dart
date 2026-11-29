@@ -31,11 +31,11 @@ Future<CatalogueStore> pumpShell(WidgetTester t, {Size? size}) async {
 }
 
 /// A picked-task action, from the bar or from ⋯ when it did not fit.
+/// Taps a pick action: every one is on the bar, slid into sight if the
+/// screen is narrow (유저 2026-11-29: nothing behind ⋯).
 Future<void> act(WidgetTester t, String key) async {
-  if (find.byKey(Key(key)).evaluate().isEmpty) {
-    await t.tap(find.byKey(const Key('pick-more')));
-    await t.pump();
-  }
+  await t.ensureVisible(find.byKey(Key(key)));
+  await t.pump();
   await t.tap(find.byKey(Key(key)));
   await t.pump();
   await t.pump();
@@ -99,13 +99,9 @@ void main() {
       reason: 'archived cards show faded',
     );
     await pick(t, g);
-    await t.tap(find.byKey(const Key('pick-more')));
-    await t.pump();
     expect(find.text('되돌리기'), findsOneWidget);
     expect(find.text('완전 삭제'), findsOneWidget);
-    await t.tap(find.byKey(const Key('pick-archive')));
-    await t.pump();
-    await t.pump();
+    await act(t, 'pick-archive');
     expect(store.partGroups().where((x) => x.key == g.key), hasLength(1));
   });
 

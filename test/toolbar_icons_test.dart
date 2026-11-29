@@ -41,25 +41,26 @@ void main() {
             ),
           );
           await t.pump();
-          // The charts' running views keep their tools in the board's
-          // corner, not a toolbar row (유저 2026-11-29).
-          final corner = view != AppView.list && !month;
-          expect(
-            find.byType(ViewToolbar),
-            corner ? findsNothing : findsOneWidget,
-          );
-          expect(
-            find.byType(CornerTools),
-            corner ? findsOneWidget : findsNothing,
-          );
+          // Every view's tools sit in one toolbar row (유저 2026-11-29).
+          expect(find.byType(ViewToolbar), findsOneWidget);
           // The tools themselves (the chart's basis label on the left is
           // words by design, 유저 2026-11-28).
           final bar = find.byKey(const Key('view-toolbar'));
           expect(bar, findsOneWidget);
-          expect(
-            find.descendant(of: bar, matching: find.byType(Text)),
-            findsNothing,
-          );
+          // One word by design: the work tab's card tray, which the user
+          // could not find as a bare icon (2026-11-29).
+          bool tray(Element e) => find
+              .ancestor(
+                of: find.byWidget(e.widget),
+                matching: find.byKey(const Key('tray-toggle')),
+              )
+              .evaluate()
+              .isNotEmpty;
+          final words = find
+              .descendant(of: bar, matching: find.byType(Text))
+              .evaluate()
+              .where((e) => !tray(e));
+          expect(words, isEmpty);
           // Words drawn any other way (icons are glyphs of their font).
           expect(
             find.descendant(
@@ -68,7 +69,8 @@ void main() {
                 (w) =>
                     w is RichText &&
                     w.text.style?.fontFamily != 'MaterialIcons' &&
-                    w.text.toPlainText().trim().isNotEmpty,
+                    w.text.toPlainText().trim().isNotEmpty &&
+                    w.text.toPlainText() != '카드',
               ),
             ),
             findsNothing,

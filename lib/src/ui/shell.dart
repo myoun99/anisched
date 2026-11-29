@@ -1282,7 +1282,7 @@ class _TopBar extends StatelessWidget {
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
         const SizedBox(width: 10),
-        if (title != null && !(picking && narrow))
+        if (title != null)
           ConstrainedBox(
             // The name never takes the tools' room.
             constraints: BoxConstraints(maxWidth: box.maxWidth * 0.3),
