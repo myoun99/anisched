@@ -129,7 +129,7 @@ void main() {
       );
     });
 
-    testWidgets('제출 pauses, the cut stays (2026-11-28 유저: 완료와 제출 합침)', (
+    testWidgets('완료 pauses, the cut stays (유저 2026-11-28/29: one state, 완료)', (
       t,
     ) async {
       final (store, timer, id) = await pick(t);
