@@ -616,4 +616,4 @@ class _WorkViewState extends State<WorkView> {
 /// 「별빛 정류장 #07 · 원화 · 4 cut」.
 String workBarLabel(PartGroup g) =>
     '${g.workTitle} ${g.episodeNumber} · ${stageText(g.stageName)} · '
-    '${g.kind == GroupKind.storyboard ? groupCount(g) : '${g.total} cut'}';
+    '${g.kind == GroupKind.items ? groupCount(g) : '${g.total} cut'}';

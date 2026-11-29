@@ -2,6 +2,7 @@
 /// writes that turn it into a part, cuts and tasks.
 library;
 
+import '../models/catalogue.dart';
 import '../models/cut_numbers.dart';
 import '../models/number_style.dart';
 import '../services/catalogue_store.dart';
@@ -399,5 +400,60 @@ Registered register(CatalogueStore store, RegistrationDraft d) {
   }
   return (tasks: tasks, skipped: skipped);
 }
+
+/// Registering work that is not per cut (유저 2026-11-29): the named
+/// items of one stage in one episode — 콘티 (A파트 콘티 · B파트 콘티), the
+/// characters of 캐릭터디자인.
+class ItemDraft {
+  ItemDraft({
+    required this.workId,
+    required this.episodeId,
+    required this.stage,
+    required this.labels,
+    this.kickoffAt,
+    this.dueAt,
+  });
+
+  final int workId;
+  final int episodeId;
+
+  /// The stage's name; made (as an item stage) when the work lacks it.
+  final String stage;
+
+  /// One item per line, in order; blank lines are left out.
+  final List<String> labels;
+  final DateTime? kickoffAt;
+  final DateTime? dueAt;
+}
+
+/// Saves [d]: an item and its task per label, each with the kickoff
+/// (today when none) and deadline. A label the episode × stage already
+/// has with work, or that comes twice, is skipped and named back; an
+/// existing item without work is given it.
+Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
+  final found = store.stages(d.workId).where((s) => s.name == d.stage);
+  final stage = found.isEmpty
+      ? store.addStage(d.workId, d.stage)
+      : found.first.id;
+  if (found.isEmpty) store.setStageKind(stage, StageKind.item);
+  final have = {for (final i in store.items(d.episodeId, stage)) i.label: i};
+  final seen = <String>{};
+  final tasks = <int>[];
+  final skipped = <String>[];
+  for (final raw in d.labels) {
+    final label = raw.trim();
+    if (label.isEmpty) continue;
+    final known = have[label];
+    if (!seen.add(label) || (known?.hasWork ?? false)) {
+      skipped.add(label);
+      continue;
+    }
+    final item = known?.id ?? store.addItem(d.episodeId, stage, label);
+    final task = store.addTask(stage, itemId: item, dueAt: d.dueAt);
+    store.setTaskKickoff(task, d.kickoffAt ?? store.clock());
+    tasks.add(task);
+  }
+  return (tasks: tasks, skipped: skipped);
+});
 
 String _defaultKey(String name) => parseCutInput(name, defaultCutStyle);

@@ -100,7 +100,7 @@ Map<String, int> totalsByCurrency(Iterable<PartGroup> groups) {
   return out;
 }
 
-/// 「B파트」, 「파트 없음」 for an episode's loose cuts, or a storyboard's label.
+/// 「B파트」, 「파트 없음」 for an episode's loose cuts, or the items' labels.
 ///
 /// Every screen names a unit through this one function. A part-less unit
 /// reads as its cut range (C001~C050, C060~C102) — 「파트 없음」 told
@@ -108,27 +108,28 @@ Map<String, int> totalsByCurrency(Iterable<PartGroup> groups) {
 String groupTitle(PartGroup g) => switch (g.kind) {
   GroupKind.part => S.partTitle.f({'p': g.partLabel}),
   GroupKind.noPart => g.cutsLabel.isEmpty ? S.noPart.t : g.cutsLabel,
-  GroupKind.storyboard => g.storyboardLabel ?? S.storyboard.t,
+  GroupKind.items =>
+    g.itemLabels.isEmpty ? S.storyboard.t : g.itemLabels.join(', '),
 };
 
 /// The small line under a unit's name: its part and cut range (「A파트 ·
-/// C012~C021」); a part-less unit's cut range alone; a storyboard's label.
+/// C012~C021」); a part-less unit's cut range alone; the items' labels.
 String partCutsLine(PartGroup g) => switch (g.kind) {
   GroupKind.part =>
     g.cutsLabel.isEmpty ? groupTitle(g) : '${groupTitle(g)} · ${g.cutsLabel}',
   GroupKind.noPart => g.cutsLabel,
-  GroupKind.storyboard => groupTitle(g),
+  GroupKind.items => groupTitle(g),
 };
 
 /// Cuts not yet submitted ([PartGroup.toSubmit]): 「3 cut」, or 「1건」
-/// for a storyboard.
-String cutsLeftLabel(PartGroup g) => g.kind == GroupKind.storyboard
+/// for items.
+String cutsLeftLabel(PartGroup g) => g.kind == GroupKind.items
     ? S.items.f({'n': g.toSubmit})
     : '${g.toSubmit} cut';
 
-/// 「4컷」 for cuts, 「1건」 for a storyboard.
+/// 「4컷」 for cuts, 「2건」 for items.
 String groupCount(PartGroup g) =>
-    g.kind == GroupKind.storyboard ? S.items.f({'n': 1}) : '${g.total} cut';
+    g.kind == GroupKind.items ? S.items.f({'n': g.total}) : '${g.total} cut';
 
 /// The document's episode style (#·2 by default), kept current by the
 /// shell; [episodeShown] reads it.
@@ -139,8 +140,8 @@ final episodeStyle = ValueNotifier<NumberStyle>(defaultEpisodeStyle);
 String episodeShown(String typed) =>
     shownNumber(storedNumber(typed, episodeStyle.value), episodeStyle.value);
 
-/// A task's own name: its cut number or storyboard label.
-String taskLabel(TaskRow t) => t.cutNumber ?? t.storyboardLabel ?? '';
+/// A task's own name: its cut number or item label.
+String taskLabel(TaskRow t) => t.cutNumber ?? t.itemLabel ?? '';
 
 /// The deadline signal as one label; only [DueLate] stands out.
 ({String text, bool late, bool quiet}) dueSignalLabel(DueSignal s) =>

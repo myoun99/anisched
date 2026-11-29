@@ -45,6 +45,11 @@ class CatalogueStore {
       'WHERE preset_id = ? ORDER BY position;',
       [workId, presetId ?? defaultPresetId()],
     );
+    for (final s in stages(workId)) {
+      if (defaultStageKind(s.name) == StageKind.item) {
+        setStageKind(s.id, StageKind.item);
+      }
+    }
     return workId;
   });
 
@@ -1114,7 +1119,7 @@ WHERE id = ?10;''',
           part: part,
           stage: int.parse(st),
         );
-      case ['nopart', final e, final st]:
+      case ['nopart' || 'items', final e, final st]:
         place = (episode: int.parse(e), part: null, stage: int.parse(st));
       default:
         throw ArgumentError.value(card, 'card', 'not a part or episode card');
@@ -1160,12 +1165,18 @@ WHERE id = ?10;''',
     return out;
   }
 
+  /// The card key of an episode × stage: the items of an `item` stage
+  /// (`items:E:S`), else the part-less cuts (`nopart:E:S`).
+  static String _episodeCard(Object? kind, Object? episode, Object? stage) =>
+      kind == 'item' ? 'items:$episode:$stage' : 'nopart:$episode:$stage';
+
   List<EventRow> _events(DateTime from, DateTime to, {required bool cards}) {
     final rows = db.select(
       '''
 SELECT ev.id, ev.episode_id, ev.part_id, ev.stage_id, ev.day, ev.time_min,
-       ev.title, ev.note, ev.rest
+       ev.title, ev.note, ev.rest, st.kind
 FROM events ev LEFT JOIN episodes e ON e.id = ev.episode_id
+LEFT JOIN work_stages st ON st.id = ev.stage_id
 LEFT JOIN works w ON w.id = e.work_id
 LEFT JOIN parts p ON p.id = ev.part_id
 WHERE ev.day >= ?1 AND ev.day < ?2
@@ -1183,7 +1194,7 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
           episodeId: r['episode_id'] as int?,
           card: switch ((r['stage_id'], r['part_id'])) {
             (null, _) => null,
-            (final s, null) => 'nopart:${r['episode_id']}:$s',
+            (final s, null) => _episodeCard(r['kind'], r['episode_id'], s),
             (final s, final p) => 'part:$p:$s',
           },
           date: _dayOf(r['day'] as String),
@@ -1669,7 +1680,7 @@ ORDER BY i.started_at;''',
   /// revisions, the timer target; and, for a unit (part × stage, …) left
   /// with no task, its deadline, plan, kickoff, hold, lane pin and place
   /// in the order. A cut left with no task goes too, then a part with no
-  /// cut, an episode with no cut or storyboard, a work with no episode —
+  /// cut, an episode with no cut or item, a work with no episode —
   /// no empty shells. Clients stay. Archived tasks count as tasks: what
   /// still has one stays.
   void deleteTasks(Iterable<int> ids) => _transaction(() {
@@ -1681,8 +1692,10 @@ ORDER BY i.started_at;''',
     }
     // The units the tasks belonged to, read before the tasks go.
     final units = db.select(
-      'SELECT t.id, t.stage_id, t.storyboard_id, c.part_id, c.episode_id '
-      'FROM tasks t LEFT JOIN cuts c ON c.id = t.cut_id WHERE t.id $_inJson;',
+      'SELECT t.id, t.stage_id, t.item_id, c.part_id, '
+      'COALESCE(c.episode_id, i.episode_id) AS episode_id FROM tasks t '
+      'LEFT JOIN cuts c ON c.id = t.cut_id '
+      'LEFT JOIN items i ON i.id = t.item_id WHERE t.id $_inJson;',
       [plan.tasks],
     );
     for (final table in const ['work_intervals', 'retakes', 'due_revisions']) {
@@ -1693,18 +1706,22 @@ ORDER BY i.started_at;''',
       final stage = u['stage_id'] as int;
       final part = u['part_id'] as int?;
       final episode = u['episode_id'] as int?;
-      if (u['storyboard_id'] != null) {
-        _forgetPlace('storyboard:${u['id']}');
-      } else if (part != null) {
+      if (part != null) {
         if (!_unitHasTasks('c.part_id = ?', part, stage)) {
           _deletePartStage(part, stage);
         }
-      } else if (!_unitHasTasks(
+        continue;
+      }
+      final items = _itemsHaveTasks(episode!, stage);
+      final loose = _unitHasTasks(
         'c.part_id IS NULL AND c.episode_id = ?',
-        episode!,
+        episode,
         stage,
-      )) {
-        _forgetPlace('nopart:$episode:$stage');
+      );
+      if (!items) _forgetPlace('items:$episode:$stage');
+      if (!loose) _forgetPlace('nopart:$episode:$stage');
+      // The episode × stage card's events and spans go with its last work.
+      if (!items && !loose) {
         for (final table in const ['events', 'plan_spans']) {
           db.execute(
             'DELETE FROM $table WHERE episode_id = ? AND part_id IS NULL '
@@ -1720,9 +1737,7 @@ ORDER BY i.started_at;''',
         [plan.cuts],
       )
       ..execute('DELETE FROM cuts WHERE id $_inJson;', [plan.cuts])
-      ..execute('DELETE FROM storyboards WHERE id $_inJson;', [
-        plan.storyboards,
-      ]);
+      ..execute('DELETE FROM items WHERE id $_inJson;', [plan.items]);
     plan.partIds.forEach(_deletePart);
     plan.episodeIds.forEach(_deleteEmptyEpisode);
     for (final work in plan.workIds) {
@@ -1739,7 +1754,7 @@ ORDER BY i.started_at;''',
 
   /// Whether [id] of [kind] is in use — then it cannot be deleted, only
   /// archived: a client with a work, a work with an episode, an episode
-  /// with a cut or storyboard, a part with a cut. Archived ones count.
+  /// with a cut or item, a part with a cut. Archived ones count.
   bool inUse(CatalogueKind kind, int id) =>
       db.select('SELECT ${_inUseSql(kind, '?1')} AS used;', [
         id,
@@ -1751,7 +1766,7 @@ ORDER BY i.started_at;''',
     CatalogueKind.work => 'EXISTS (SELECT 1 FROM episodes WHERE work_id = $id)',
     CatalogueKind.episode =>
       'EXISTS (SELECT 1 FROM cuts WHERE episode_id = $id) '
-          'OR EXISTS (SELECT 1 FROM storyboards WHERE episode_id = $id)',
+          'OR EXISTS (SELECT 1 FROM items WHERE episode_id = $id)',
     CatalogueKind.part => 'EXISTS (SELECT 1 FROM cuts WHERE part_id = $id)',
     CatalogueKind.client =>
       'EXISTS (SELECT 1 FROM works WHERE client_id = $id)',
@@ -1778,7 +1793,7 @@ ORDER BY i.started_at;''',
       ..execute('DELETE FROM works WHERE id = ?;', [id]);
   });
 
-  /// Deletes an episode with no cut or storyboard, with its (empty)
+  /// Deletes an episode with no cut or item, with its (empty)
   /// parts, rates and events. Throws [StateError] when it has one.
   void deleteEpisode(int id) => _transaction(() {
     _checkUnused(CatalogueKind.episode, id);
@@ -1808,6 +1823,13 @@ ORDER BY i.started_at;''',
 
   /// Whether the cuts matching [where] (one `?`, [id]) still have a task
   /// of [stage], archived ones included.
+  /// Whether items of episode [episode] still have live work in [stage].
+  bool _itemsHaveTasks(int episode, int stage) => db.select(
+    'SELECT 1 FROM tasks t JOIN items i ON i.id = t.item_id '
+    'WHERE i.episode_id = ? AND t.stage_id = ? LIMIT 1;',
+    [episode, stage],
+  ).isNotEmpty;
+
   bool _unitHasTasks(String where, int id, int stage) => db.select(
     'SELECT 1 FROM tasks t JOIN cuts c ON c.id = t.cut_id '
     'WHERE $where AND t.stage_id = ? LIMIT 1;',
@@ -1865,8 +1887,8 @@ ORDER BY i.started_at;''',
   static String _idList(Iterable<int> ids) => '[${ids.join(',')}]';
 
   /// Archived items, newest first, with a label to show: works by title,
-  /// episodes by number, parts by label, cuts by number, storyboards by
-  /// label, tasks by "cut or storyboard · stage", stages by name.
+  /// episodes by number, parts by label, cuts by number, items by
+  /// label, tasks by "cut or item · stage", stages by name.
   List<({ArchiveKind kind, int id, String label, DateTime archivedAt})>
   archived() {
     // Each label is [pre] [episode] [cut] + post; numbers are shown in
@@ -1885,15 +1907,15 @@ UNION ALL SELECT 'part', p.id, NULL, e.number, NULL, ' ' || p.label,
 UNION ALL SELECT 'cut', c.id, NULL, e.number, c.number, '', c.archived_at
   FROM cuts c JOIN episodes e ON e.id = c.episode_id
   WHERE c.archived_at IS NOT NULL
-UNION ALL SELECT 'storyboard', sb.id, NULL, e.number, NULL, ' ' || sb.label,
+UNION ALL SELECT 'item', sb.id, NULL, e.number, NULL, ' ' || sb.label,
     sb.archived_at
-  FROM storyboards sb JOIN episodes e ON e.id = sb.episode_id
+  FROM items sb JOIN episodes e ON e.id = sb.episode_id
   WHERE sb.archived_at IS NOT NULL
 UNION ALL SELECT 'task', t.id, sb.label, NULL, c.number, ' · ' || s.name,
     t.archived_at
   FROM tasks t JOIN work_stages s ON s.id = t.stage_id
   LEFT JOIN cuts c ON c.id = t.cut_id
-  LEFT JOIN storyboards sb ON sb.id = t.storyboard_id
+  LEFT JOIN items sb ON sb.id = t.item_id
   WHERE t.archived_at IS NOT NULL
 UNION ALL SELECT 'stage', s.id, w.title || ' · ' || s.name, NULL, NULL, '',
     s.archived_at
@@ -1937,13 +1959,31 @@ ORDER BY 7 DESC, 1, 2;''');
           }
         }
         db.execute(
-          'INSERT INTO work_stages (work_id, name, position) VALUES (?, ?, 0);',
-          [workId, name],
+          'INSERT INTO work_stages (work_id, name, position, kind) '
+          'VALUES (?, ?, 0, ?);',
+          [workId, name, defaultStageKind(name).name],
         );
         final id = db.lastInsertRowId;
         _setOrder([...ids.take(at), id, ...ids.skip(at)]);
         return id;
       });
+
+  /// Each live stage of the work and how its work is registered.
+  Map<int, StageKind> stageKinds(int workId) => {
+    for (final r in db.select(
+      'SELECT id, kind FROM work_stages '
+      'WHERE work_id = ? AND archived_at IS NULL;',
+      [workId],
+    ))
+      r['id'] as int: StageKind.fromDb(r['kind']),
+  };
+
+  /// Changes how [stageId]'s work is registered; work already made stays
+  /// as it is.
+  void setStageKind(int stageId, StageKind kind) => db.execute(
+    'UPDATE work_stages SET kind = ? WHERE id = ?;',
+    [kind.name, stageId],
+  );
 
   void renameStage(int stageId, String name) => db.execute(
     'UPDATE work_stages SET name = ? WHERE id = ?;',
@@ -2027,11 +2067,37 @@ ORDER BY 7 DESC, 1, 2;''');
     return (dueAt: ms == null ? null : _utc(ms), fromPart: r['from_part'] == 1);
   }
 
-  int addStoryboard(int episodeId, String label) {
-    db.execute('INSERT INTO storyboards (episode_id, label) VALUES (?, ?);', [
-      episodeId,
-      label,
-    ]);
+  /// The live items of an episode × stage, in order, and whether each
+  /// already has live work in that stage.
+  List<({int id, String label, bool hasWork})> items(
+    int episodeId,
+    int stageId,
+  ) => [
+    for (final r in db.select(
+      'SELECT i.id, i.label, EXISTS (SELECT 1 FROM live_tasks t '
+      'WHERE t.item_id = i.id AND t.stage_id = i.stage_id) AS work '
+      'FROM items i WHERE i.episode_id = ? AND i.stage_id = ? '
+      'AND i.archived_at IS NULL ORDER BY i.sort_key, i.id;',
+      [episodeId, stageId],
+    ))
+      (
+        id: r['id'] as int,
+        label: r['label'] as String,
+        hasWork: r['work'] == 1,
+      ),
+  ];
+
+  /// Adds a named item of [stageId]'s work to an episode (유저
+  /// 2026-11-29: 콘티 · a character for 캐릭터디자인 — work not per cut), at
+  /// the end of that episode × stage's items. Its work is a task of the
+  /// stage ([addTask] with `itemId`; [addItems] does both).
+  int addItem(int episodeId, int stageId, String label) {
+    db.execute(
+      'INSERT INTO items (episode_id, stage_id, label, sort_key) '
+      "SELECT ?1, ?2, ?3, printf('%010d', COALESCE(MAX(CAST(sort_key AS "
+      'INTEGER)), 0) + 1) FROM items WHERE episode_id = ?1 AND stage_id = ?2;',
+      [episodeId, stageId, label.trim()],
+    );
     return db.lastInsertRowId;
   }
 
@@ -2042,21 +2108,21 @@ ORDER BY 7 DESC, 1, 2;''');
     [episodeId, stageId, rate.unit.dbName, rate.amount],
   );
 
-  /// Adds a task for one stage of a cut or a storyboard (exactly one).
+  /// Adds a task for one stage of a cut or an item (exactly one).
   int addTask(
     int stageId, {
     int? cutId,
-    int? storyboardId,
+    int? itemId,
     DateTime? dueAt,
     Rate? rate,
   }) {
     db.execute(
-      'INSERT INTO tasks (stage_id, cut_id, storyboard_id, received_at, '
+      'INSERT INTO tasks (stage_id, cut_id, item_id, received_at, '
       'due_at, rate_unit, rate_amount) VALUES (?, ?, ?, ?, ?, ?, ?);',
       [
         stageId,
         cutId,
-        storyboardId,
+        itemId,
         _now(),
         dueAt?.millisecondsSinceEpoch,
         rate?.unit.dbName,
@@ -2231,7 +2297,7 @@ SELECT COALESCE(t.rate_unit, r.unit) AS unit,
        COALESCE(t.rate_amount, r.amount) AS amount
 FROM tasks t
 LEFT JOIN cuts c ON c.id = t.cut_id
-LEFT JOIN storyboards s ON s.id = t.storyboard_id
+LEFT JOIN items s ON s.id = t.item_id
 LEFT JOIN episode_rates r
   ON r.stage_id = t.stage_id
  AND r.episode_id = COALESCE(c.episode_id, s.episode_id)
@@ -2341,11 +2407,15 @@ WHERE t.submitted_at >= ? AND t.submitted_at < ?
     final rows = db.select(
       '''
 WITH open_units AS MATERIALIZED (
-  -- (stage, part — or loose episode) units that still have work in hand:
-  -- one pass here instead of a search per submitted task.
+  -- (stage, part — or loose episode, or an episode's items) units that
+  -- still have work in hand: one pass here instead of a search per
+  -- submitted task.
   SELECT DISTINCT t2.stage_id, c2.part_id,
-         CASE WHEN c2.part_id IS NULL THEN c2.episode_id END AS loose_episode
-  FROM live_tasks t2 JOIN cuts c2 ON c2.id = t2.cut_id
+         CASE WHEN c2.part_id IS NULL
+              THEN COALESCE(c2.episode_id, i2.episode_id) END AS loose_episode,
+         t2.item_id IS NOT NULL AS items
+  FROM live_tasks t2 LEFT JOIN cuts c2 ON c2.id = t2.cut_id
+  LEFT JOIN items i2 ON i2.id = t2.item_id
   WHERE ?3 = 0 AND t2.status <> 'submitted'
 )
 SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
@@ -2364,7 +2434,7 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        cl.name AS client_name, cl.color AS client_color,
        e.id AS episode_id, e.number AS episode_number,
        c.id AS cut_id, c.number AS cut_number, c.length_ms,
-       sb.id AS storyboard_id, sb.label AS storyboard_label,
+       sb.id AS item_id, sb.label AS item_label,
        p.id AS part_id, p.label AS part_label, p.planned_cut_count,
        COALESCE(t.rate_unit, r.unit) AS unit,
        COALESCE(t.rate_amount, r.amount) AS amount,
@@ -2379,7 +2449,7 @@ JOIN work_stages s ON s.id = t.stage_id
 JOIN works w ON w.id = s.work_id
 LEFT JOIN clients cl ON cl.id = w.client_id
 LEFT JOIN cuts c ON c.id = t.cut_id
-LEFT JOIN storyboards sb ON sb.id = t.storyboard_id
+LEFT JOIN items sb ON sb.id = t.item_id
 JOIN episodes e ON e.id = COALESCE(c.episode_id, sb.episode_id)
 LEFT JOIN parts p ON p.id = c.part_id
 LEFT JOIN part_stage_dues d
@@ -2406,14 +2476,15 @@ WHERE (?2 IS NULL OR w.id = ?2)
   AND (c.id IS NULL OR c.archived_at IS NULL)
   AND (sb.id IS NULL OR sb.archived_at IS NULL)
   AND (p.id IS NULL OR p.archived_at IS NULL)
-  AND (?3 = 1 OR t.status <> 'submitted' OR (t.storyboard_id IS NULL AND (
-    EXISTS (SELECT 1 FROM open_units o
-            WHERE o.stage_id = t.stage_id AND o.part_id = c.part_id)
+  AND (?3 = 1 OR t.status <> 'submitted'
+    OR EXISTS (SELECT 1 FROM open_units o
+               WHERE o.stage_id = t.stage_id AND o.part_id = c.part_id)
     OR (c.part_id IS NULL AND EXISTS (SELECT 1 FROM open_units o
             WHERE o.stage_id = t.stage_id AND o.part_id IS NULL
-              AND o.loose_episode = c.episode_id)))))
+              AND o.items = (t.item_id IS NOT NULL)
+              AND o.loose_episode = e.id)))
 ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
-         c.sort_key, c.id, t.id;''',
+         COALESCE(c.sort_key, sb.sort_key), c.id, t.id;''',
       [
         now,
         workId,
@@ -2424,12 +2495,11 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     );
     final sharedLabels = _sharedLabels();
     final plans = _planSpans();
-    List<PlanSpan> cardPlans(Row r) => r['storyboard_id'] != null
-        ? const []
-        : plans.cards[r['part_id'] != null
-                  ? 'part:${r['part_id']}:${r['stage_id']}'
-                  : 'nopart:${r['episode_id']}:${r['stage_id']}'] ??
-              const [];
+    List<PlanSpan> cardPlans(Row r) =>
+        plans.cards[r['part_id'] != null
+            ? 'part:${r['part_id']}:${r['stage_id']}'
+            : 'episode:${r['episode_id']}:${r['stage_id']}'] ??
+        const [];
     final cutStyle = settings.cutStyle;
     final episodeStyle = settings.episodeStyle;
     // Many rows share an episode, and a cut its stages: show each once.
@@ -2460,8 +2530,8 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           cutId: r['cut_id'] as int?,
           cutNumber: cut(r['cut_number']),
           lengthMs: r['length_ms'] as int?,
-          storyboardId: r['storyboard_id'] as int?,
-          storyboardLabel: r['storyboard_label'] as String?,
+          itemId: r['item_id'] as int?,
+          itemLabel: r['item_label'] as String?,
           partId: r['part_id'] as int?,
           partLabel: r['part_label'] as String?,
           plannedCutCount: r['planned_cut_count'] as int?,
@@ -2504,7 +2574,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   }
 
   /// Schedule units — part × stage, part-less cuts of an episode × stage,
-  /// or a storyboard task alone — with progress, status, pay and time,
+  /// or the items of an episode × stage — with progress, status, pay and time,
   /// sorted by deadline (none last). Two queries in all, whatever the row
   /// count: the settings read and [taskRows].
   /// Finished units are left out unless [includeDone].
@@ -3241,8 +3311,9 @@ GROUP BY s.name;''',
 
   // ---- the work plan: several spans per card (유저 2026-11-29) ----
 
-  /// Every plan span, by task (its own) and by card key (`part:p:s`,
-  /// `nopart:e:s`), each list by start.
+  /// Every plan span, by task (its own) and by card: `part:p:s`, or
+  /// `episode:e:s` for an episode × stage card (its part-less cuts, or its
+  /// items), each list by start.
   ({Map<int, List<PlanSpan>> tasks, Map<String, List<PlanSpan>> cards})
   _planSpans() {
     final tasks = <int, List<PlanSpan>>{};
@@ -3263,7 +3334,7 @@ GROUP BY s.name;''',
       } else {
         final key = r['part_id'] != null
             ? 'part:${r['part_id']}:${r['stage_id']}'
-            : 'nopart:${r['episode_id']}:${r['stage_id']}';
+            : 'episode:${r['episode_id']}:${r['stage_id']}';
         (cards[key] ??= []).add(span);
       }
     }
@@ -3278,8 +3349,9 @@ GROUP BY s.name;''',
     (m, s) => m == null || s.end.isAfter(m) ? s.end : m,
   );
 
-  /// Where a span of [card] goes: `part:P:S`, `nopart:E:S`, or a task's own
-  /// — `storyboard:T` or `task:T` (P part, E episode, S stage, T task).
+  /// Where a span of [card] goes: `part:P:S`, `nopart:E:S` or `items:E:S`
+  /// (the episode × stage card), or a task's own — `task:T` (P part,
+  /// E episode, S stage, T task).
   ({int? part, int? episode, int? stage, int? task}) _spanPlace(String card) {
     final p = card.split(':');
     int at(int i) => int.parse(p[i]);
@@ -3290,13 +3362,13 @@ GROUP BY s.name;''',
         stage: at(2),
         task: null,
       ),
-      'nopart' when p.length == 3 => (
+      'nopart' || 'items' when p.length == 3 => (
         part: null,
         episode: at(1),
         stage: at(2),
         task: null,
       ),
-      'storyboard' || 'task' when p.length == 2 => (
+      'task' when p.length == 2 => (
         part: null,
         episode: null,
         stage: null,
@@ -3446,16 +3518,17 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
   void setPartPlan(int partId, int stageId, {DateTime? start, DateTime? end}) =>
       _replacePlan('part:$partId:$stageId', start, end);
 
-  /// One task's plan as one span: a storyboard's, or a cut's own inside its
-  /// part; for a cut outside any part, its card's (the part-less cuts of an
-  /// episode × stage share one plan). Both null removes it.
+  /// One task's plan as one span: a cut's own inside its part; for an
+  /// item or a cut outside any part, its card's (an episode × stage shares
+  /// one plan). Both null removes it.
   void setTaskPlan(int taskId, {DateTime? start, DateTime? end}) {
     final r = db.select(
-      'SELECT t.stage_id, t.storyboard_id, c.part_id, c.episode_id '
-      'FROM tasks t LEFT JOIN cuts c ON c.id = t.cut_id WHERE t.id = ?;',
+      'SELECT t.stage_id, c.part_id, COALESCE(c.episode_id, i.episode_id) '
+      'AS episode_id FROM tasks t LEFT JOIN cuts c ON c.id = t.cut_id '
+      'LEFT JOIN items i ON i.id = t.item_id WHERE t.id = ?;',
       [taskId],
     ).first;
-    final card = r['storyboard_id'] == null && r['part_id'] == null
+    final card = r['part_id'] == null
         ? 'nopart:${r['episode_id']}:${r['stage_id']}'
         : 'task:$taskId';
     _replacePlan(card, start, end);
@@ -3613,7 +3686,8 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
   bool _placesHeldAlready() =>
       db.select('''
 WITH units AS (
-  SELECT CASE WHEN t.storyboard_id IS NOT NULL THEN 'storyboard:' || t.id
+  SELECT CASE WHEN t.item_id IS NOT NULL
+                THEN 'items:' || i.episode_id || ':' || t.stage_id
               WHEN c.part_id IS NULL
                 THEN 'nopart:' || c.episode_id || ':' || t.stage_id
               ELSE 'part:' || c.part_id || ':' || t.stage_id END AS key,
@@ -3623,19 +3697,19 @@ WITH units AS (
          MAX(sp.id IS NOT NULL AND sp.lane IS NULL) AS loose
   FROM live_tasks t
   LEFT JOIN cuts c ON c.id = t.cut_id
+  LEFT JOIN items i ON i.id = t.item_id
   LEFT JOIN part_stage_dues d
     ON d.part_id = c.part_id AND d.stage_id = t.stage_id
   LEFT JOIN part_stage_kickoffs k
     ON k.part_id = c.part_id AND k.stage_id = t.stage_id
-  -- The card's plan spans (its bars): a part's, the part-less cuts', or a
-  -- storyboard's own.
+  -- The card's plan spans (its bars): a part's, or an episode × stage's
+  -- (the part-less cuts', the items').
   LEFT JOIN plan_spans sp
     ON (c.part_id IS NOT NULL AND sp.part_id = c.part_id
         AND sp.stage_id = t.stage_id)
-    OR (t.cut_id IS NOT NULL AND c.part_id IS NULL
-        AND sp.episode_id = c.episode_id AND sp.part_id IS NULL
+    OR (c.part_id IS NULL AND sp.part_id IS NULL
+        AND sp.episode_id = COALESCE(c.episode_id, i.episode_id)
         AND sp.stage_id = t.stage_id)
-    OR (t.storyboard_id IS NOT NULL AND sp.task_id = t.id)
   WHERE t.handed_off_at IS NULL AND t.status <> 'submitted'
   GROUP BY key
 )
@@ -3650,7 +3724,7 @@ SELECT NOT EXISTS (
 }
 
 /// What deleting a set of tasks takes away: the tasks that exist, and the
-/// cuts, storyboards, parts, episodes and works left empty by them — each
+/// cuts, items, parts, episodes and works left empty by them — each
 /// a JSON id list, for `json_each`. One reading serves both
 /// [CatalogueStore.deletionSummary] and [CatalogueStore.deleteTasks], so
 /// the confirmation counts what the deletion does.
@@ -3658,7 +3732,7 @@ class _DeletionPlan {
   _DeletionPlan._(
     this.tasks,
     this.cuts,
-    this.storyboards,
+    this.items,
     this.parts,
     this.episodes,
     this.works,
@@ -3684,10 +3758,10 @@ class _DeletionPlan {
       'AND t.id NOT $inList1)',
       [tasks],
     );
-    final storyboards = list(
-      'SELECT sb.id FROM storyboards sb '
-      'WHERE sb.id IN (SELECT storyboard_id FROM tasks WHERE id $inList1) '
-      'AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.storyboard_id = sb.id '
+    final items = list(
+      'SELECT sb.id FROM items sb '
+      'WHERE sb.id IN (SELECT item_id FROM tasks WHERE id $inList1) '
+      'AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.item_id = sb.id '
       'AND t.id NOT $inList1)',
       [tasks],
     );
@@ -3701,12 +3775,12 @@ class _DeletionPlan {
     final episodes = list(
       'SELECT e.id FROM episodes e '
       'WHERE e.id IN (SELECT episode_id FROM cuts WHERE id $inList1 '
-      'UNION SELECT episode_id FROM storyboards WHERE id $inList2) '
+      'UNION SELECT episode_id FROM items WHERE id $inList2) '
       'AND NOT EXISTS (SELECT 1 FROM cuts c WHERE c.episode_id = e.id '
       'AND c.id NOT $inList1) '
-      'AND NOT EXISTS (SELECT 1 FROM storyboards sb '
+      'AND NOT EXISTS (SELECT 1 FROM items sb '
       'WHERE sb.episode_id = e.id AND sb.id NOT $inList2)',
-      [cuts, storyboards],
+      [cuts, items],
     );
     final works = list(
       'SELECT w.id FROM works w '
@@ -3715,12 +3789,12 @@ class _DeletionPlan {
       'AND e.id NOT $inList1)',
       [episodes],
     );
-    return _DeletionPlan._(tasks, cuts, storyboards, parts, episodes, works);
+    return _DeletionPlan._(tasks, cuts, items, parts, episodes, works);
   }
 
   final String tasks;
   final String cuts;
-  final String storyboards;
+  final String items;
   final String parts;
   final String episodes;
   final String works;

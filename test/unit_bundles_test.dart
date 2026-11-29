@@ -153,10 +153,10 @@ void main() {
     expect(bundles.last.single, isFalse);
   });
 
-  test('a part bundles by part; a storyboard stays alone', () {
+  test('a part bundles by part; an items card stays alone', () {
     final s = sampleCatalogue(now);
     final groups = s.partGroups();
-    final board = groups.firstWhere((g) => g.kind == GroupKind.storyboard);
+    final board = groups.firstWhere((g) => g.kind == GroupKind.items);
     expect(bundleKeyOf(board), board.key);
     final part = groups.firstWhere((g) => g.kind == GroupKind.part);
     expect(bundleKeyOf(part), 'part:${part.partId}');

@@ -490,8 +490,7 @@ class _AppShellState extends State<AppShell> {
         if (o.workId == g.workId &&
             o.episodeId == g.episodeId &&
             o.kind == g.kind &&
-            o.partId == g.partId &&
-            o.storyboardLabel == g.storyboardLabel)
+            o.partId == g.partId)
           o,
     ]..sort((a, b) => a.stagePosition.compareTo(b.stagePosition));
     if (stages.length < 2) return;

@@ -90,18 +90,18 @@ void main() {
       );
     });
 
-    test('a task is either a cut or a storyboard, never both or neither', () {
+    test('a task is either a cut or an item, never both or neither', () {
       final w = store.createWork('작품A');
       final ep = store.addEpisode(w, '#01');
       final cut = store.addCut(ep, 'C001');
-      final sb = store.addStoryboard(ep, '콘티');
+      final sb = store.addItem(ep, stageId(w, '콘티'), '콘티');
       final lo = stageId(w, 'LO');
       expect(
-        () => store.addTask(lo, cutId: cut, storyboardId: sb),
+        () => store.addTask(lo, cutId: cut, itemId: sb),
         throwsA(isA<SqliteException>()),
       );
       expect(() => store.addTask(lo), throwsA(isA<SqliteException>()));
-      expect(store.addTask(stageId(w, '콘티'), storyboardId: sb), isPositive);
+      expect(store.addTask(stageId(w, '콘티'), itemId: sb), isPositive);
     });
 
     test('the same stage of the same cut is one live task', () {

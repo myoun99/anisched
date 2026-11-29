@@ -399,6 +399,23 @@
 - 읽기: `roles()` → `RoleRow`(id · name · seedKey · stages), `presets()` → `PresetRow`(id · name · seedKey · isDefault).
 - 이행: v24 가 심은 이름과 같은 행에 키를 붙임(유저가 같은 이름으로 만든 행도 키를 받음 — 파일로는 구별 불가, 보이는 뜻은 같음).
 
+## 컷 아닌 일 = 항목 (v25, 유저 2026-11-29)
+
+- 콘티(화당 **한 건 이상** — A파트 콘티 · B파트 콘티) · 캐릭터디자인(캐릭터마다)처럼 컷 단위가 아닌 일은 **항목**(`items`):
+  id · episode_id · **stage_id**(항목은 한 공정 것 — 같은 캐릭터를 두 공정에서 하면 항목 둘, 유저) · label · sort_key · archived_at.
+  일은 그 항목의 task(`tasks.item_id`, 컷 task 와 같은 일생 — 상태 · 마감 차수 · 타이머 · 리테이크 · 단가 · 통계).
+- 공정 종류 `work_stages.kind` = `cut` | `item`(`StageKind`). 만들 때 이름으로 기본값(`defaultStageKind`: 콘티 · 캐릭터디자인 → item),
+  `setStageKind` 로 바꿈 · 읽기 `stageKinds(작품)`. 「화 단위」 공정은 따로 두지 않음 — 항목 1건 자동은 등록 화면의 기본값일 뿐(같은 길, 사본 없음).
+- 카드 = **화 × 공정** `items:<화>:<공정>`(`GroupKind.items`), 항목 n개 · 진행 = 완료 항목 수. 날짜는 파트 없는 컷 카드처럼 task 마다,
+  카드는 가장 이른 마감/착수. 카드 구간 · 이벤트는 (episode_id, stage_id) 행 — 파트 없는 컷 카드와 같은 자리.
+  제출한 항목도 카드에 열린 항목이 있으면 목록에 남음(컷과 같음). 카드 안 행 이름 `PartGroup.itemLabels` · `TaskRow.itemLabel`.
+- 쓰기: `addItem(화, 공정, 이름)`(그 화 × 공정 끝에) · `addTask(공정, itemId:)` · 읽기 `items(화, 공정)`(id · label · hasWork).
+  등록: `registerItems(store, ItemDraft(workId, episodeId, stage: 공정 이름, labels: [줄마다 하나], kickoffAt?, dueAt?))` →
+  `Registered`(tasks · skipped). 일이 이미 있는 이름 · 목록 안 중복은 건너뜀, 일 없는 기존 항목은 재사용. 공정이 없으면 item 공정으로 만듦.
+- 이행 v25: `storyboards` → `items`, `tasks.storyboard_id` → `item_id`. 항목의 공정 = 그 task 의 공정(여러 공정에 task 가 있던 콘티는 공정마다 항목 복사).
+  콘티 · 캐릭터디자인 · 항목이 있는 공정은 kind=item. 카드 키 `storyboard:<task>` → `items:<화>:<공정>`(핀 · 순서 — 겹치면 첫 핀 · 앞 순서),
+  콘티 task 의 자기 구간 → 카드 구간. `ArchiveKind.storyboard` → `item`.
+
 ## 공정 프리셋 초안 (지난 안 — 역할 프리셋으로 대체됨)
 
 역할·작품 형태별 후보. 이름·구성은 추측이므로 유저가 고치거나 지운 것만 넣는다.

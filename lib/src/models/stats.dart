@@ -56,8 +56,8 @@ class StatsFact {
   final String groupKey;
 
   /// Where the task sits, for the drill-down ([StatsNode]): its episode
-  /// (shown number), part (null: the part-less cuts and storyboards), and
-  /// cut (its id, or `s<task id>` for a storyboard) with its label.
+  /// (shown number), part (null: the part-less cuts and items), and
+  /// cut (its id, or `s<task id>` for an item) with its label.
   final int? episodeId;
   final String? episodeLabel;
   final int? partId;
@@ -187,7 +187,7 @@ enum StatsLevel {
   episode,
 
   /// A schedule unit: part × stage, the part-less cuts of an episode ×
-  /// stage, or one storyboard task (TaskRow.groupKey).
+  /// stage, or the items of an episode × stage (TaskRow.groupKey).
   unit,
   cut,
 }
@@ -197,7 +197,7 @@ enum StatsLevel {
 /// as [Stats.total], so the root's figures are the total's (a shared
 /// group one cut, its pay per cut) — and its [children] in the
 /// catalogue's order. A [StatsLevel.cut] leaf is one task (a cut, or a
-/// storyboard, at its unit's stage) and counts it, shared group or not.
+/// item, at its unit's stage) and counts it, shared group or not.
 class StatsNode extends StatsSlice {
   StatsNode._(
     this.level,
@@ -211,7 +211,7 @@ class StatsNode extends StatsSlice {
   final StatsLevel level;
 
   /// `all` · `client:3` (`client:none`) · `work:5` · `episode:9` ·
-  /// `unit:<group key>` · `cut:88` (`cut:s<task id>` for a storyboard).
+  /// `unit:<group key>` · `cut:88` (`cut:s<task id>` for an item).
   @override
   String get key => super.key! as String;
 
