@@ -303,6 +303,7 @@ enum S {
   slack('Slack', '余裕', '여유', 'Marge', '余量'),
   perDay('Per day', '1日', '하루', 'Par jour', '每天'),
   rate('Rate', '単価', '단가', 'Tarif', '单价'),
+  memo('Memo', 'メモ', '메모', 'Note', '备注'),
   time('Time', '時間', '시간', 'Temps', '时间'),
   usual('Usual', '普段', '평소', 'Habituel', '平时'),
   recent('recent', '最近', '최근', 'récent', '近期'),
@@ -392,7 +393,12 @@ enum S {
   ),
 
   // Registration.
-  addCut('Add cut', 'カット追加', '컷 추가', 'Ajouter un cut', '添加 cut'),
+  // 「등록할 {x}」 and 「{x} 추가」: one pattern for every kind of work —
+  // cuts, or an item stage by its name (유저 2026-11-29: the same words).
+  toRegister('{x} to add', '登録する{x}', '등록할 {x}', '{x} à ajouter', '要登记的{x}'),
+  addX('Add {x}', '{x}を追加', '{x} 추가', 'Ajouter {x}', '添加{x}'),
+  cutNoun('cuts', 'カット', '컷', 'cuts', '镜头'),
+  scene('Scene', 'シーン', '신', 'Scène', '场景'),
   cutName('Cut name', 'カット名', '컷 이름', 'Nom du cut', 'cut 名'),
   episode('Episode', '話数', '화수', 'Épisode', '集数'),
   roles('Roles', '担当', '담당', 'Rôles', '负责'),
@@ -420,13 +426,6 @@ enum S {
   skippedN('{n} skipped', '{n}件スキップ', '{n}개 건너뜀', '{n} ignorés', '跳过 {n} 个'),
   stage('Stage', '工程', '공정', 'Étape', '工序'),
   schedule('Schedule', '日程', '일정', 'Calendrier', '日程'),
-  cutsToRegister(
-    'Cuts to register',
-    '登録するカット',
-    '등록할 컷',
-    'Cuts à enregistrer',
-    '要登记的镜头',
-  ),
   takeOut('Remove', '外す', '빼기', 'Retirer', '移除'),
   shared('Shared', '兼用', '겸용', 'Partagé', '兼用'),
   unshare('Unshare', '兼用解除', '겸용 풀기', 'Dissocier', '取消兼用'),

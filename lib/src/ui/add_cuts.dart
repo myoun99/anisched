@@ -73,7 +73,7 @@ class _AddCutsState extends State<_AddCuts> {
     return AlertDialog(
       key: const Key('add-cuts'),
       scrollable: true,
-      title: DialogTitle(Icons.add_box_outlined, S.addCut.t),
+      title: DialogTitle(Icons.add_box_outlined, S.addX.f({'x': S.cutNoun.t})),
       content: SizedBox(
         width: 380,
         child: Column(

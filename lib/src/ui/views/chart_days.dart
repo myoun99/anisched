@@ -168,6 +168,10 @@ Color chartGrid(BuildContext context) =>
 /// zoomed-out chart does not turn grey.
 Color gridFor(Color grid, double dw) => dw >= ChartHeader.fullGridDay
     ? grid
+    // Days a few pixels wide (zoomed out to months): no day lines at all,
+    // they would only stripe the chart.
+    : dw < ChartHeader.noGridDay
+    ? grid.withValues(alpha: 0)
     : grid.withValues(
         alpha: grid.a * (0.35 + 0.65 * dw / ChartHeader.fullGridDay),
       );
@@ -434,6 +438,9 @@ class ChartHeader extends StatelessWidget {
   /// Days narrower than this draw their grid lines fainter ([gridFor]).
   static const fullGridDay = 8.0;
 
+  /// Days narrower than this draw no lines ([gridFor]).
+  static const noGridDay = 4.0;
+
   /// Where each row starts, and the whole height, for [rows].
   static ({
     double year,
@@ -531,7 +538,10 @@ class ChartHeader extends StatelessWidget {
                         },
                       ),
                     ),
-                  for (var i = 0; i < window.days; i++)
+                  // A note where the one before it has room to end:
+                  // zoomed far out, the rest give way (a long press
+                  // still finds them).
+                  for (final i in _noteDays(window, days, dw))
                     if (_RulerNote.of(days, window.dayAt(i)) case final n?)
                       Positioned(
                         left: i * dw,
@@ -560,6 +570,20 @@ class ChartHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The days whose ruler note shows: each note takes at least 56 pixels,
+/// and one that would start inside the one before it waits its turn.
+List<int> _noteDays(ChartWindow window, ChartDays days, double dw) {
+  final out = <int>[];
+  var free = double.negativeInfinity;
+  for (var i = 0; i < window.days; i++) {
+    if (_RulerNote.of(days, window.dayAt(i)) == null) continue;
+    if (i * dw < free) continue;
+    out.add(i);
+    free = i * dw + (dw > 56.0 ? dw : 56.0);
+  }
+  return out;
 }
 
 /// The ruler's year and month rows as a spreadsheet's merged cells: each
@@ -899,7 +923,10 @@ class _HeaderPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     _grid(canvas, size, dw);
     _row(canvas, dw, dateTop, numberWidth, 11, (d) => '${d.day}');
-    if (weekdayTop case final y?) {
+    // Weekdays only while every day has its number: thinned to a day a
+    // stretch they would say little.
+    if (weekdayTop case final y?
+        when DayLabels(window, dw, numberWidth).step == 1) {
       final names = weekdayNames(lang);
       final widest = [for (final n in names) _text(n, muted, size: 10).width]
           .reduce((a, b) => a > b ? a : b);
