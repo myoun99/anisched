@@ -221,7 +221,8 @@ class RegistrationDraft {
   DateTime? dueOf(String stage) => schedules[stage]?.dueAt ?? dueAt;
 }
 
-/// Thrown when cut names clash with each other or with the episode.
+/// Thrown when cut names clash: twice on the grid, or a cut of the
+/// episode that already has every picked stage ([CellClash]).
 class CutNameClash implements Exception {
   CutNameClash(this.names);
 
@@ -231,23 +232,100 @@ class CutNameClash implements Exception {
   String toString() => 'CutNameClash: ${names.join(', ')}';
 }
 
-/// Saves [d]: the part, the cuts, a task per cut and stage, the shared
-/// pairs, and the kickoff and deadline. Returns the new task
-/// ids. Clashing names change nothing and throw [CutNameClash].
+/// What registering does with one cell of the grid ([registrationPreview]).
+sealed class CellPlan {
+  const CellPlan();
+}
+
+/// A cut the episode does not have: made, with every picked stage.
+class CellNew extends CellPlan {
+  const CellNew();
+}
+
+/// A cut the episode already has (유저 2026-11-29: the same cut takes
+/// another stage's work — 作監 and 原画 both): reused as it is, in its own
+/// part, and given the picked stages it lacks, [stages].
+class CellReuse extends CellPlan {
+  const CellReuse(this.cutId, this.stages);
+
+  final int cutId;
+  final List<String> stages;
+}
+
+/// Nothing to add: the cut already has every picked stage, or its name
+/// is on the grid twice ([twice]).
+class CellClash extends CellPlan {
+  const CellClash({required this.twice});
+
+  final bool twice;
+}
+
+/// Each saved cell of [cuts] (missing numbers left out) and what
+/// registering [stages] in [episodeId] would do with it. Names are
+/// matched by value in the document's style (`CatalogueStore.cutKey`).
+Map<String, CellPlan> registrationPreview(
+  CatalogueStore store, {
+  required int episodeId,
+  required CutDraft cuts,
+  required List<String> stages,
+}) {
+  final idOf = {
+    for (final c in store.cuts(episodeId)) store.cutKey(c.number): c.id,
+  };
+  final twice = cuts.clashes(const {}, store.cutKey);
+  final have = store.cutStageNames(idOf.values);
+  return {
+    for (final c in cuts.cells)
+      if (!cuts.removed.contains(c))
+        c: twice.contains(c)
+            ? const CellClash(twice: true)
+            : switch (idOf[store.cutKey(cuts.nameOf(c))]) {
+                null => const CellNew(),
+                final id => switch ([
+                  for (final s in stages)
+                    if (!have[id]!.contains(s)) s,
+                ]) {
+                  [] => const CellClash(twice: false),
+                  final add => CellReuse(id, add),
+                },
+              },
+  };
+}
+
+/// Saves [d]: the part, the new cuts, a task per cut and stage it lacks,
+/// the shared pairs, and the kickoff and deadline. A cut the episode
+/// already has is reused in its own part ([CellReuse]). Returns the new
+/// task ids. A clash ([CellClash]) changes nothing and throws
+/// [CutNameClash].
 List<int> register(CatalogueStore store, RegistrationDraft d) {
   if (d.stages.isEmpty) throw ArgumentError('No stage picked.');
   final ep = d.episodeId;
-  // Numbers are matched by value: what the grid names `C012` is the cut
-  // stored as 12, whatever the style.
-  final taken = {for (final c in store.cuts(ep)) store.cutKey(c.number)};
-  final clash = d.cuts.clashes(taken, store.cutKey);
-  if (clash.isNotEmpty) {
-    throw CutNameClash([for (final c in clash) d.cuts.nameOf(c)]);
-  }
-  final live = [
-    for (final c in d.cuts.cells)
-      if (!d.cuts.removed.contains(c)) c,
+  final plan = registrationPreview(
+    store,
+    episodeId: ep,
+    cuts: d.cuts,
+    stages: d.stages,
+  );
+  final clash = [
+    for (final MapEntry(key: c, value: p) in plan.entries)
+      if (p is CellClash) d.cuts.nameOf(c),
   ];
+  if (clash.isNotEmpty) throw CutNameClash(clash);
+  final fresh = [
+    for (final MapEntry(key: c, value: p) in plan.entries)
+      if (p is CellNew) c,
+  ];
+
+  // Cards (part × stage, by stage name) that have work already: they keep
+  // their dates unless this registration gives some.
+  final before = store.cuts(ep);
+  final partOfCut = {for (final c in before) c.id: c.partId};
+  final cardsBefore = <(int?, String)>{
+    for (final MapEntry(key: cut, value: names)
+        in store.cutStageNames(partOfCut.keys).entries)
+      for (final n in names) (partOfCut[cut], n),
+  };
+
   final label = d.partLabel?.trim() ?? '';
   final partId = label.isEmpty
       ? null
@@ -256,27 +334,38 @@ List<int> register(CatalogueStore store, RegistrationDraft d) {
                 .where((p) => p.label == label)
                 .map((p) => p.id)
                 .firstOrNull ??
-            store.addPart(ep, label, plannedCutCount: live.length);
+            store.addPart(ep, label, plannedCutCount: fresh.length);
   final added = store.addCuts(ep, [
-    for (final c in live) d.cuts.nameOf(c),
+    for (final c in fresh) d.cuts.nameOf(c),
   ], partId: partId).added;
+  for (final id in added) {
+    partOfCut[id] = partId;
+  }
   final idOf = {for (final c in store.cuts(ep)) store.cutKey(c.number): c.id};
   final cellId = {
-    for (final c in live) c: idOf[store.cutKey(d.cuts.nameOf(c))],
+    for (final c in plan.keys) c: idOf[store.cutKey(d.cuts.nameOf(c))],
   };
 
   final tasks = <int>[];
-  final stageIds = <int>[];
+  final cutOfTask = <int, int>{};
   final tasksOf = <String, List<int>>{};
+  final stageIdOf = <String, int>{};
   for (final name in d.stages) {
     final found = store.stages(d.workId).where((s) => s.name == name);
-    final stage = found.isEmpty
+    final stage = stageIdOf[name] = found.isEmpty
         ? store.addStage(d.workId, name)
         : found.first.id;
-    stageIds.add(stage);
-    final own = tasksOf[name] = [
-      for (final c in added) store.addTask(stage, cutId: c),
+    final cuts = [
+      ...added,
+      for (final p in plan.values)
+        if (p is CellReuse && p.stages.contains(name)) p.cutId,
     ];
+    final own = tasksOf[name] = <int>[];
+    for (final cut in cuts) {
+      final task = store.addTask(stage, cutId: cut);
+      cutOfTask[task] = cut;
+      own.add(task);
+    }
     tasks.addAll(own);
   }
   for (final MapEntry(key: a, value: b) in d.cuts.shared.entries) {
@@ -284,27 +373,34 @@ List<int> register(CatalogueStore store, RegistrationDraft d) {
     final ib = cellId[b];
     if (ia != null && ib != null) store.linkSharedCuts([ia, ib]);
   }
-  // Each stage's own dates: on its part × stage, or on each of its tasks
-  // for cuts outside a part.
-  for (final (i, name) in d.stages.indexed) {
-    final kickoff = d.kickoffOf(name) ?? store.clock();
-    final due = d.dueOf(name);
-    if (partId != null) {
-      store.setPartSchedule(
-        partId,
-        stageIds[i],
-        kickoffAt: kickoff,
-        dueAt: due,
-      );
-      continue;
+  // Each stage's own dates: on each part × stage that got work, or on each
+  // new task of a cut outside a part. A card that had work keeps the dates
+  // this registration leaves blank.
+  for (final name in d.stages) {
+    final stage = stageIdOf[name]!;
+    final given = (kickoff: d.kickoffOf(name), due: d.dueOf(name));
+    final mine = tasksOf[name]!;
+    final parts = <int>{};
+    for (final t in mine) {
+      final part = partOfCut[cutOfTask[t]];
+      if (part != null) {
+        parts.add(part);
+        continue;
+      }
+      store.setTaskKickoff(t, given.kickoff ?? store.clock());
+      if (given.due case final due?) store.setTaskDue(t, due);
     }
-    final mine = tasksOf[name]!.toSet();
-    for (final g in store.partGroups()) {
-      if (g.stageId != stageIds[i]) continue;
-      for (final t in g.tasks) {
-        if (!mine.contains(t.id)) continue;
-        store.setTaskKickoff(t.id, kickoff);
-        if (due != null) store.setTaskDue(t.id, due);
+    for (final part in parts) {
+      if (cardsBefore.contains((part, name))) {
+        if (given.kickoff case final k?) store.setPartKickoff(part, stage, k);
+        if (given.due case final due?) store.setPartDue(part, stage, due);
+      } else {
+        store.setPartSchedule(
+          part,
+          stage,
+          kickoffAt: given.kickoff ?? store.clock(),
+          dueAt: given.due,
+        );
       }
     }
   }
