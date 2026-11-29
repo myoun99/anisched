@@ -579,11 +579,15 @@ class MenuLine extends StatelessWidget {
     required this.label,
     this.enabled = true,
     this.color,
+    this.note,
   });
 
   final IconData icon;
   final String label;
   final bool enabled;
+
+  /// A faint word after the label (「— 다시 연결」).
+  final String? note;
 
   /// Icon and words in this colour (a dangerous action's), when enabled.
   final Color? color;
@@ -603,6 +607,8 @@ class MenuLine extends StatelessWidget {
             style: ink == null ? null : TextStyle(color: ink),
           ),
         ),
+        if (note case final n?)
+          Text('— $n', style: TextStyle(color: c.muted, fontSize: 12)),
       ],
     );
   }
