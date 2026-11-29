@@ -13,6 +13,33 @@ final now = DateTime(2026, 11, 27, 14);
 void main() {
   // Tab names (유저 2026-11-29): 스케줄 · 작업 예정, one word each with the
   // dates they show (the details' heads, the toolbar's basis).
+  testWidgets('a phone: 「작업 예정」 wraps to two lines, not cut', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = sampleCatalogue(now);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pump();
+    final tabs = find.byKey(const Key('view-switch'));
+    for (final w in ['작업', '예정']) {
+      expect(
+        find.descendant(of: tabs, matching: find.text(w)),
+        findsOneWidget,
+        reason: w,
+      );
+    }
+    expect(t.takeException(), isNull);
+  });
+
   test('the schedule and plan tabs, in every language', () {
     addTearDown(() => appLang.value = Lang.ko);
     const want = {
@@ -37,7 +64,8 @@ void main() {
     Size(800, 1280),
     Size(1280, 800),
   ]) {
-    testWidgets('the picked-task tools end at the right margin ($size)', (
+    testWidgets('the pick bar: none before picking; then right over the '
+        'timer, ✕ at the right margin; the top bar keeps no tools ($size)', (
       t,
     ) async {
       t.view.physicalSize = size;
@@ -55,20 +83,34 @@ void main() {
         ),
       );
       await t.pump();
+      expect(find.byKey(const Key('pick-bar')), findsNothing);
       await t.longPress(
         find.byWidgetPredicate((w) => '${w.key}'.startsWith("[<'line-")).first,
       );
       await t.pump();
+      final bar = t.getRect(find.byKey(const Key('pick-bar')));
+      final timer = t.getRect(find.byKey(const Key('timer-bar')));
+      expect(bar.bottom, moreOrLessEquals(timer.top, epsilon: 1));
       // The bar's side padding is 14: ✕ sits against it.
       expect(
         t.getTopRight(find.byKey(const Key('pick-clear'))).dx,
         size.width - 14,
       );
-      // The count and actions run leftwards from there, past the app name.
-      final name = t.getTopRight(find.text('Anisched'));
+      // The top bar: the app's name, whole, and no pick tools.
+      final top = t.getRect(find.byKey(const Key('app-name')));
+      for (final k in ['pick-clear', 'picked-count']) {
+        expect(
+          t.getRect(find.byKey(Key(k))).top,
+          greaterThan(top.bottom),
+          reason: k,
+        );
+      }
+      final name = t.widget<Text>(find.byKey(const Key('app-name')));
+      expect(name.data, 'Anisched');
       expect(
-        t.getTopLeft(find.byKey(const Key('top-tools'))).dx,
-        greaterThan(name.dx),
+        t.getSize(find.byKey(const Key('app-name'))).width,
+        greaterThan(15 * 8 * 0.9),
+        reason: 'not squeezed',
       );
     });
   }

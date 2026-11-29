@@ -1147,7 +1147,6 @@ class _AppShellState extends State<AppShell> {
           constraints.maxWidth,
           constraints.maxHeight,
         );
-        final narrow = layout.size == SizeClass.narrow;
         final selectionBar = SelectionBar(
           selection: _selection,
           onApply: widget.store == null ? null : _apply,
@@ -1195,37 +1194,31 @@ class _AppShellState extends State<AppShell> {
                 bottom: false,
                 child: Column(
                   children: [
-                    ListenableBuilder(
-                      listenable: _selection,
-                      builder: (context, _) => _TopBar(
-                        picking: !_selection.isEmpty,
-                        narrow: narrow,
-                        title: widget.session == null
-                            ? null
-                            : ValueListenableBuilder<RemoteCheck?>(
-                                valueListenable:
-                                    widget.remote ??
-                                    ValueNotifier<RemoteCheck?>(null),
-                                builder: (context, remote, _) => DocumentMenu(
-                                  session: widget.session!,
-                                  picker: widget.picker,
-                                  remote: remote,
-                                  recheck: SaveState.recheckOf(
-                                    widget.session!,
-                                    widget.remote,
-                                  ),
+                    _TopBar(
+                      title: widget.session == null
+                          ? null
+                          : ValueListenableBuilder<RemoteCheck?>(
+                              valueListenable:
+                                  widget.remote ??
+                                  ValueNotifier<RemoteCheck?>(null),
+                              builder: (context, remote, _) => DocumentMenu(
+                                session: widget.session!,
+                                picker: widget.picker,
+                                remote: remote,
+                                recheck: SaveState.recheckOf(
+                                  widget.session!,
+                                  widget.remote,
                                 ),
                               ),
-                        actions: selectionBar,
-                        undo: switch (_history) {
-                          final h? => UndoButtons(
-                            history: h,
-                            onUndo: _undo,
-                            onRedo: _redo,
-                          ),
-                          null => null,
-                        },
-                      ),
+                            ),
+                      undo: switch (_history) {
+                        final h? => UndoButtons(
+                          history: h,
+                          onUndo: _undo,
+                          onRedo: _redo,
+                        ),
+                        null => null,
+                      },
                     ),
                     Expanded(
                       child: IndexedStack(
@@ -1235,6 +1228,15 @@ class _AppShellState extends State<AppShell> {
                           for (final v in AppView.values) _viewFor(v, layout),
                         ],
                       ),
+                    ),
+                    // The picked items' tools, above the timer, only
+                    // while something is picked (유저 2026-11-29, as the
+                    // file apps' bottom bars).
+                    ListenableBuilder(
+                      listenable: _selection,
+                      builder: (context, _) => _selection.isEmpty
+                          ? const SizedBox.shrink()
+                          : _PickBar(child: selectionBar),
                     ),
                     _timerBar(),
                   ],
@@ -1256,30 +1258,13 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({
-    this.title,
-    required this.actions,
-    this.picking = false,
-    this.narrow = false,
-    this.undo,
-  });
+  const _TopBar({this.title, this.undo});
 
-  /// ↶ ↷ on the right, before the actions when picking.
+  /// ↶ ↷ on the right.
   final Widget? undo;
-
-  /// Something is picked: the actions show (only then; with nothing picked
-  /// every one of them would do nothing).
-  final bool picking;
-
-  /// A phone held upright: while picking, the actions take the document
-  /// name's place.
-  final bool narrow;
 
   /// The document's name and file menu, after the app name.
   final Widget? title;
-
-  /// The picked-task actions: they take the room left and shrink to icons.
-  final Widget actions;
 
   @override
   Widget build(BuildContext context) {
@@ -1293,43 +1278,50 @@ class _TopBar extends StatelessWidget {
         height: 52,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _row(),
+          // The app's name whole, always; the document's name gives way.
+          child: Row(
+            spacing: 10,
+            children: [
+              const Text(
+                'Anisched',
+                key: Key('app-name'),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              Expanded(
+                child: Align(alignment: Alignment.centerLeft, child: title),
+              ),
+              ?undo,
+            ],
+          ),
         ),
       ),
     );
   }
+}
 
-  /// Names on the left (the app, the document); the tools on the right,
-  /// ending at the bar's edge: ↶ ↷, then the picked-task actions.
-  Widget _row() => LayoutBuilder(
-    builder: (context, box) => Row(
-      children: [
-        const Text(
-          'Anisched',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(width: 10),
-        if (title != null)
-          ConstrainedBox(
-            // The name never takes the tools' room.
-            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.3),
-            child: title,
-          ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Row(
-            key: const Key('top-tools'),
-            mainAxisAlignment: MainAxisAlignment.end,
-            spacing: 6,
-            children: [
-              ?undo,
-              if (picking) Flexible(child: actions),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
+/// The bar of the picked items' tools, over the timer.
+class _PickBar extends StatelessWidget {
+  const _PickBar({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return DecoratedBox(
+      key: const Key('pick-bar'),
+      decoration: BoxDecoration(
+        color: c.panel,
+        border: Border(top: BorderSide(color: c.line)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: child,
+      ),
+    );
+  }
 }
 
 class _BottomBar extends StatelessWidget {
@@ -1427,14 +1419,7 @@ class _ViewButton extends StatelessWidget {
                       color: selected ? ink : c.muted,
                     ),
                   ),
-                  null => FitText(
-                    view.label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: selected ? ink : c.muted,
-                    ),
-                  ),
+                  null => _TabWord(view.label, color: selected ? ink : c.muted),
                 },
               ),
             ),
@@ -1443,4 +1428,41 @@ class _ViewButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A tab's word: on one line when it fits; a word of two parts that does
+/// not (「작업 예정」 on a phone) wraps to two short lines rather than be
+/// cut; anything still too long condenses ([FitText]).
+class _TabWord extends StatelessWidget {
+  const _TabWord(this.word, {required this.color});
+
+  final String word;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = TextStyle(fontSize: 14, color: color);
+      final cut = word.indexOf(' ');
+      if (cut < 0 || widestText(context, [word], style) <= box.maxWidth) {
+        return FitText(word, textAlign: TextAlign.center, style: style);
+      }
+      final small = style.copyWith(fontSize: 12, height: 1.15);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FitText(
+            word.substring(0, cut),
+            textAlign: TextAlign.center,
+            style: small,
+          ),
+          FitText(
+            word.substring(cut + 1),
+            textAlign: TextAlign.center,
+            style: small,
+          ),
+        ],
+      );
+    },
+  );
 }

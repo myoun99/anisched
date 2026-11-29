@@ -96,10 +96,12 @@ void main() {
     await t.pump();
   }
 
+  // The pick bar sits at the bottom, over the timer (유저 2026-11-29).
   void onBar(WidgetTester t, Size size, String key) {
-    final rows = t.getRect(find.byKey(const Key('sheet-rows')));
+    final bar = t.getRect(find.byKey(const Key('pick-bar')));
     final r = t.getRect(find.byKey(Key(key)));
-    expect(r.bottom, lessThanOrEqualTo(rows.top), reason: key);
+    expect(r.top, greaterThanOrEqualTo(bar.top), reason: key);
+    expect(r.bottom, lessThanOrEqualTo(bar.bottom), reason: key);
     expect(r.right, lessThanOrEqualTo(size.width), reason: key);
     expect(r.left, greaterThanOrEqualTo(0), reason: key);
   }
