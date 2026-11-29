@@ -166,10 +166,15 @@ class _ChartBoardState extends State<ChartBoard> {
   Widget _row(BuildContext context, int i) {
     final c = AppColors.of(context);
     final tint = widget.rowTint?.call(i);
+    final under = switch (chartBodyGrid.value) {
+      BodyGrid.none => c.line,
+      BodyGrid.columns => null,
+      BodyGrid.sheet => chartGrid(context),
+    };
     Widget row = DecoratedBox(
       key: widget.rowKey?.call(i),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.line)),
+        border: under == null ? null : Border(bottom: BorderSide(color: under)),
       ),
       child: Row(
         children: [
@@ -231,6 +236,7 @@ class _ChartBoardState extends State<ChartBoard> {
             window: window,
             today: widget.today,
             days: widget.days,
+            columns: chartBodyGrid.value != BodyGrid.none,
           ),
         ),
       ),

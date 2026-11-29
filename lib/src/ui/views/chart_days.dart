@@ -193,10 +193,14 @@ class _BackgroundPainter extends CustomPainter {
     required this.stripe,
     required this.wash,
     required this.numberWidth,
+    this.grid,
   });
 
   final ChartWindow window;
   final ChartDays days;
+
+  /// A line at each day's edge in this colour ([BodyGrid]); null: none.
+  final Color? grid;
 
   /// Every other numbered stretch (Excel-like bands).
   final Color stripe;
@@ -221,10 +225,20 @@ class _BackgroundPainter extends CustomPainter {
         canvas.drawRect(r, band);
       }
     }
+    if (grid case final g? when dw >= ChartHeader.minGridDay) {
+      final line = Paint()
+        ..color = g
+        ..strokeWidth = 1;
+      for (var i = 1; i < window.days; i++) {
+        final x = (i * dw).roundToDouble() - 0.5;
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
+      }
+    }
   }
 
   @override
   bool shouldRepaint(_BackgroundPainter old) =>
+      old.grid != grid ||
       old.window != window ||
       old.stripe != stripe ||
       !mapEquals(old.wash, wash) ||
@@ -268,7 +282,11 @@ class _DayLayers extends StatelessWidget {
     required this.window,
     required this.today,
     required this.days,
+    this.columns = false,
   });
+
+  /// A grid line at each day's edge (the board's body, by [chartBodyGrid]).
+  final bool columns;
 
   final ChartWindow window;
   final DateTime today;
@@ -287,6 +305,7 @@ class _DayLayers extends StatelessWidget {
               stripe: chartStripe(context),
               wash: chartDayFills(context),
               numberWidth: chartNumberWidth(context),
+              grid: columns ? chartGrid(context) : null,
             ),
           ),
         ),
@@ -303,6 +322,14 @@ class _DayLayers extends StatelessWidget {
     );
   }
 }
+
+/// The chart body's grid, a proposal for the user to pick (2026-11-29):
+/// [none] is today's look, a line under each row only; [columns] a line
+/// at each day's edge and none under rows; [sheet] both, in the ruler's
+/// faint grid colour. Not a setting yet: [none] until one is chosen.
+enum BodyGrid { none, columns, sheet }
+
+final chartBodyGrid = ValueNotifier<BodyGrid>(BodyGrid.none);
 
 /// Which ruler rows each chart tab shows (this device's; the main file
 /// keeps them in DeviceSettings). The day numbers and the events' line
