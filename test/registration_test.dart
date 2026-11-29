@@ -47,9 +47,11 @@ void main() {
         RegistrationDraft(workId: w, episodeId: ep, stages: ['LO'], cuts: cuts);
     register(store, draft(CutDraft(start: 12, count: 1)));
     final again = CutDraft(start: 12, count: 1, prefix: '', width: 1);
-    // The grid sees it before saving, and the store refuses it.
+    // The grid sees it before saving, and the store skips it.
     expect(again.clashes({'C012'}), {'12'});
-    expect(() => register(store, draft(again)), throwsA(isA<CutNameClash>()));
+    final skipped = register(store, draft(again));
+    expect(skipped.tasks, isEmpty);
+    expect(skipped.skipped, ['12']);
     expect(store.cuts(ep).map((c) => c.number), ['C012']);
   });
 
@@ -133,7 +135,7 @@ void main() {
         ['원화'],
       ],
     );
-    expect(register(store, some), hasLength(3));
+    expect(register(store, some).tasks, hasLength(3));
     expect(store.cuts(ep), hasLength(6)); // the same cuts
     expect(store.taskRows().length, tasksBefore + 3);
     final card = store.partGroups().singleWhere((g) => g.stageName == '원화');
@@ -161,11 +163,11 @@ void main() {
       CellReuse,
       CellNew,
     ]);
-    expect(() => register(store, more), throwsA(isA<CutNameClash>()));
-    expect(store.cuts(ep), hasLength(6)); // a clash changes nothing
-
-    final rest = genga(CutDraft(start: 5, count: 1)..add('C007'), part: 'B');
-    expect(register(store, rest), hasLength(2));
+    // The clashing cells are skipped; the rest is registered.
+    final done = register(store, more);
+    expect(done.skipped, ['C003', 'C004']);
+    expect(done.tasks, hasLength(2));
+    expect(store.cuts(ep), hasLength(7));
     // C005 joined A's 原画 card: the card keeps the deadline it had.
     final gengaA = store.partGroups().singleWhere(
       (g) => g.stageName == '원화' && g.partLabel == 'A',
@@ -192,9 +194,11 @@ void main() {
         RegistrationDraft(workId: w, episodeId: ep, stages: ['LO'], cuts: cuts);
     // '9' is the cut already there: it takes LO, and LO twice is refused.
     final nine = CutDraft(count: 1)..rename('C001', '9');
-    expect(register(store, draft(nine)), hasLength(1));
+    expect(register(store, draft(nine)).tasks, hasLength(1));
     expect(store.cuts(ep), hasLength(1));
-    expect(() => register(store, draft(nine)), throwsA(isA<CutNameClash>()));
+    final twice = register(store, draft(nine));
+    expect(twice.tasks, isEmpty);
+    expect(twice.skipped, ['9']);
     // Typed 'c1' and 'c2' still pair as the grid said.
     register(
       store,
@@ -237,7 +241,7 @@ void main() {
     expect(store.parts(ep).length, 1);
     expect(store.partGroups().single.total, 4);
     expect(
-      () => register(
+      register(
         store,
         RegistrationDraft(
           workId: w,
@@ -245,8 +249,8 @@ void main() {
           stages: ['원화'],
           cuts: CutDraft(count: 1),
         ),
-      ),
-      throwsA(isA<CutNameClash>()),
+      ).skipped,
+      ['C001'],
     );
     expect(store.cuts(ep).length, 4);
   });
