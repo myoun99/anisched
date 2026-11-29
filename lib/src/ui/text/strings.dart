@@ -90,6 +90,14 @@ enum S {
   dashAsk('To do today', '今日の分', '오늘 할 컷', "À faire aujourd'hui", '今天要做'),
   dashHanded('Done today', '今日の完了', '오늘 완료', "Terminés aujourd'hui", '今天完成'),
   dashWorked('Worked today', '今日の作業', '오늘 작업', "Travail aujourd'hui", '今天工作'),
+  dashTodayPlan(
+    'Planned today',
+    '今日の作業予定',
+    '오늘 작업 예정',
+    "Prévu aujourd'hui",
+    '今天计划',
+  ),
+  dashPlanned('planned', '予定', '예정', 'prévu', '计划'),
   dashDue('Due soon', 'もうすぐ締切', '곧 마감', 'Bientôt dus', '即将截止'),
   dashAgenda(
     'Today · tomorrow',
@@ -431,6 +439,8 @@ enum S {
   rulerMonth('Month', '月', '월', 'Mois', '月'),
   rulerWeekday('Weekday', '曜日', '요일', 'Jour', '星期'),
   more('More', 'その他', '더 보기', 'Plus', '更多'),
+  cardTray('Cards to place', '配置するカード', '카드 트레이', 'Cartes à placer', '待排卡片'),
+  addSpan('Add a stretch', '期間を追加', '구간 추가', 'Ajouter une période', '添加时段'),
   numberClashes(
     '{n} numbers clash',
     '番号の重複 {n}件',

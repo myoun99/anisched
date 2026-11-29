@@ -104,6 +104,7 @@ class _DashboardViewState extends State<DashboardView> {
       );
     }
     final cards = <Widget>[
+      if (d.todayPlan.isNotEmpty) _todayPlan(context, d),
       if (d.dueSoon.isNotEmpty) _dueSoon(context, d),
       if (d.events.isNotEmpty || d.holidays.isNotEmpty) _agenda(context, d),
       if (d.late > 0 || d.retakeCuts > 0 || d.waiting > 0)
@@ -149,15 +150,23 @@ class _DashboardViewState extends State<DashboardView> {
     );
   }
 
-  /// Today's three numbers: cuts today asks, cuts handed in, timer time.
+  /// Today's three numbers: cuts today asks (and, small after it, what
+  /// the user's own estimate plans), cuts done, timer time.
   Widget _tiles(BuildContext context, Dashboard d) {
-    final n = d.today.cutsToday;
-    final ask = n == n.roundToDouble() ? '${n.round()}' : n.toStringAsFixed(1);
+    final ask = _cuts(d.today.cutsToday);
+    final planned = d.todayPlan.fold<double>(0, (n, p) => n + p.today);
     return Row(
       spacing: 10,
       children: [
         for (final (key, icon, value, label) in [
-          ('dash-ask', Icons.flag_outlined, ask, S.dashAsk.t),
+          (
+            'dash-ask',
+            Icons.flag_outlined,
+            d.todayPlan.isEmpty
+                ? ask
+                : '$ask · ${S.dashPlanned.t} ${_cuts(planned)}',
+            S.dashAsk.t,
+          ),
           (
             'dash-handed',
             Icons.check_circle_outline,
@@ -181,6 +190,10 @@ class _DashboardViewState extends State<DashboardView> {
       ],
     );
   }
+
+  /// 3, or 2.5: a count of cuts as the dashboard writes it.
+  static String _cuts(double n) =>
+      n == n.roundToDouble() ? '${n.round()}' : n.toStringAsFixed(1);
 
   Widget _tile(BuildContext context, IconData icon, String value, String l) {
     final c = AppColors.of(context);
@@ -261,21 +274,8 @@ class _DashboardViewState extends State<DashboardView> {
   /// 2026-11-28). A tap opens the card on the list.
   Widget _dueLine(BuildContext context, DashboardDue due, Color red) {
     final c = AppColors.of(context);
-    final g = due.group;
-    final k = g.key;
-    final name = Row(
-      key: Key('dash-due-name-$k'),
-      spacing: 8,
-      children: [
-        if (widget.clientOf?.call(g) case final tag?)
-          ClientChip(tag, compact: true),
-        Dot(stageColor(g.stageName)),
-        Expanded(
-          child: FitText('${g.workTitle} ${g.episodeNumber} · ${unitTitle(g)}'),
-        ),
-      ],
-    );
-    final figures = [
+    final k = due.group.key;
+    return _unitLine(context, 'dash-due', due.group, [
       Text('${due.remaining} cut', style: TextStyle(color: c.muted)),
       SizedBox(
         width: 64,
@@ -297,10 +297,70 @@ class _DashboardViewState extends State<DashboardView> {
           ),
         ),
       ),
-    ];
+    ]);
+  }
+
+  /// The cards today's stretches of the user's own estimate fall on:
+  /// each with today's share, its cuts left and when the stretch ends.
+  Widget _todayPlan(BuildContext context, Dashboard d) => _card(
+    context,
+    key: 'dash-plan',
+    icon: Icons.event_note_outlined,
+    title: S.dashTodayPlan.t,
+    children: [for (final p in d.todayPlan) _planLine(context, p)],
+  );
+
+  Widget _planLine(BuildContext context, DashboardPlan p) {
+    final c = AppColors.of(context);
+    final k = p.group.key;
+    return _unitLine(context, 'dash-plan', p.group, [
+      SizedBox(
+        key: Key('dash-plan-today-$k'),
+        width: 56,
+        child: FitText(
+          '${_cuts(p.today)} cut',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      Text('/ ${p.remaining}', style: TextStyle(color: c.muted)),
+      SizedBox(
+        width: 64,
+        child: FitText(
+          '~ ${formatDate(p.spanEnd)}',
+          textAlign: TextAlign.right,
+          style: TextStyle(color: c.muted),
+        ),
+      ),
+    ]);
+  }
+
+  /// One card's line on the dashboard ([kind] keys it): its client, stage
+  /// colour and name, then [figures] — on one line, or two on an upright
+  /// phone (the name above, 유저 2026-11-28). A tap opens the card on the
+  /// list.
+  Widget _unitLine(
+    BuildContext context,
+    String kind,
+    PartGroup g,
+    List<Widget> figures,
+  ) {
+    final k = g.key;
+    final name = Row(
+      key: Key('$kind-name-$k'),
+      spacing: 8,
+      children: [
+        if (widget.clientOf?.call(g) case final tag?)
+          ClientChip(tag, compact: true),
+        Dot(stageColor(g.stageName)),
+        Expanded(
+          child: FitText('${g.workTitle} ${g.episodeNumber} · ${unitTitle(g)}'),
+        ),
+      ],
+    );
     final two = widget.layout.size == SizeClass.narrow;
     return InkWell(
-      key: Key('dash-due-$k'),
+      key: Key('$kind-$k'),
       onTap: widget.onOpen == null ? null : () => widget.onOpen!(g),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),

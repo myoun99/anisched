@@ -129,6 +129,16 @@ void main() {
     await pickDay(t, '20');
     expect(latest().kickoffAt!.toLocal().day, 20);
 
+    // No estimate yet: its 「+」 picks a stretch's start, then its end.
+    await t.tap(find.byKey(Key('span-add-${g.key}')));
+    await t.pump();
+    expect(find.text('작업 시작'), findsOneWidget);
+    await pickDay(t, '27');
+    expect(find.text('작업 끝'), findsOneWidget);
+    await pickDay(t, '28');
+    expect(latest().planStartAt!.toLocal().day, 27);
+    expect(latest().planEndAt!.toLocal().day, 28);
+
     await t.tap(find.byKey(Key('details-plan-end-${g.key}')));
     await t.pump();
     expect(find.text('작업 끝'), findsOneWidget);

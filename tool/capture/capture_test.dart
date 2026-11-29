@@ -155,6 +155,43 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
+  // The work tab's card tray, open; a card carried over lane 1's third
+  // day, its landing shown on the board.
+  'tray': (
+    AppView.work,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('tray-toggle')));
+      await t.pump();
+      final chip = byKeyPrefix('tray-chip-').first;
+      final lane = t.getRect(find.byKey(const Key('tray-lane-1')));
+      final ruler = t.getRect(find.byType(ChartHeader).first);
+      final window = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
+      final dw = (lane.right - ruler.left) / window.shown;
+      final g = await t.startGesture(t.getCenter(chip));
+      await g.moveBy(Offset(0, size.width < 600 ? -30 : 30));
+      await t.pump();
+      await g.moveTo(Offset(ruler.left + dw * 2.5, lane.center.dy));
+      await t.pump();
+    },
+  ),
+  'tray-open': (
+    AppView.work,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('tray-toggle')));
+      await t.pump();
+    },
+  ),
+  // Data v23: the first card's estimate in two stretches (one taking in
+  // today), the second card's in one.
+  'spans-dashboard': (AppView.dashboard, (t, size) async {}),
+  'spans-work': (AppView.work, (t, size) async {}),
+  'spans-details': (
+    AppView.list,
+    (t, size) async {
+      await t.tap(byKeyPrefix('line-').at(0));
+      await t.pump();
+    },
+  ),
   'settings': (AppView.settings, (t, size) async {}),
   // 표기: digit counts typed in a pill, like the register's cut fields.
   'notation': (
@@ -692,6 +729,7 @@ void main() {
           }
           if (base.startsWith('bundle')) prepareBundles(store);
           if (base.startsWith('r9')) prepareClients(store);
+          if (base.startsWith('spans')) prepareSpans(store);
           if (base.startsWith('r10')) {
             // A day off of the user's own next week; Japan's holidays.
             store.addRestDays(
@@ -750,6 +788,26 @@ void main() {
 }
 
 /// Two rounds on one part, a part on hold, one cut held on its own.
+void prepareSpans(CatalogueStore store) {
+  final groups = store.partGroups();
+  store
+    ..addPlanSpan(
+      groups[0].key,
+      DateTime(2026, 11, 26),
+      DateTime(2026, 11, 28, 23, 59),
+    )
+    ..addPlanSpan(
+      groups[0].key,
+      DateTime(2026, 12, 2),
+      DateTime(2026, 12, 4, 23, 59),
+    )
+    ..addPlanSpan(
+      groups[1].key,
+      DateTime(2026, 11, 27),
+      DateTime(2026, 12, 1, 23, 59),
+    );
+}
+
 void prepareHolds(CatalogueStore store) {
   final parts = [
     for (final g in store.partGroups())

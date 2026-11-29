@@ -886,7 +886,37 @@ class _AppShellState extends State<AppShell> {
   });
 
   /// A work bar's end dragged: the user's own start and end.
-  void _plan(PartGroup g, DateTime start, DateTime end) => _write((store) {
+  /// A stretch of [g]'s estimate, [start] to [end] (whole days), in
+  /// [lane] when given.
+  void _addSpan(PartGroup g, DateTime start, DateTime end, {int? lane}) =>
+      _write((store) {
+        final a = _startOf(start);
+        store.addPlanSpan(
+          g.key,
+          a,
+          _endOf(end.isBefore(a) ? start : end),
+          lane: lane,
+        );
+      });
+
+  void _updateSpan(int id, DateTime start, DateTime end) => _write((store) {
+    final a = _startOf(start);
+    store.updatePlanSpan(id, a, _endOf(end.isBefore(a) ? start : end));
+  });
+
+  void _plan(PartGroup g, DateTime start, DateTime end) =>
+      _write((store) => _planIn(store, g, start, end));
+
+  /// A tray card dropped on a lane's day: a new stretch there.
+  void _dropCard(PartGroup g, int lane, DateTime start, DateTime end) =>
+      _addSpan(g, start, end, lane: lane);
+
+  void _planIn(
+    CatalogueStore store,
+    PartGroup g,
+    DateTime start,
+    DateTime end,
+  ) {
     final a = _startOf(start);
     // An end picked before the start ends on the start day.
     final b = _endOf(end.isBefore(a) ? start : end);
@@ -897,7 +927,7 @@ class _AppShellState extends State<AppShell> {
         store.setTaskPlan(t.id, start: a, end: b);
       }
     }
-  });
+  }
 
   void _select(AppView v) {
     if (v != _view) setState(() => _view = v);
@@ -942,6 +972,11 @@ class _AppShellState extends State<AppShell> {
       onHold: writable ? (g) => unawaited(_toggleHold(g.tasks)) : null,
       onKickoff: writable ? _setKickoff : null,
       onPlan: writable ? _plan : null,
+      onSpan: writable ? _updateSpan : null,
+      onAddSpan: writable ? _addSpan : null,
+      onRemoveSpan: writable
+          ? (id) => _write((s) => s.deletePlanSpan(id))
+          : null,
       revisionsOf: widget.reader == null ? null : _revisions,
       onEditRevision: writable ? _editRevision : null,
       onAddCuts: writable ? (g) => unawaited(_addCuts(g)) : null,
@@ -1004,6 +1039,7 @@ class _AppShellState extends State<AppShell> {
             : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
+        onDropCard: writable ? _dropCard : null,
         onSpan: writable
             ? (id, a, b) => _write(
                 (s) => s.updatePlanSpan(

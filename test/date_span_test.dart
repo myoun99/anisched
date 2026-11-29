@@ -33,6 +33,23 @@ Future<CatalogueStore> pumpAt(WidgetTester t, AppView view) async {
   return store;
 }
 
+/// The shell again over [store] as it is now.
+Future<void> reload(WidgetTester t, CatalogueStore store, AppView view) async {
+  await t.pumpWidget(const SizedBox());
+  await t.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: AppShell(
+        initialView: view,
+        reader: SyncCatalogueReader(store),
+        store: store,
+        clock: () => now,
+      ),
+    ),
+  );
+  await t.pump();
+}
+
 /// Opens [g]'s details in [view]: its line, its row's name, or its bar.
 Future<void> open(WidgetTester t, AppView view, PartGroup g) async {
   final finder = switch (view) {
@@ -41,8 +58,13 @@ Future<void> open(WidgetTester t, AppView view, PartGroup g) async {
       of: find.byKey(Key('tl-bar-${g.key}')),
       matching: find.byKey(const Key('bar-tap')),
     ),
+    // A work bar is a stretch's (data v23): its span's key.
     _ => find.descendant(
-      of: find.byKey(Key('work-bar-${g.key}')),
+      of: find.byKey(
+        Key(
+          'work-bar-${g.planSpans.isEmpty ? g.key : 'span:${g.planSpans.first.id}'}',
+        ),
+      ),
       matching: find.byKey(const Key('bar-tap')),
     ),
   };
@@ -63,7 +85,15 @@ void main() {
             g.dueAt != null &&
             g.dueAt!.isAfter(now),
       );
-      await open(t, view, g);
+      // An estimate of two days, so its pill shows.
+      store.setPartPlan(
+        g.partId!,
+        g.stageId,
+        start: DateTime(2026, 11, 28),
+        end: DateTime(2026, 11, 29, 23, 59),
+      );
+      await reload(t, store, view);
+      await open(t, view, store.partGroups().firstWhere((x) => x.key == g.key));
       final production = find.byKey(Key('span-production-${g.key}'));
       expect(production, findsOneWidget);
       expect(t.widget(production), isA<DateSpanPill>());

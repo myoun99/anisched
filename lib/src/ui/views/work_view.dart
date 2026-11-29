@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../instant.dart';
 import '../widgets.dart';
 import '../text/strings.dart';
+import 'card_tray.dart';
 import 'chart.dart';
 import '../palette.dart';
 import '../fit_text.dart';
@@ -31,6 +32,7 @@ class WorkView extends StatefulWidget {
     this.onPin,
     this.onClearPins,
     this.onPlan,
+    this.onDropCard,
     this.onSpan,
     this.laneNames = const [],
     this.onAddLane,
@@ -71,6 +73,11 @@ class WorkView extends StatefulWidget {
   /// Saves a dragged work start and end (local days).
   final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
 
+  /// A tray card dropped on [lane]'s day: a stretch of work for it there,
+  /// [start] to [end]; null leaves the tray out.
+  final void Function(PartGroup group, int lane, DateTime start, DateTime end)?
+  onDropCard;
+
   /// A plan span's bar given new dates (유저 2026-11-29: a card has several
   /// spans, each its own bar): its id, start and end.
   final void Function(int span, DateTime start, DateTime end)? onSpan;
@@ -87,6 +94,9 @@ class WorkView extends StatefulWidget {
 class _WorkViewState extends State<WorkView> {
   /// The work whose bar was tapped open.
   String? _open;
+
+  /// The card tray shows (its tool toggles it).
+  bool _tray = false;
 
   /// Opens [key]'s details (another bar's switch over).
   void _show(String key) => setState(() => _open = key);
@@ -139,6 +149,9 @@ class _WorkViewState extends State<WorkView> {
                   )
                 : const SizedBox.shrink(),
           ),
+          // The card tray: over the board, or under it on a phone (where
+          // the thumb is).
+          if (_trayShown && !_trayBelow) _trayBar(),
           Expanded(
             child: _withSide(
               context,
@@ -170,8 +183,92 @@ class _WorkViewState extends State<WorkView> {
               ),
             ),
           ),
+          if (_trayShown && _trayBelow) _trayBar(),
         ],
       ),
+    );
+  }
+
+  bool get _trayShown => _tray && widget.onDropCard != null;
+
+  bool get _trayBelow => widget.layout.size == SizeClass.narrow;
+
+  Widget _trayBar() => CardTray(
+    groups: widget.parts.values.toList(),
+    clientOf: widget.wiring?.clientOf,
+  );
+
+  /// The day of [window] under [global] on a lane row [box] (its first
+  /// [_labelWidth] the lane's name), the view's part day [slide] in.
+  DateTime? _dayUnder(
+    RenderBox box,
+    Offset global,
+    ChartWindow window,
+    double slide,
+  ) {
+    final x = box.globalToLocal(global).dx - _labelWidth;
+    final dw = (box.size.width - _labelWidth) / window.shown;
+    if (x < 0 || dw <= 0) return null;
+    return window.dayAt((x / dw + slide).floor());
+  }
+
+  /// Lane [lane]'s row as a drop place for tray cards: where the card
+  /// would land shows on the board's preview layer while it hovers.
+  Widget _trayTarget(
+    int lane,
+    ValueListenable<ChartWindow> window,
+    bool month,
+    Widget child,
+  ) {
+    final drop = widget.onDropCard;
+    if (drop == null) return child;
+    (DateTime, DateTime) span(PartGroup g, DateTime start) {
+      final pace = widget.wiring?.paces[g.stageName]?.overall.perDay;
+      final days = dropDays(g, pace);
+      return (start, start.add(Duration(days: days - 1)));
+    }
+
+    return Builder(
+      builder: (context) {
+        double slide() => month ? 0 : _window.slide.value;
+        void show(DragTargetDetails<TrayCard> d) {
+          final preview = ChartBoard.previewOf(context);
+          final box = context.findRenderObject() as RenderBox?;
+          if (preview == null || box == null) return;
+          final w = window.value;
+          final day = _dayUnder(box, d.offset, w, slide());
+          if (day == null) {
+            preview.value = null;
+            return;
+          }
+          final (a, b) = span(d.data.group, day);
+          final dw = (box.size.width - _labelWidth) / w.shown;
+          final left = _labelWidth + (w.indexOf(a) - slide()) * dw;
+          final origin = box.localToGlobal(Offset(left, ChartBoard.barTop));
+          preview.value = ChartDrag(
+            origin &
+                Size((b.difference(a).inDays + 1) * dw, ChartBoard.barHeight),
+            stageColor(d.data.group.stageName),
+          );
+        }
+
+        void clear() => ChartBoard.previewOf(context)?.value = null;
+        return DragTarget<TrayCard>(
+          key: Key('tray-lane-$lane'),
+          onMove: show,
+          onLeave: (_) => clear(),
+          onAcceptWithDetails: (d) {
+            clear();
+            final box = context.findRenderObject() as RenderBox?;
+            if (box == null) return;
+            final day = _dayUnder(box, d.offset, window.value, slide());
+            if (day == null) return;
+            final (a, b) = span(d.data.group, day);
+            drop(d.data.group, lane, a, b);
+          },
+          builder: (context, candidates, _) => child,
+        );
+      },
     );
   }
 
@@ -213,18 +310,23 @@ class _WorkViewState extends State<WorkView> {
       ],
       rowTint: (i) =>
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
-      rowWrap: (i, child) => DragTarget<String>(
-        key: Key('lane-${rows[i]}'),
-        onAcceptWithDetails: (d) => widget.onPin?.call(d.data, rows[i]),
-        builder: (context, candidates, _) => candidates.isEmpty
-            ? child
-            : DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  color: c.selected.withValues(alpha: 0.5),
+      rowWrap: (i, child) => _trayTarget(
+        rows[i],
+        window,
+        month,
+        DragTarget<String>(
+          key: Key('lane-${rows[i]}'),
+          onAcceptWithDetails: (d) => widget.onPin?.call(d.data, rows[i]),
+          builder: (context, candidates, _) => candidates.isEmpty
+              ? child
+              : DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    color: c.selected.withValues(alpha: 0.5),
+                  ),
+                  child: child,
                 ),
-                child: child,
-              ),
+        ),
       ),
     );
   }
@@ -330,6 +432,14 @@ class _WorkViewState extends State<WorkView> {
   /// are pinned), today and the zoom (not in the month view), the month
   /// view and the ruler's rows.
   List<Widget> _tools(LaneLayout? lanes, {required bool month}) => [
+    if (widget.onDropCard != null)
+      ToolbarButton(
+        key: const Key('tray-toggle'),
+        label: S.cardTray.t,
+        icon: Icons.inventory_2_outlined,
+        selected: _tray,
+        onTap: () => setState(() => _tray = !_tray),
+      ),
     if (widget.onAddLane case final add?)
       ToolbarButton(
         key: const Key('lane-add'),

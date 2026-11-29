@@ -1,0 +1,92 @@
+import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/ui/shell.dart';
+import 'package:anisched/src/ui/theme.dart';
+import 'package:anisched/src/ui/views/card_tray.dart';
+import 'package:anisched/src/ui/views/chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/sample_catalogue.dart';
+
+final now = DateTime(2026, 11, 27, 14);
+
+Future<CatalogueStore> pumpWork(WidgetTester t, Size size) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  chartView.value = const ChartView();
+  final store = sampleCatalogue(now);
+  await t.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: AppShell(
+        initialView: AppView.work,
+        reader: SyncCatalogueReader(store),
+        store: store,
+        clock: () => now,
+      ),
+    ),
+  );
+  await t.pump();
+  return store;
+}
+
+DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+void main() {
+  test('a dropped stretch runs the cuts left at the usual pace', () {
+    final g = sampleCatalogue(now).partGroups().first;
+    final left = cutsLeft(g);
+    expect(dropDays(g, null), 1, reason: 'no pace: one day');
+    expect(dropDays(g, left.toDouble()), 1);
+    expect(dropDays(g, left / 3), 3);
+    expect(dropDays(g, 1000), 1, reason: 'at least one day');
+  });
+
+  // The work tab's card tray (유저 2026-11-29): a chip dragged onto a
+  // lane's day gives its unit a stretch from that day, in that lane.
+  for (final size in const [Size(1280, 800), Size(390, 844)]) {
+    testWidgets('at $size a tray card dropped on a lane makes a stretch', (
+      t,
+    ) async {
+      final store = await pumpWork(t, size);
+      expect(find.byKey(const Key('card-tray')), findsNothing);
+      await t.tap(find.byKey(const Key('tray-toggle')));
+      await t.pump();
+      final tray = t.getRect(find.byKey(const Key('card-tray')));
+      final board = t.getRect(find.byType(ChartBoard));
+      // Over the board; under it on a phone.
+      if (size.width < 600) {
+        expect(tray.top, greaterThanOrEqualTo(board.bottom - 0.5));
+      } else {
+        expect(tray.bottom, lessThanOrEqualTo(board.top + 0.5));
+      }
+      // The first card offered: one with no estimate yet.
+      final g = trayCards(store.partGroups()).first;
+      expect(g.planSpans, isEmpty);
+      final chip = find.byKey(Key('tray-chip-${g.key}'));
+      expect(chip, findsOneWidget);
+      // Lane 1's third day column.
+      final lane = t.getRect(find.byKey(const Key('tray-lane-1')));
+      final ruler = t.getRect(find.byType(ChartHeader).first);
+      final window = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
+      final dw = (lane.right - ruler.left) / window.shown;
+      final target = Offset(ruler.left + dw * 2.5, lane.center.dy);
+      final gesture = await t.startGesture(t.getCenter(chip));
+      // Up or down first: sideways would slide the tray.
+      await gesture.moveBy(Offset(0, size.width < 600 ? -30 : 30));
+      await t.pump();
+      await gesture.moveTo(target);
+      await t.pump();
+      await gesture.up();
+      await t.pump();
+      // A new stretch from that day, in that lane.
+      final h = store.partGroups().firstWhere((x) => x.key == g.key);
+      final span = h.planSpans.single;
+      expect(day(span.start), day(window.dayAt(2)));
+      expect(span.end.isBefore(span.start), isFalse);
+      expect(span.lane, 1);
+    });
+  }
+}
