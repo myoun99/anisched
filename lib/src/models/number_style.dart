@@ -96,6 +96,29 @@ List<T> sortedByCutNumber<T>(
   return [for (final k in keyed) k.item];
 }
 
+/// Scenes (신, 유저 2026-11-29) read `S1`, `S12A`: their values are stored
+/// as numbers are ([storedNumber]).
+const NumberStyle sceneStyle = (prefix: 'S', digits: 1);
+
+/// What to store for a scene the user typed (`S1`, `s01`, `1` → `1`;
+/// `S12a` → `12A`); null for none (null or blank).
+String? storedScene(String? typed) => typed == null || typed.trim().isEmpty
+    ? null
+    : storedNumber(typed, sceneStyle);
+
+/// A cut as the screens name it: its number in [style], after its scene
+/// when it has one — `S1 C001`.
+String cutShown(String? scene, String number, NumberStyle style) =>
+    scene == null
+    ? shownNumber(number, style)
+    : '${shownNumber(scene, sceneStyle)} ${shownNumber(number, style)}';
+
+/// The cut order inside an episode: by scene, then [cutSortKey] — a work
+/// without scenes as before.
+String cutSortKeyIn(String? scene, String number) => scene == null
+    ? cutSortKey(number)
+    : '${cutSortKey(scene)}/${cutSortKey(number)}';
+
 /// A cut number as typed → its stored value ([storedNumber]).
 String parseCutInput(String typed, NumberStyle style) =>
     storedNumber(typed, style);

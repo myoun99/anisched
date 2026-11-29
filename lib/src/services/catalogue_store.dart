@@ -101,6 +101,23 @@ class CatalogueStore {
   /// The stored value of a cut number the user typed.
   String cutKey(String typed) => storedNumber(typed, settings.cutStyle);
 
+  /// The stored value of a scene the user typed (`S1` → `1`), null for
+  /// none — see [storedScene].
+  String? sceneKey(String? typed) => storedScene(typed);
+
+  /// Whether the work numbers its cuts by scene (유저 2026-11-29: `S1 C001`;
+  /// set once, every episode of the work follows).
+  bool workUsesScenes(int workId) =>
+      db.select('SELECT scenes FROM works WHERE id = ?;', [
+        workId,
+      ]).first['scenes'] ==
+      1;
+
+  void setWorkUsesScenes(int workId, bool on) => db.execute(
+    'UPDATE works SET scenes = ? WHERE id = ?;',
+    [if (on) 1 else 0, workId],
+  );
+
   /// The stored value of an episode number the user typed.
   String _episodeKey(String typed) =>
       storedNumber(typed, settings.episodeStyle);
@@ -115,12 +132,20 @@ class CatalogueStore {
     return db.lastInsertRowId;
   }
 
-  int addCut(int episodeId, String number, {int? lengthMs, int? partId}) {
+  /// Adds a cut; [scene] as typed (`S1`), for a work with scenes.
+  int addCut(
+    int episodeId,
+    String number, {
+    int? lengthMs,
+    int? partId,
+    String? scene,
+  }) {
     final v = cutKey(number);
+    final s = sceneKey(scene);
     db.execute(
-      'INSERT INTO cuts (episode_id, number, sort_key, length_ms, part_id) '
-      'VALUES (?, ?, ?, ?, ?);',
-      [episodeId, v, cutSortKey(v), lengthMs, partId],
+      'INSERT INTO cuts (episode_id, number, sort_key, length_ms, part_id, '
+      'scene) VALUES (?, ?, ?, ?, ?, ?);',
+      [episodeId, v, cutSortKeyIn(s, v), lengthMs, partId, s],
     );
     return db.lastInsertRowId;
   }
@@ -128,25 +153,29 @@ class CatalogueStore {
   /// Adds many cuts to an episode in one transaction — for example the
   /// numbers from [parseCutNumbers]. Numbers already live in the episode
   /// (by value: `C012` and `12` are one) are skipped and reported as
-  /// typed, not duplicated.
+  /// typed, not duplicated. With [scene] (as typed: `S1`), the cuts are
+  /// that scene's — `C001` of S1 and of S2 are two cuts.
   ({List<int> added, List<String> skipped}) addCuts(
     int episodeId,
     Iterable<String> numbers, {
     int? partId,
     int? lengthMs,
+    String? scene,
   }) => _transaction(() {
+    final s = sceneKey(scene);
     final existing = {
       for (final r in db.select(
-        'SELECT number FROM cuts WHERE episode_id = ? AND archived_at IS NULL;',
-        [episodeId],
+        'SELECT number FROM cuts WHERE episode_id = ? AND archived_at IS NULL '
+        "AND COALESCE(scene, '') = ?;",
+        [episodeId, s ?? ''],
       ))
         r['number'] as String,
     };
     final added = <int>[];
     final skipped = <String>[];
     final insert = db.prepare(
-      'INSERT INTO cuts (episode_id, number, sort_key, length_ms, part_id) '
-      'VALUES (?, ?, ?, ?, ?);',
+      'INSERT INTO cuts (episode_id, number, sort_key, length_ms, part_id, '
+      'scene) VALUES (?, ?, ?, ?, ?, ?);',
     );
     final style = settings.cutStyle;
     try {
@@ -156,7 +185,7 @@ class CatalogueStore {
           skipped.add(typed);
           continue;
         }
-        insert.execute([episodeId, n, cutSortKey(n), lengthMs, partId]);
+        insert.execute([episodeId, n, cutSortKeyIn(s, n), lengthMs, partId, s]);
         added.add(db.lastInsertRowId);
       }
     } finally {
@@ -387,19 +416,24 @@ class CatalogueStore {
 
   /// Takes missing numbers out of an episode (archives those cuts, so
   /// they can be restored). Returns the numbers that were not there.
-  List<String> removeCuts(int episodeId, Iterable<String> numbers) =>
-      _transaction(() {
-        final missing = <String>[];
-        for (final n in numbers) {
-          db.execute(
-            'UPDATE cuts SET archived_at = ? WHERE episode_id = ? '
-            'AND number = ? AND archived_at IS NULL;',
-            [_now(), episodeId, cutKey(n)],
-          );
-          if (db.updatedRows == 0) missing.add(n);
-        }
-        return missing;
-      });
+  /// With [scene], that scene's numbers.
+  List<String> removeCuts(
+    int episodeId,
+    Iterable<String> numbers, {
+    String? scene,
+  }) => _transaction(() {
+    final missing = <String>[];
+    for (final n in numbers) {
+      db.execute(
+        'UPDATE cuts SET archived_at = ? WHERE episode_id = ? '
+        "AND number = ? AND COALESCE(scene, '') = ? "
+        'AND archived_at IS NULL;',
+        [_now(), episodeId, cutKey(n), sceneKey(scene) ?? ''],
+      );
+      if (db.updatedRows == 0) missing.add(n);
+    }
+    return missing;
+  });
 
   /// Marks cuts of one episode as one shared cut (겸용). Every cut keeps
   /// its own row, length (per-second pay counts each) and tasks; the views
@@ -433,22 +467,21 @@ class CatalogueStore {
 
   /// Each live shared group's label (`C012-014`), by its first cut.
   Map<int, String> _sharedLabels() {
+    final style = settings.cutStyle;
     final byGroup = <int, List<String>>{};
     for (final r in db.select('''
-SELECT number, COALESCE(shared_with, id) AS g FROM cuts
+SELECT number, scene, COALESCE(shared_with, id) AS g FROM cuts
 WHERE archived_at IS NULL AND (shared_with IS NOT NULL
   OR id IN (SELECT shared_with FROM cuts WHERE shared_with IS NOT NULL))
 ORDER BY sort_key, id;''')) {
-      (byGroup[r['g'] as int] ??= []).add(r['number'] as String);
+      (byGroup[r['g'] as int] ??= []).add(
+        cutShown(r['scene'] as String?, r['number'] as String, style),
+      );
     }
-    final style = settings.cutStyle;
     return {
       for (final e in byGroup.entries)
         if (e.value.length > 1)
-          e.key: sharedCutNumber(
-            shownNumber(e.value.first, style),
-            shownNumber(e.value.last, style),
-          ),
+          e.key: sharedCutNumber(e.value.first, e.value.last),
     };
   }
 
@@ -505,9 +538,14 @@ ORDER BY sort_key, id;''')) {
 
   void _rename(int cutId, String number) {
     final v = cutKey(number);
+    final scene =
+        db.select('SELECT scene FROM cuts WHERE id = ?;', [
+              cutId,
+            ]).first['scene']
+            as String?;
     db.execute('UPDATE cuts SET number = ?, sort_key = ? WHERE id = ?;', [
       v,
-      cutSortKey(v),
+      cutSortKeyIn(scene, v),
       cutId,
     ]);
   }
@@ -1252,7 +1290,7 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
     final style = settings.cutStyle;
     return [
       for (final r in db.select(
-        'SELECT c.id, c.number, c.length_ms, c.part_id, c.shared_with, '
+        'SELECT c.id, c.number, c.scene, c.length_ms, c.part_id, c.shared_with, '
         'c.archived_at IS NOT NULL AS archived FROM cuts c '
         'LEFT JOIN parts p ON p.id = c.part_id '
         'WHERE c.episode_id = ? AND (? OR c.archived_at IS NULL) '
@@ -1272,6 +1310,7 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
     return (
       id: id,
       number: shownNumber(r['number'] as String, style),
+      scene: r['scene'] as String?,
       lengthMs: r['length_ms'] as int?,
       partId: r['part_id'] as int?,
       sharedHeadCutId: head,
@@ -2433,7 +2472,7 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        w.id AS work_id, w.title, w.currency, w.seconds_rounding,
        cl.name AS client_name, cl.color AS client_color,
        e.id AS episode_id, e.number AS episode_number,
-       c.id AS cut_id, c.number AS cut_number, c.length_ms,
+       c.id AS cut_id, c.number AS cut_number, c.scene, c.length_ms,
        sb.id AS item_id, sb.label AS item_label,
        p.id AS part_id, p.label AS part_label, p.planned_cut_count,
        COALESCE(t.rate_unit, r.unit) AS unit,
@@ -2505,9 +2544,12 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     // Many rows share an episode, and a cut its stages: show each once.
     final shownCuts = <String, String>{};
     final shownEpisodes = <String, String>{};
-    String? cut(Object? v) => v == null
+    String? cut(Object? v, Object? scene) => v == null
         ? null
-        : shownCuts.putIfAbsent(v as String, () => shownNumber(v, cutStyle));
+        : shownCuts.putIfAbsent(
+            '$scene|$v',
+            () => cutShown(scene as String?, v as String, cutStyle),
+          );
     return [
       for (final r in rows)
         TaskRow(
@@ -2528,7 +2570,8 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           stageName: r['stage_name'] as String,
           stagePosition: r['stage_position'] as int,
           cutId: r['cut_id'] as int?,
-          cutNumber: cut(r['cut_number']),
+          cutNumber: cut(r['cut_number'], r['scene']),
+          scene: r['scene'] as String?,
           lengthMs: r['length_ms'] as int?,
           itemId: r['item_id'] as int?,
           itemLabel: r['item_label'] as String?,
