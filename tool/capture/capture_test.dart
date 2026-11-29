@@ -432,7 +432,7 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
-  // ② The list with two units picked: the picked-task bar in its place.
+  // ② The list with two units picked: the pick bar over the timer.
   'two-picked': (
     AppView.list,
     (t, size) async {
@@ -441,22 +441,6 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
       await t.longPress(lines.at(1));
       await t.pump();
-    },
-  ),
-  // The same two picked, the ⋯ menu open where the bar is short of room.
-  'picked-more': (
-    AppView.list,
-    (t, size) async {
-      final lines = byKeyPrefix('line-');
-      await t.longPress(lines.at(0));
-      await t.pump();
-      await t.longPress(lines.at(1));
-      await t.pump();
-      final more = find.byKey(const Key('pick-more'));
-      if (more.evaluate().isNotEmpty) {
-        await t.tap(more);
-        await t.pump();
-      }
     },
   ),
   // The delete confirmation over the list, one line picked.
