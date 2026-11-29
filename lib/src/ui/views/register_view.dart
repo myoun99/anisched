@@ -762,7 +762,7 @@ class _RegisterViewState extends State<RegisterView> {
           for (final role in widget.roles)
             ToolbarButton(
               key: Key('role-${role.name}'),
-              label: roleText(role.name),
+              label: roleText(role),
               selected: _roleOn(role.stages),
               onTap: () => setState(() => _toggleRole(role.stages)),
             ),

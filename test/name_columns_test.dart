@@ -1,6 +1,7 @@
 // Name columns are as wide as their longest name: with room to spare
 // nothing is squeezed (유저 2026-11-29, a Japanese PC: 「LO/…」 cut short
 // beside empty space). Seeded roles follow the screen's language.
+import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/ui/fit_text.dart';
 import 'package:anisched/src/ui/format.dart';
 import 'package:anisched/src/ui/text/strings.dart';
@@ -47,16 +48,21 @@ void main() {
   });
 
   test('seeded roles in the screen\'s language; typed names as typed', () {
-    expect(roleText('원화'), '原画');
-    expect(roleText('연출'), '演出');
-    expect(roleText('작감'), '作監');
-    expect(roleText('총작감'), '総作監');
-    expect(roleText('콘티'), 'コンテ');
-    expect(roleText('내 담당'), '내 담당');
+    RoleRow role(String name, String? seed) =>
+        (id: 1, name: name, seedKey: seed, stages: const []);
+    expect(roleText(role('원화', 'key')), '原画');
+    expect(roleText(role('연출', 'direction')), '演出');
+    expect(roleText(role('작감', 'animation-director')), '作監');
+    expect(roleText(role('총작감', 'chief-animation-director')), '総作監');
+    expect(roleText(role('콘티', 'conte')), 'コンテ');
+    expect(roleText(role('캐릭터디자인', 'character-design')), S.charDesign.t);
+    // One the user made, even with a seeded role's name: as typed.
+    expect(roleText(role('원화', null)), '원화');
+    expect(roleText(role('내 담당', null)), '내 담당');
     appLang.value = Lang.en;
-    expect(roleText('작감'), 'AD');
+    expect(roleText(role('작감', 'animation-director')), 'AD');
     appLang.value = Lang.ko;
-    expect(roleText('작감'), '작감');
+    expect(roleText(role('작감', 'animation-director')), '작감');
   });
 
   testWidgets('register, Japanese, wide: role chips in Japanese; stage '

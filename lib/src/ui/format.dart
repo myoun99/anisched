@@ -195,19 +195,21 @@ String stageText(String stored) {
   return check == null ? work : '$work/${_checkWords[check]![lang.index]}';
 }
 
-/// A role (담당) as shown: the seeded ones (원화 · 연출 · 작감 · 총작감 ·
-/// 콘티, stored as the Korean short forms of a work or a checker) in the
-/// screen's language, from the stage words; a name the user gave is kept
-/// as typed.
-String roleText(String stored) {
+/// A role (담당) as shown: one the app seeded and the user has not renamed
+/// ([RoleRow.seedKey], a stage axis id) in the screen's language, from
+/// the stage words; any other by its name as typed.
+String roleText(RoleRow role) {
+  final key = role.seedKey;
+  if (key == null) return role.name;
   final lang = appLang.value.index;
   for (final w in StageWork.values) {
-    if (w.korean == stored) return _stageWords[w]![lang];
+    if (w.id == key) return _stageWords[w]![lang];
   }
   for (final k in StageCheck.values) {
-    if (k.korean == stored) return _checkWords[k]![lang];
+    if (k.id == key) return _checkWords[k]![lang];
   }
-  return stored;
+  if (key == StageExtra.characterDesign.id) return S.charDesign.t;
+  return role.name;
 }
 
 // Anicel's `layerProcessAbbrev` / `layerReviseAbbrev`, in Lang order
