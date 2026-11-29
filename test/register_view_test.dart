@@ -497,4 +497,78 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('C012A'), findsOneWidget);
   });
+
+  // 유저 2026-11-29: cuts registered for 作監 take 原画 too — the same
+  // cut, another stage. Only a cut with every picked stage is red.
+  testWidgets('an existing cut takes the stages it lacks; only one with '
+      'them all is red, and skipped after a word', (t) async {
+    final store = await pumpRegister(t, const Size(1440, 900));
+    Future<void> episode({bool create = false}) async {
+      await pickWork(t);
+      await t.tap(find.byKey(const Key('pick-episode')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('pick-search')), '#96');
+      await t.pumpAndSettle();
+      await t.tap(
+        create ? find.byKey(const Key('pick-create')) : find.text('#96').last,
+      );
+      await t.pumpAndSettle();
+    }
+
+    Color? edge(String cell) =>
+        t.widget<CutBlock>(find.byKey(Key('cell-$cell'))).edge;
+    final red = Theme.of(t.element(find.byType(Scaffold).first))
+        .colorScheme
+        .error;
+
+    // 作監 (its stages only) for C001~C003.
+    await episode(create: true);
+    await tapIn(t, find.byKey(const Key('role-원화')));
+    await tapIn(t, find.byKey(const Key('role-작감')));
+    await addRange(t, 1, 3);
+    await tapIn(t, find.byKey(const Key('register')));
+    await t.pumpAndSettle();
+
+    // 原画 for C001~C004: three reused, one new; nothing red.
+    await episode();
+    await addRange(t, 1, 4);
+    for (final c in ['C001', 'C002', 'C003']) {
+      expect(edge(c), isNotNull, reason: '$c: faintly ringed');
+      expect(edge(c), isNot(red), reason: c);
+    }
+    expect(edge('C004'), isNull, reason: 'new');
+    expect(find.byTooltip('기존 컷에 LO · 원화 추가'), findsNWidgets(3));
+    final button = find.byKey(const Key('register'));
+    expect(t.widget<FilledButton>(button).onPressed, isNotNull);
+    await tapIn(t, button);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('register-skip')), findsNothing);
+    final work = store.works().firstWhere((w) => w.title == '별빛 정류장');
+    final ep = store.episodes(work.id).firstWhere((e) => e.number == '#96');
+    final cuts = store.cuts(ep.id);
+    expect(cuts.map((c) => c.number), hasLength(4), reason: 'no copies');
+    final c1 = cuts.firstWhere((c) => c.number == 'C001').id;
+    expect(store.cutStageNames([c1])[c1], containsAll(['원화', '원화/작감']));
+
+    // 原画 again on C001~C002, with C005: those two red; registering
+    // names them, skips them, and adds C005 alone.
+    await episode();
+    await addRange(t, 1, 2);
+    await addOne(t, '5');
+    expect(edge('C001'), red);
+    expect(edge('C002'), red);
+    expect(edge(blocks(t).last), isNull, reason: 'C005: new');
+    await tapIn(t, button);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('register-skip')), findsOneWidget);
+    expect(find.text('C001 · C002'), findsOneWidget);
+    await t.tap(find.byKey(const Key('register-skip-ok')));
+    await t.pumpAndSettle();
+    expect(
+      store.cuts(ep.id).map((c) => c.number),
+      containsAll(['C001', 'C002', 'C003', 'C004', 'C005']),
+    );
+    expect(store.cuts(ep.id), hasLength(5));
+    expect(find.byKey(const Key('registered-snack')), findsOneWidget);
+  });
 }

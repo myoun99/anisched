@@ -1,5 +1,6 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/ui/shell.dart';
+import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,26 @@ import 'support/sample_catalogue.dart';
 final now = DateTime(2026, 11, 27, 14);
 
 void main() {
+  // Tab names (유저 2026-11-29): 스케줄 · 작업 예정, one word each with the
+  // dates they show (the details' heads, the toolbar's basis).
+  test('the schedule and plan tabs, in every language', () {
+    addTearDown(() => appLang.value = Lang.ko);
+    const want = {
+      Lang.ko: ('스케줄', '작업 예정'),
+      Lang.ja: ('スケジュール', '作業予定'),
+      Lang.en: ('Schedule', 'My plan'),
+      Lang.fr: ('Planning', 'Mon plan'),
+      Lang.zhHans: ('日程', '工作计划'),
+    };
+    for (final MapEntry(key: lang, value: (schedule, plan)) in want.entries) {
+      appLang.value = lang;
+      expect(AppView.timeline.label, schedule, reason: lang.name);
+      expect(AppView.work.label, plan, reason: lang.name);
+      expect(S.plannedDates.t, schedule);
+      expect(S.myPlan.t, plan);
+    }
+  });
+
   for (final size in const [
     Size(390, 844),
     Size(844, 390),
@@ -88,7 +109,7 @@ void main() {
       // The charts say what they are drawn by, on the left.
       final basis = switch (view) {
         AppView.timeline => '스케줄',
-        AppView.work => '작업 예상',
+        AppView.work => '작업 예정',
         _ => null,
       };
       final label = find.byKey(const Key('toolbar-basis'));
