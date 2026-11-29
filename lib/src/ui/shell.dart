@@ -787,7 +787,7 @@ class _AppShellState extends State<AppShell> {
       taken: {for (final c in store.cuts(g.episodeId)) c.number},
     );
     if (names == null || !mounted) return;
-    _write((store) => addCutsToUnit(store, g, names));
+    _write((store) => addCutsToUnit(store, g, names).tasks);
   }
 
   /// Joins the picked cuts as shared, or takes their group apart.

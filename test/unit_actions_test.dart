@@ -1,6 +1,8 @@
+import 'package:anisched/src/controllers/registration.dart';
 import 'package:anisched/src/controllers/unit_actions.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
@@ -123,6 +125,58 @@ void main() {
       s.setTaskWaiting(open.first.id, waiting: false);
       HoldPlan.of(s.partGroups(), again(s, g).tasks).apply(s);
       expect(again(s, g).inHand, 0);
+    });
+  });
+
+  group('adding cuts to a card goes by the register screen\'s rule', () {
+    late CatalogueStore store;
+    late int ep;
+    late int w;
+    setUp(() {
+      store = CatalogueStore(openAppDatabase(':memory:'), clock: () => now);
+      w = store.createWork('W');
+      ep = store.addEpisode(w, '#01');
+    });
+
+    int stage(String name) =>
+        store.stages(w).firstWhere((s) => s.name == name).id;
+
+    test('a cut of the episode takes the card\'s stage; one that has it is '
+        'skipped; a new cut joins the part', () {
+      final r = store.addEpisodeWithCuts(w, '#02', 'C001~C005', partLabel: 'A');
+      store
+        ..addTasksForPart(r.partId!, stage('원화/작감'))
+        ..addTask(stage('LO'), cutId: r.cutIds[0])
+        ..addTask(stage('LO'), cutId: r.cutIds[1]);
+      final lo = store.partGroups().firstWhere((g) => g.stageName == 'LO');
+      final names = ['C003', 'C001', 'C010'];
+      expect(
+        unitAddPreview(store, lo, names).values.map((p) => p.runtimeType),
+        [CellClash, CellReuse, CellNew], // C001 · C003 · C010, in cut order
+      );
+      final done = addCutsToUnit(store, lo, names);
+      expect(done.skipped, ['C001']);
+      expect(done.tasks, hasLength(2));
+      final after = store.partGroups().firstWhere((g) => g.stageName == 'LO');
+      expect(after.tasks.map((t) => t.cutNumber), [
+        'C001',
+        'C002',
+        'C003',
+        'C010',
+      ]);
+      expect(store.cuts(r.episodeId), hasLength(6));
+    });
+
+    test('a part-less card\'s new cut takes its deadline', () {
+      final due = DateTime(2026, 12, 3);
+      store.addTask(stage('LO'), cutId: store.addCut(ep, 'C001'), dueAt: due);
+      final card = store.partGroups().single;
+      expect(addCutsToUnit(store, card, ['C002']).tasks, hasLength(1));
+      final after = store.partGroups().single;
+      expect(after.tasks.map((t) => (t.cutNumber, t.dueAt)), [
+        ('C001', due.toUtc()),
+        ('C002', due.toUtc()),
+      ]);
     });
   });
 }
