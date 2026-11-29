@@ -897,7 +897,23 @@ class _AppShellState extends State<AppShell> {
     }
   });
 
-  void _plan(PartGroup g, DateTime start, DateTime end) => _write((store) {
+  void _plan(PartGroup g, DateTime start, DateTime end) =>
+      _write((store) => _planIn(store, g, start, end));
+
+  /// A tray card dropped on a lane's day: its stretch there and its lane,
+  /// in one write (one undo).
+  void _dropCard(PartGroup g, int lane, DateTime start, DateTime end) =>
+      _write((store) {
+        _planIn(store, g, start, end);
+        store.pinLane(g.key, lane);
+      });
+
+  void _planIn(
+    CatalogueStore store,
+    PartGroup g,
+    DateTime start,
+    DateTime end,
+  ) {
     final a = _startOf(start);
     // An end picked before the start ends on the start day.
     final b = _endOf(end.isBefore(a) ? start : end);
@@ -908,7 +924,7 @@ class _AppShellState extends State<AppShell> {
         store.setTaskPlan(t.id, start: a, end: b);
       }
     }
-  });
+  }
 
   void _select(AppView v) {
     if (v != _view) setState(() => _view = v);
@@ -1016,6 +1032,7 @@ class _AppShellState extends State<AppShell> {
             : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
+        onDropCard: writable ? _dropCard : null,
         laneNames: widget.store?.lanes() ?? const [],
         onAddLane: writable ? () => _write((s) => s.addLane()) : null,
         onEditLane: writable

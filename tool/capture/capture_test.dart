@@ -155,6 +155,32 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
+  // The work tab's card tray, open; a card carried over lane 1's third
+  // day, its landing shown on the board.
+  'tray': (
+    AppView.work,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('tray-toggle')));
+      await t.pump();
+      final chip = byKeyPrefix('tray-chip-').first;
+      final lane = t.getRect(find.byKey(const Key('tray-lane-1')));
+      final ruler = t.getRect(find.byType(ChartHeader).first);
+      final window = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
+      final dw = (lane.right - ruler.left) / window.shown;
+      final g = await t.startGesture(t.getCenter(chip));
+      await g.moveBy(Offset(0, size.width < 600 ? -30 : 30));
+      await t.pump();
+      await g.moveTo(Offset(ruler.left + dw * 2.5, lane.center.dy));
+      await t.pump();
+    },
+  ),
+  'tray-open': (
+    AppView.work,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('tray-toggle')));
+      await t.pump();
+    },
+  ),
   'settings': (AppView.settings, (t, size) async {}),
   // 표기: digit counts typed in a pill, like the register's cut fields.
   'notation': (
