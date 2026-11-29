@@ -1107,12 +1107,35 @@ class _AppShellState extends State<AppShell> {
         onWrite: writable ? _write : null,
         onUndo: _undo,
         onRegister: writable
-            ? (draft) {
+            ? (cuts, items) {
                 var done = (tasks: <int>[], skipped: <String>[]);
-                _write((s) => done = register(s, draft));
+                // One write, one undo step, for the whole form.
+                _write((s) {
+                  final all = [
+                    if (cuts != null) register(s, cuts),
+                    for (final d in items) registerItems(s, d),
+                  ];
+                  done = (
+                    tasks: [for (final r in all) ...r.tasks],
+                    skipped: [for (final r in all) ...r.skipped],
+                  );
+                });
                 return done;
               }
             : null,
+        stageKind: switch (widget.store) {
+          final store? => (workId, name) {
+            if (workId == null) return defaultStageKind(name);
+            final kinds = store.stageKinds(workId);
+            for (final st in store.stages(workId)) {
+              if (st.name == name) {
+                return kinds[st.id] ?? defaultStageKind(name);
+              }
+            }
+            return defaultStageKind(name);
+          },
+          null => null,
+        },
         preview: switch (widget.store) {
           final store? => (episode, cuts, stages) => registrationPreview(
             store,

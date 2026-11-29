@@ -735,7 +735,7 @@ class _AddCutChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Tooltip(
-      message: S.addCut.t,
+      message: S.addX.f({'x': S.cutNoun.t}),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),

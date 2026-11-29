@@ -16,6 +16,8 @@ import '../cut_add_tools.dart';
 import '../date_span.dart';
 import '../sliding_row.dart';
 import '../fold.dart';
+import '../item_lines.dart';
+import '../../models/stage_names.dart';
 import '../fit_text.dart';
 import '../format.dart';
 import '../due_button.dart';
@@ -45,6 +47,7 @@ class RegisterView extends StatefulWidget {
     this.onCreateEpisode,
     this.onRegister,
     this.preview,
+    this.stageKind,
     this.onClientColor,
     this.onWrite,
     this.onUndo,
@@ -73,9 +76,16 @@ class RegisterView extends StatefulWidget {
   final int Function(String title, int? clientId)? onCreateWork;
   final int Function(int workId, String number)? onCreateEpisode;
 
-  /// Saves the draft: the tasks made and the cells skipped (nothing to
-  /// add). Null: read-only.
-  final Registered Function(RegistrationDraft draft)? onRegister;
+  /// Saves the form in one step: the cuts for the cut stages (null when
+  /// none) and each item stage's lines; the tasks made and what was
+  /// skipped. Null: read-only.
+  final Registered Function(RegistrationDraft? cuts, List<ItemDraft> items)?
+  onRegister;
+
+  /// A stage's kind in [workId] (a cut stage takes the cut grid, an item
+  /// stage its own list of names); null: by its name alone
+  /// ([defaultStageKind]).
+  final StageKind Function(int? workId, String stage)? stageKind;
 
   /// What registering would do with each cell ([registrationPreview]):
   /// a new cut, an existing one taking the stages it lacks, or nothing to
@@ -101,6 +111,9 @@ class _RegisterViewState extends State<RegisterView> {
   String? _part;
   final _stages = <String>{};
   CutDraft _cuts = CutDraft(count: 0);
+
+  /// Each item stage's lines as typed, by stage name.
+  final _items = <String, List<ItemLine>>{};
 
   final _picked = <String>{};
 
@@ -266,52 +279,108 @@ class _RegisterViewState extends State<RegisterView> {
       if (_stages.contains(s)) s,
   ];
 
+  StageKind _kindOf(String stage) =>
+      widget.stageKind?.call(_work?.value, stage) ?? defaultStageKind(stage);
+
+  /// The checked stages that take cuts.
+  List<String> get _cutStages => [
+    for (final s in _stageList)
+      if (_kindOf(s) == StageKind.cut) s,
+  ];
+
+  /// The checked stages that take named items.
+  List<String> get _itemStages => [
+    for (final s in _stageList)
+      if (_kindOf(s) == StageKind.item) s,
+  ];
+
+  /// [stage]'s lines; 콘티 starts with one, named for itself (an episode's
+  /// storyboard, split further by name when need be).
+  List<ItemLine> _linesOf(String stage) => _items.putIfAbsent(
+    stage,
+    () => [if (stage == StageWork.conte.korean) ItemLine(stageText(stage))],
+  );
+
+  /// The item drafts the form would register: one per item stage with a
+  /// named line.
+  List<ItemDraft> _itemDrafts() => [
+    for (final s in _itemStages)
+      if ([for (final l in _linesOf(s)) ?l.entry] case final entries
+          when entries.isNotEmpty)
+        ItemDraft(
+          workId: _work!.value,
+          episodeId: _episode!.value,
+          stage: s,
+          items: entries,
+          kickoffAt: _datesOf(s).kickoff,
+          dueAt: _endOf(_datesOf(s).due),
+        ),
+  ];
+
   /// What registering does with each cell (the data's rule: an existing
   /// cut takes the stages it lacks; only one that has them all, or a
   /// name twice on the grid, clashes). Empty before an episode is picked.
   Map<String, CellPlan> _plan() {
     final e = _episode;
     final p = widget.preview;
-    if (e == null || p == null || _stages.isEmpty) return const {};
-    return p(e.value, _cuts, _stageList);
+    final stages = _cutStages;
+    if (e == null || p == null || stages.isEmpty) return const {};
+    return p(e.value, _cuts, stages);
   }
+
+  /// Cuts to register for the cut stages: some, and not all skipped.
+  bool _cutsReady(Map<String, CellPlan> plan) =>
+      _cutStages.isNotEmpty &&
+      _cuts.total > 0 &&
+      (plan.isEmpty || plan.values.any((p) => p is! CellClash));
 
   bool _readyWith(Map<String, CellPlan> plan) =>
       widget.onRegister != null &&
       _work != null &&
       _episode != null &&
-      _stages.isNotEmpty &&
-      _cuts.total > 0 &&
-      // Something to register besides the cells skipped.
-      (plan.isEmpty || plan.values.any((p) => p is! CellClash));
+      (_cutsReady(plan) || _itemDrafts().isNotEmpty);
 
   /// Registers what can be: a cell with nothing to add is skipped (the
   /// data's rule), said after in the note with the count.
   void _register() {
     final cb = widget.onRegister;
-    if (cb == null || !_readyWith(_plan())) return;
+    final plan = _plan();
+    if (cb == null || !_readyWith(plan)) return;
     final cuts = _cuts;
+    final withCuts = _cutsReady(plan);
+    final cutStages = _cutStages;
+    final items = _itemDrafts();
     final done = cb(
-      RegistrationDraft(
-        workId: _work!.value,
-        episodeId: _episode!.value,
-        partLabel: _part,
-        stages: _stageList,
-        cuts: cuts,
-        kickoffAt: _kickoff,
-        schedules: {
-          for (final s in _checked)
-            s: (kickoffAt: _datesOf(s).kickoff, dueAt: _endOf(_datesOf(s).due)),
-        },
-      ),
+      withCuts
+          ? RegistrationDraft(
+              workId: _work!.value,
+              episodeId: _episode!.value,
+              partLabel: _part,
+              stages: cutStages,
+              cuts: cuts,
+              kickoffAt: _kickoff,
+              schedules: {
+                for (final s in cutStages)
+                  s: (
+                    kickoffAt: _datesOf(s).kickoff,
+                    dueAt: _endOf(_datesOf(s).due),
+                  ),
+              },
+            )
+          : null,
+      items,
     );
     final skipped = done.skipped.length;
+    final cutSkips = withCuts
+        ? [for (final p in plan.values) p].whereType<CellClash>().length
+        : 0;
     // Saved: the form starts over, as when the screen first opened.
     setState(_clear);
     _snack(
       [
         S.register.t,
-        '${cuts.total - skipped} cut',
+        if (withCuts) '${cuts.total - cutSkips} cut',
+        for (final d in items) '${stageText(d.stage)} ${d.items.length}',
         if (skipped > 0) S.skippedN.f({'n': skipped}),
       ].join(' · '),
       key: 'registered-snack',
@@ -326,6 +395,7 @@ class _RegisterViewState extends State<RegisterView> {
     String? part,
     Set<String> stages,
     CutDraft cuts,
+    Map<String, List<ItemLine>> items,
     Map<String, ({DateTime? kickoff, DateTime? due})> dates,
   })
   _snapshot() => (
@@ -335,6 +405,10 @@ class _RegisterViewState extends State<RegisterView> {
     part: _part,
     stages: {..._stages},
     cuts: _cuts,
+    items: {
+      for (final MapEntry(key: k, value: v) in _items.entries)
+        k: [for (final l in v) l.copy()],
+    },
     dates: {..._ownDates},
   );
 
@@ -350,6 +424,7 @@ class _RegisterViewState extends State<RegisterView> {
       ..addAll(widget.roles.isEmpty ? const [] : widget.roles.first.stages);
     _cuts = CutDraft(count: 0, prefix: _cuts.prefix, width: _cuts.width);
     _ownDates.clear();
+    _items.clear();
     _picked.clear();
   }
 
@@ -371,6 +446,9 @@ class _RegisterViewState extends State<RegisterView> {
             ..clear()
             ..addAll(was.stages);
           _cuts = was.cuts;
+          _items
+            ..clear()
+            ..addAll(was.items);
           _ownDates
             ..clear()
             ..addAll(was.dates);
@@ -517,12 +595,28 @@ class _RegisterViewState extends State<RegisterView> {
                             },
                           ),
                         ),
-                        _section(
-                          key: 'reg-sec-cuts',
-                          icon: Icons.view_module_outlined,
-                          title: S.cutsToRegister.t,
-                          child: _cutList(context),
-                        ),
+                        // What to register, by the checked stages' kind
+                        // (유저 2026-11-29): the cut grid for cut stages,
+                        // then each item stage's list of names.
+                        if (_cutStages.isNotEmpty)
+                          _section(
+                            key: 'reg-sec-cuts',
+                            icon: Icons.view_module_outlined,
+                            title: S.toRegister.f({'x': S.cutNoun.t}),
+                            child: _cutList(context),
+                          ),
+                        for (final st in _itemStages)
+                          _section(
+                            key: 'reg-sec-items-$st',
+                            icon: Icons.list_alt,
+                            title: S.toRegister.f({'x': stageText(st)}),
+                            child: ItemLines(
+                              key: Key('item-lines-$st'),
+                              id: st,
+                              lines: _linesOf(st),
+                              onChanged: () => setState(() {}),
+                            ),
+                          ),
                       ],
                     ),
                   ),
