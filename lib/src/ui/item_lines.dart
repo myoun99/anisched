@@ -6,6 +6,7 @@ import 'cut_add_tools.dart';
 import 'instant.dart';
 import 'text/strings.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// One line of an item stage's list as typed (the register screen's
 /// 「등록할 콘티」, 「등록할 캐릭터디자인」): its name, and on opening the
@@ -302,12 +303,16 @@ class _LineFieldState extends State<_LineField> {
       spacing: 6,
       children: [
         Text(widget.label, style: TextStyle(fontSize: 12, color: c.muted)),
-        PillField(
-          fieldKey: widget.fieldKey,
-          controller: _ctl,
-          width: widget.width,
-          digits: widget.digits,
-          onChanged: widget.onChanged,
+        // The register's pill, as its cut fields are.
+        PillBox(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: PillField(
+            fieldKey: widget.fieldKey,
+            controller: _ctl,
+            width: widget.width,
+            digits: widget.digits,
+            onChanged: widget.onChanged,
+          ),
         ),
       ],
     );

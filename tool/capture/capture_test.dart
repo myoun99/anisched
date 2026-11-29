@@ -414,6 +414,36 @@ final scenarios = <String, (AppView, Scenario)>{
   ),
   // Round 7: the register screen's top (how many rows the roles take).
   'register-top': (AppView.register, (t, size) async {}),
+  // The register screen with an item stage too (유저 2026-11-29): the
+  // cut grid, then 「등록할 캐릭터디자인」 lines, the first opened.
+  'register-items': (
+    AppView.register,
+    (t, size) async {
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pump();
+        await t.tap(f);
+        await t.pump();
+      }
+
+      // The roles come in with the reader's first answers.
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await tap(find.byKey(const Key('role-캐릭터디자인')));
+      final add = find.byKey(const Key('item-캐릭터디자인-new-name'));
+      for (final n in ['리코', '유이', '하루토']) {
+        await t.ensureVisible(add);
+        await t.enterText(add, n);
+        await t.pump();
+      }
+      await tap(find.byKey(const Key('item-캐릭터디자인-0-open')));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump();
+      await t.ensureVisible(find.byKey(const Key('item-lines-캐릭터디자인')));
+      await t.pump();
+    },
+  ),
   // Round 4: the statistics tab, loaded.
   'stats': (
     AppView.stats,
