@@ -524,7 +524,6 @@ class _StatsViewState extends State<StatsView> {
           _BarRow(
             label: w.label ?? '—',
             value: '${w.finished}/${w.cuts} cut',
-            valueWidth: 120,
             bar: _Track(
               parts: [
                 (w.finished / _nz(top), c.good),
@@ -554,7 +553,6 @@ class _StatsViewState extends State<StatsView> {
               '${x.handed} cut',
               for (final e in x.earned.entries) formatMoney(e.key, e.value),
             ].join(' · '),
-            valueWidth: 150,
             bar: _Track(parts: [(x.handed / _nz(top), c.submitted)]),
           ),
       ]),
@@ -580,17 +578,14 @@ class _StatsViewState extends State<StatsView> {
       note: S.cLatenessNote.t,
       child: top == 0
           ? _empty(context)
-          : Column(
-              spacing: 6,
-              children: [
-                for (final (l, n, color) in rows)
-                  _BarRow(
-                    label: l,
-                    value: '$n',
-                    bar: _Track(parts: [(n / top, color)]),
-                  ),
-              ],
-            ),
+          : _BarRows([
+              for (final (l, n, color) in rows)
+                _BarRow(
+                  label: l,
+                  value: '$n',
+                  bar: _Track(parts: [(n / top, color)]),
+                ),
+            ]),
     );
   }
 
@@ -683,8 +678,8 @@ class _StatsViewState extends State<StatsView> {
     );
   }
 
-  Widget _rowsOrEmpty(BuildContext context, List<Widget> rows) =>
-      rows.isEmpty ? _empty(context) : Column(spacing: 6, children: rows);
+  Widget _rowsOrEmpty(BuildContext context, List<_BarRow> rows) =>
+      rows.isEmpty ? _empty(context) : _BarRows(rows);
 
   Widget _empty(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -780,15 +775,70 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// Label · bar · value, the rows inside a card.
+/// A card's [_BarRow]s, their names and their values each in a column as
+/// wide as its widest entry ([widestText]); they give way ([FitText])
+/// only when a row has no room for them, the bars taking the rest.
+class _BarRows extends StatelessWidget {
+  const _BarRows(this.rows);
+
+  final List<_BarRow> rows;
+
+  /// A client's chip around its name: padding, border, square, gap.
+  static const _chipExtra = 29.0;
+
+  /// The least a bar is drawn.
+  static const _minBar = 48.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final names = widestText(context, [
+        for (final r in rows) r.label,
+      ], _BarRow.labelStyle);
+      final chips = rows.any((r) => r.lead != null) ? _chipExtra : 0.0;
+      final values = widestText(context, [
+        for (final r in rows) r.value,
+      ], _BarRow.valueStyle);
+      // The bar keeps at least [_minBar]; the rest is the columns'.
+      final [label, value] = fitColumns([
+        names + chips,
+        values,
+      ], box.maxWidth - 2 * 8 - _minBar);
+      return Column(
+        spacing: 6,
+        children: [
+          for (final r in rows)
+            _BarRow(
+              label: r.label,
+              lead: r.lead,
+              bar: r.bar,
+              value: r.value,
+              labelWidth: label,
+              valueWidth: value,
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// Label · bar · value, one row inside a card; [_BarRows] sizes the
+/// columns.
 class _BarRow extends StatelessWidget {
   const _BarRow({
     required this.label,
     required this.bar,
     required this.value,
-    this.valueWidth = 86,
     this.lead,
+    this.labelWidth = 0,
+    this.valueWidth = 0,
   });
+
+  static const labelStyle = TextStyle(fontSize: 12);
+  static const valueStyle = TextStyle(
+    fontSize: 12,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
 
   final String label;
 
@@ -796,6 +846,7 @@ class _BarRow extends StatelessWidget {
   final Widget? lead;
   final Widget bar;
   final String value;
+  final double labelWidth;
   final double valueWidth;
 
   @override
@@ -805,20 +856,19 @@ class _BarRow extends StatelessWidget {
       spacing: 8,
       children: [
         SizedBox(
-          width: 88,
-          child: lead ?? FitText(label, style: const TextStyle(fontSize: 12)),
+          width: labelWidth,
+          child: switch (lead) {
+            final l? => Align(alignment: Alignment.centerLeft, child: l),
+            null => FitText(label, style: labelStyle),
+          },
         ),
         Expanded(child: bar),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: valueWidth),
+        SizedBox(
+          width: valueWidth,
           child: FitText(
             value,
             textAlign: TextAlign.right,
-            style: TextStyle(
-              fontSize: 12,
-              color: c.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: valueStyle.copyWith(color: c.muted),
           ),
         ),
       ],
