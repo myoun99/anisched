@@ -112,6 +112,19 @@
 - 저장은 시작·끝 두 칸(각각 비워도 됨). 「시작만」, 「시작 + 작업일 수」는 이 두 칸으로 다 표현된다
   (작업일 수 입력 → 화면이 끝 날짜로 바꿔 저장). 그래서 무엇을 입력받을지는 화면의 결정으로 남는다.
 
+## 작업 예상 = 구간 여러 개 (v23, 유저 2026-11-29)
+
+- 카드(파트×공정 · 파트 없는 컷 화×공정 · 콘티) 하나에 **작업 예상 구간이 여럿**. 표 `plan_spans`(part_id · episode_id · stage_id · task_id, start_at · end_at 둘 다 필수, lane).
+  컷 하나의 자기 계획(파트 안 덮어쓰기)·콘티는 `task_id`. 같은 카드 구간끼리 겹쳐도 그대로 둠(합치지 않음).
+- 작업 탭(`calendarLayout(basis: work)`): **막대 = 구간 하나씩**, 키 `span:<id>` · `Span.group` = 카드 키. 구간 없는 카드는 전처럼 착수~마감 막대 하나(키 = 카드 키).
+  라인 핀은 구간마다(`plan_spans.lane`; 카드 막대는 `lane_pins`) — `pinLane`/`unpinLane` 이 키로 가려 씀, `holdPlaces`·`clearLanePins`·라인 지우기도 구간까지.
+- API: `addPlanSpan(card, start, end, {lane})` · `updatePlanSpan(id, start, end)` · `deletePlanSpan(id)` · `moveSpanToLane(id, lane?)`.
+  `setPartPlan`/`setTaskPlan` 은 남김 = 「구간 하나로 바꾸기」(둘 다 null = 지우기, 한쪽만 주면 다른 쪽은 카드 계획 → 착수/마감에서). 파트 없는 컷의 `setTaskPlan` 은 그 카드의 계획.
+- 하루 몇 컷(작업 예상 기준): 남은 컷 ÷ **모든 구간의 남은 작업일**(겹친 날은 한 번, 쉬는 날 뺌). 첫 구간 전 · 구간 사이(`Pace.outsidePlan`) 오늘 몫 0, 마지막 구간이 지나면 남은 전부.
+- 대시보드 `todayPlan`: 오늘이 구간 안에 있는 카드(구간 · 작업 예상 pace · 구간의 n번째 작업일/전체) — 제작 기준 `today` 와 따로.
+- 이행: 옛 계획 하나 → 구간 하나(빈 끝은 착수/마감에서), 카드의 라인 핀은 구간으로. 파트 없는 컷의 컷별 계획 → 카드 구간 하나(가장 이른 시작 ~ 가장 늦은 끝). `part_stage_plans` · `tasks.plan_*` 는 남겨 두고 안 씀.
+- 카드가 지워지면 구간도(외래 키 연쇄 + 카드 정리), 실행 취소도 그대로.
+
 ## 하루 몇 컷 (`Pace`, `paceOf(group)`)
 
 - 남은 컷 = 아직 손에 있는 컷(받음 · 작업중 · 리테이크). 제출은 뺌.

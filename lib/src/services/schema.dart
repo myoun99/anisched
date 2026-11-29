@@ -58,6 +58,7 @@ CREATE TABLE work_intervals (
   const Migration(20, _v20NumbersAsValuesAgain),
   const Migration(21, _v21CutOrder),
   const Migration(22, _v22DoneIsSubmitted),
+  const Migration(23, _v23PlanSpans),
 ];
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
@@ -209,6 +210,97 @@ ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1;''');
 /// 12A < 13), then names that are not numbers in the order they were added
 /// (their keys tie; the cut id follows). The rule of
 /// `models/number_style.dart`'s `cutSortKey` at this version.
+/// 유저 2026-11-29: a card's work plan is **several spans**, each its own
+/// bar on the work tab. A span belongs to a part × stage card (`part_id`,
+/// `stage_id`), to the part-less cuts of an episode × stage (`episode_id`,
+/// `stage_id`), or to one task (`task_id`: a storyboard, or a cut's own
+/// plan inside its card); `lane` is its pinned line, NULL to place it
+/// automatically. Every span has both ends.
+///
+/// The existing plans become one span each, a missing end taken from the
+/// kickoff or the deadline as the work bar showed it (a plan with neither
+/// stays out); its card's lane pin moves onto the span. The part-less
+/// cuts' own plans, which the card showed as one bar from the earliest
+/// start to the latest end, become that one card span.
+/// `part_stage_plans` and the tasks' `plan_*` columns stay, unused.
+void _v23PlanSpans(CommonDatabase db) {
+  for (final sql in const [
+    '''
+CREATE TABLE plan_spans (
+  id INTEGER PRIMARY KEY,
+  part_id INTEGER REFERENCES parts(id) ON DELETE CASCADE,
+  episode_id INTEGER REFERENCES episodes(id) ON DELETE CASCADE,
+  stage_id INTEGER REFERENCES work_stages(id) ON DELETE CASCADE,
+  task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+  start_at INTEGER NOT NULL,
+  end_at INTEGER NOT NULL,
+  lane INTEGER CHECK (lane >= 0),
+  CHECK (end_at >= start_at),
+  CHECK ((task_id IS NULL) = (stage_id IS NOT NULL)),
+  CHECK (stage_id IS NULL OR (part_id IS NULL) <> (episode_id IS NULL))
+);''',
+    'CREATE INDEX plan_spans_part ON plan_spans(part_id, stage_id) '
+        'WHERE part_id IS NOT NULL;',
+    'CREATE INDEX plan_spans_episode ON plan_spans(episode_id, stage_id) '
+        'WHERE episode_id IS NOT NULL;',
+    'CREATE INDEX plan_spans_task ON plan_spans(task_id) '
+        'WHERE task_id IS NOT NULL;',
+    // Part × stage plans.
+    '''
+INSERT INTO plan_spans (part_id, stage_id, start_at, end_at, lane)
+SELECT * FROM (
+  SELECT pl.part_id, pl.stage_id,
+         COALESCE(pl.start_at, k.kickoff_at) AS s,
+         COALESCE(pl.end_at, d.due_at) AS e,
+         (SELECT lane FROM lane_pins
+          WHERE group_key = 'part:' || pl.part_id || ':' || pl.stage_id)
+  FROM part_stage_plans pl
+  LEFT JOIN part_stage_kickoffs k
+    ON k.part_id = pl.part_id AND k.stage_id = pl.stage_id
+  LEFT JOIN part_stage_dues d
+    ON d.part_id = pl.part_id AND d.stage_id = pl.stage_id
+) WHERE s IS NOT NULL AND e IS NOT NULL AND e >= s;''',
+    // A storyboard's plan, and a cut's own plan inside its part.
+    '''
+INSERT INTO plan_spans (task_id, start_at, end_at, lane)
+SELECT * FROM (
+  SELECT t.id,
+         COALESCE(t.plan_start_at, pl.start_at, t.kickoff_at, k.kickoff_at)
+           AS s,
+         COALESCE(t.plan_end_at, pl.end_at, t.due_at, d.due_at) AS e,
+         CASE WHEN t.storyboard_id IS NOT NULL THEN
+           (SELECT lane FROM lane_pins WHERE group_key = 'storyboard:' || t.id)
+         END
+  FROM tasks t
+  LEFT JOIN cuts c ON c.id = t.cut_id
+  LEFT JOIN part_stage_plans pl
+    ON pl.part_id = c.part_id AND pl.stage_id = t.stage_id
+  LEFT JOIN part_stage_kickoffs k
+    ON k.part_id = c.part_id AND k.stage_id = t.stage_id
+  LEFT JOIN part_stage_dues d
+    ON d.part_id = c.part_id AND d.stage_id = t.stage_id
+  WHERE (t.plan_start_at IS NOT NULL OR t.plan_end_at IS NOT NULL)
+    AND (t.storyboard_id IS NOT NULL OR c.part_id IS NOT NULL)
+) WHERE s IS NOT NULL AND e IS NOT NULL AND e >= s;''',
+    // The part-less cuts of an episode × stage: one card span.
+    '''
+INSERT INTO plan_spans (episode_id, stage_id, start_at, end_at, lane)
+SELECT * FROM (
+  SELECT c.episode_id, t.stage_id,
+         MIN(COALESCE(t.plan_start_at, t.kickoff_at)) AS s,
+         MAX(COALESCE(t.plan_end_at, t.due_at)) AS e,
+         (SELECT lane FROM lane_pins
+          WHERE group_key = 'nopart:' || c.episode_id || ':' || t.stage_id)
+  FROM tasks t JOIN cuts c ON c.id = t.cut_id
+  WHERE c.part_id IS NULL
+    AND (t.plan_start_at IS NOT NULL OR t.plan_end_at IS NOT NULL)
+  GROUP BY c.episode_id, t.stage_id
+) WHERE s IS NOT NULL AND e IS NOT NULL AND e >= s;''',
+  ]) {
+    db.execute(sql);
+  }
+}
+
 /// 2026-11-28 유저: 완료와 제출 합침 — the statuses are received · in
 /// progress · submitted · retake. A task left at 'done' (finished, not
 /// yet handed in) becomes 'submitted': its hand-in is when it was done

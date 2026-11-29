@@ -32,6 +32,41 @@ class DashboardDue {
   bool get late => daysLeft < 0 || (pace?.behind ?? false);
 }
 
+/// One card planned for today (유저 2026-11-29): today falls in [span],
+/// one of its plan's spans.
+class DashboardPlan {
+  const DashboardPlan({
+    required this.group,
+    required this.span,
+    required this.pace,
+    required this.spanDay,
+    required this.spanDays,
+  });
+
+  final PartGroup group;
+
+  /// The span today is in.
+  final PlanSpan span;
+
+  /// The plan pace ([paceFor] with the plan's spans): cuts left over the
+  /// working days left in all of them.
+  final Pace pace;
+
+  /// Today is working day [spanDay] of the span's [spanDays] (both count
+  /// days off out; [spanDay] is 0 on a day off before its first).
+  final int spanDay;
+  final int spanDays;
+
+  /// What today asks of this card by the plan ([Pace.today]).
+  double get today => pace.today;
+
+  /// Cuts not yet worked through.
+  int get remaining => pace.remaining;
+
+  /// When this span ends.
+  DateTime get spanEnd => span.end;
+}
+
 /// The dashboard tab (유저 2026-11-28), read in one go: today, cards due
 /// soon, today's and tomorrow's schedule, what needs attention, and this
 /// week against the last. Every figure comes from the same reads as the
@@ -53,6 +88,7 @@ class Dashboard {
     required this.thisWeek,
     required this.lastWeek,
     required this.weekFrom,
+    this.todayPlan = const [],
   });
 
   /// The work day the dashboard is for (local date; the day start
@@ -75,6 +111,11 @@ class Dashboard {
 
   int get cutsHandedToday => todayStats.handed;
   Duration get workedToday => todayStats.worked;
+
+  /// Cards whose work plan has today in one of its spans (유저 2026-11-29),
+  /// the span ending soonest first — apart from [today], which goes by
+  /// the production schedule.
+  final List<DashboardPlan> todayPlan;
 
   // ---- due soon ----
 

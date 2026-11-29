@@ -298,7 +298,7 @@ void main() {
           start: DateTime(2026, 12, 10),
           end: DateTime(2026, 12, 9),
         ),
-        throwsA(isA<SqliteException>()),
+        throwsArgumentError,
       );
       expect(
         () => store.setTaskPlan(
@@ -310,20 +310,14 @@ void main() {
       );
     });
 
-    test('part-less cuts plan from the earliest start to the latest end', () {
+    test('part-less cuts share one card plan: its spans run from the '
+        'earliest start to the latest end', () {
       final a = store.addTask(lo, cutId: store.addCut(ep, 'C1'));
-      final b = store.addTask(lo, cutId: store.addCut(ep, 'C2'));
+      store.addTask(lo, cutId: store.addCut(ep, 'C2'));
+      final card = 'nopart:$ep:$lo';
       store
-        ..setTaskPlan(
-          a,
-          start: DateTime(2026, 12, 3),
-          end: DateTime(2026, 12, 4),
-        )
-        ..setTaskPlan(
-          b,
-          start: DateTime(2026, 12, 1),
-          end: DateTime(2026, 12, 2),
-        )
+        ..addPlanSpan(card, DateTime(2026, 12, 3), DateTime(2026, 12, 4))
+        ..addPlanSpan(card, DateTime(2026, 12, 1), DateTime(2026, 12, 2))
         ..setTaskDue(a, DateTime(2026, 12, 9));
       final g = store.partGroups().single;
       expect(g.kind, GroupKind.noPart);
