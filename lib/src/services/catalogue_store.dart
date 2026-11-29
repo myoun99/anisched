@@ -798,10 +798,12 @@ ORDER BY sort_key, id;''')) {
 
   /// Open cuts in hand and on hold, over every live unit — the 「보유」
   /// figure and what waits beside it.
-  ({int inHand, int waiting}) holding() {
+  ({int inHand, int waiting}) holding() => _holdingOf(taskRows());
+
+  static ({int inHand, int waiting}) _holdingOf(Iterable<TaskRow> rows) {
     var inHand = 0;
     var waiting = 0;
-    for (final t in taskRows()) {
+    for (final t in rows) {
       if (!t.status.isOpen) continue;
       if (t.waiting) {
         waiting++;
@@ -3071,7 +3073,8 @@ GROUP BY s.name;''',
       holidays: holidays(from: day, to: plus(2)),
       retakeCuts: retakeUnits.length,
       retakeCards: retakeCards,
-      waiting: holding().waiting,
+      // The groups hold the same rows as [taskRows]: no second read.
+      waiting: _holdingOf(groups.expand((g) => g.tasks)).waiting,
       thisWeek: range(weekFrom, weekPlus(7)),
       lastWeek: range(weekPlus(-7), weekFrom),
       weekFrom: weekFrom,

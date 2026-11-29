@@ -60,6 +60,7 @@ void main() {
       ..setStatus(a[0], TaskStatus.submitted)
       ..setStatus(a[1], TaskStatus.retake);
     interval(DateTime(2026, 11, 28, 9), const Duration(hours: 2), a[0]);
+    store.setWaitingMany([a[2], b[1]], waiting: true);
 
     store
       ..addEvent(date: DateTime(2026, 11, 28), timeMinutes: 600, title: '회의')
@@ -111,6 +112,7 @@ void main() {
     expect(d.retakeCuts, 1);
     expect(d.retakeCards, ['part:$partA:$lo']);
     expect(d.waiting, store.holding().waiting);
+    expect(d.waiting, 2);
 
     // This week (Monday start) against the last.
     expect(d.weekFrom, DateTime(2026, 11, 23));
