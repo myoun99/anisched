@@ -501,7 +501,7 @@ void main() {
   // 유저 2026-11-29: cuts registered for 作監 take 原画 too — the same
   // cut, another stage. Only a cut with every picked stage is red.
   testWidgets('an existing cut takes the stages it lacks; only one with '
-      'them all is red, and skipped after a word', (t) async {
+      'them all is red, skipped and counted after', (t) async {
     final store = await pumpRegister(t, const Size(1440, 900));
     Future<void> episode({bool create = false}) async {
       await pickWork(t);
@@ -541,8 +541,9 @@ void main() {
     final button = find.byKey(const Key('register'));
     expect(t.widget<FilledButton>(button).onPressed, isNotNull);
     await tapIn(t, button);
+    await t.pump();
+    expect(find.textContaining('건너뜀'), findsNothing);
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('register-skip')), findsNothing);
     final work = store.works().firstWhere((w) => w.title == '별빛 정류장');
     final ep = store.episodes(work.id).firstWhere((e) => e.number == '#96');
     final cuts = store.cuts(ep.id);
@@ -551,7 +552,7 @@ void main() {
     expect(store.cutStageNames([c1])[c1], containsAll(['원화', '원화/작감']));
 
     // 原画 again on C001~C002, with C005: those two red; registering
-    // names them, skips them, and adds C005 alone.
+    // skips them, adds C005 alone, and says so after.
     await episode();
     await addRange(t, 1, 2);
     await addOne(t, '5');
@@ -559,11 +560,10 @@ void main() {
     expect(edge('C002'), red);
     expect(edge(blocks(t).last), isNull, reason: 'C005: new');
     await tapIn(t, button);
-    await t.pumpAndSettle();
-    expect(find.byKey(const Key('register-skip')), findsOneWidget);
-    expect(find.text('C001 · C002'), findsOneWidget);
-    await t.tap(find.byKey(const Key('register-skip-ok')));
-    await t.pumpAndSettle();
+    // The note before goes, this one comes.
+    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('1 cut'), findsWidgets);
+    expect(find.textContaining('2개 건너뜀'), findsOneWidget);
     expect(
       store.cuts(ep.id).map((c) => c.number),
       containsAll(['C001', 'C002', 'C003', 'C004', 'C005']),

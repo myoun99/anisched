@@ -18,7 +18,6 @@ import '../sliding_row.dart';
 import '../fold.dart';
 import '../fit_text.dart';
 import '../format.dart';
-import '../instant.dart';
 import '../due_button.dart';
 import '../pick_field.dart';
 import '../theme.dart';
@@ -74,8 +73,9 @@ class RegisterView extends StatefulWidget {
   final int Function(String title, int? clientId)? onCreateWork;
   final int Function(int workId, String number)? onCreateEpisode;
 
-  /// Saves the draft; returns how many tasks were made. Null: read-only.
-  final int Function(RegistrationDraft draft)? onRegister;
+  /// Saves the draft: the tasks made and the cells skipped (nothing to
+  /// add). Null: read-only.
+  final Registered Function(RegistrationDraft draft)? onRegister;
 
   /// What registering would do with each cell ([registrationPreview]):
   /// a new cut, an existing one taking the stages it lacks, or nothing to
@@ -276,11 +276,6 @@ class _RegisterViewState extends State<RegisterView> {
     return p(e.value, _cuts, _stageList);
   }
 
-  static List<String> _clashing(Map<String, CellPlan> plan) => [
-    for (final MapEntry(key: c, value: p) in plan.entries)
-      if (p is CellClash) c,
-  ];
-
   bool _readyWith(Map<String, CellPlan> plan) =>
       widget.onRegister != null &&
       _work != null &&
@@ -290,23 +285,13 @@ class _RegisterViewState extends State<RegisterView> {
       // Something to register besides the cells skipped.
       (plan.isEmpty || plan.values.any((p) => p is! CellClash));
 
-  /// Registers what can be: a cell with nothing to add is skipped, after
-  /// a short word naming it.
-  Future<void> _register() async {
+  /// Registers what can be: a cell with nothing to add is skipped (the
+  /// data's rule), said after in the note with the count.
+  void _register() {
     final cb = widget.onRegister;
-    final plan = _plan();
-    if (cb == null || !_readyWith(plan)) return;
-    final skip = _clashing(plan);
-    if (skip.isNotEmpty) {
-      final go = await _askSkip([for (final c in skip) _cuts.shown(c)]);
-      if (go != true || !mounted) return;
-    }
-    final cuts = CutDraft(count: 0, prefix: _cuts.prefix, width: _cuts.width)
-      ..extras.addAll(_cuts.extras)
-      ..renames.addAll(_cuts.renames)
-      ..shared.addAll(_cuts.shared)
-      ..removed.addAll({..._cuts.removed, ...skip});
-    cb(
+    if (cb == null || !_readyWith(_plan())) return;
+    final cuts = _cuts;
+    final done = cb(
       RegistrationDraft(
         workId: _work!.value,
         episodeId: _episode!.value,
@@ -320,37 +305,18 @@ class _RegisterViewState extends State<RegisterView> {
         },
       ),
     );
+    final skipped = done.skipped.length;
     // Saved: the form starts over, as when the screen first opened.
     setState(_clear);
-    _snack('${S.register.t} · ${cuts.total} cut', key: 'registered-snack');
+    _snack(
+      [
+        S.register.t,
+        '${cuts.total - skipped} cut',
+        if (skipped > 0) S.skippedN.f({'n': skipped}),
+      ].join(' · '),
+      key: 'registered-snack',
+    );
   }
-
-  /// 「C012 · C013: these stages are there already — skipped」, register
-  /// the rest or not.
-  Future<bool?> _askSkip(List<String> names) => showInstantDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      key: const Key('register-skip'),
-      title: DialogTitle(Icons.info_outline, S.skipClashes.t),
-      content: Text(
-        names.join(' · '),
-        key: const Key('register-skip-names'),
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      actions: [
-        TextButton(
-          key: const Key('register-skip-cancel'),
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(S.cancel.t),
-        ),
-        FilledButton(
-          key: const Key('register-skip-ok'),
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(S.register.t),
-        ),
-      ],
-    ),
-  );
 
   /// Everything typed and picked, to put back after a reset.
   ({
@@ -1065,9 +1031,7 @@ class _RegisterViewState extends State<RegisterView> {
             ),
             FilledButton(
               key: const Key('register'),
-              onPressed: _readyWith(_plan())
-                  ? () => unawaited(_register())
-                  : null,
+              onPressed: _readyWith(_plan()) ? _register : null,
               child: Text(S.register.t),
             ),
           ],

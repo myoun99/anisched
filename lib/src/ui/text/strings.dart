@@ -411,13 +411,7 @@ enum S {
     'A déjà ces étapes',
     '已有这些工序',
   ),
-  skipClashes(
-    'These already have the stages — skipped',
-    'これらは工程が揃っています — 飛ばします',
-    '이미 공정이 있는 컷 — 건너뜀',
-    'Ont déjà ces étapes — ignorés',
-    '这些已有工序 — 跳过',
-  ),
+  skippedN('{n} skipped', '{n}件スキップ', '{n}개 건너뜀', '{n} ignorés', '跳过 {n} 个'),
   stage('Stage', '工程', '공정', 'Étape', '工序'),
   schedule('Schedule', '日程', '일정', 'Calendrier', '日程'),
   cutsToRegister(

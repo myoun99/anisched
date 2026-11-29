@@ -1100,9 +1100,9 @@ class _AppShellState extends State<AppShell> {
         onUndo: _undo,
         onRegister: writable
             ? (draft) {
-                var n = 0;
-                _write((s) => n = register(s, draft).tasks.length);
-                return n;
+                var done = (tasks: <int>[], skipped: <String>[]);
+                _write((s) => done = register(s, draft));
+                return done;
               }
             : null,
         preview: switch (widget.store) {
