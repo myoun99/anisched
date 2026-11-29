@@ -1105,6 +1105,15 @@ class _AppShellState extends State<AppShell> {
                 return n;
               }
             : null,
+        preview: switch (widget.store) {
+          final store? => (episode, cuts, stages) => registrationPreview(
+            store,
+            episodeId: episode,
+            cuts: cuts,
+            stages: stages,
+          ),
+          null => null,
+        },
       ),
       AppView.stats => StatsView(
         now: now,

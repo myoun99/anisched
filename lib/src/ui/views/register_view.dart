@@ -8,7 +8,6 @@ import '../../controllers/registration.dart';
 import '../../core/size_class.dart';
 import '../../services/catalogue_reader.dart';
 import '../../models/catalogue.dart';
-import '../../models/number_style.dart';
 import '../../models/progress.dart';
 import '../../services/catalogue_store.dart';
 import '../client_pick.dart';
@@ -19,6 +18,7 @@ import '../sliding_row.dart';
 import '../fold.dart';
 import '../fit_text.dart';
 import '../format.dart';
+import '../instant.dart';
 import '../due_button.dart';
 import '../pick_field.dart';
 import '../theme.dart';
@@ -45,6 +45,7 @@ class RegisterView extends StatefulWidget {
     this.onCreateWork,
     this.onCreateEpisode,
     this.onRegister,
+    this.preview,
     this.onClientColor,
     this.onWrite,
     this.onUndo,
@@ -76,6 +77,16 @@ class RegisterView extends StatefulWidget {
   /// Saves the draft; returns how many tasks were made. Null: read-only.
   final int Function(RegistrationDraft draft)? onRegister;
 
+  /// What registering would do with each cell ([registrationPreview]):
+  /// a new cut, an existing one taking the stages it lacks, or nothing to
+  /// add. Null: every cell new.
+  final Map<String, CellPlan> Function(
+    int episodeId,
+    CutDraft cuts,
+    List<String> stages,
+  )?
+  preview;
+
   @override
   State<RegisterView> createState() => _RegisterViewState();
 }
@@ -90,7 +101,6 @@ class _RegisterViewState extends State<RegisterView> {
   String? _part;
   final _stages = <String>{};
   CutDraft _cuts = CutDraft(count: 0);
-  Set<String> _taken = const {};
 
   final _picked = <String>{};
 
@@ -180,30 +190,16 @@ class _RegisterViewState extends State<RegisterView> {
       _work = w;
       _episode = null;
       _part = null;
-      _taken = const {};
     });
     final f = (await widget.reader?.numberStyles())?.cut;
     if (!mounted || f == null) return;
     setState(() => _rebuildCuts(prefix: f.prefix, width: f.digits));
   }
 
-  Future<void> _pickEpisode(PickOption<int> e) async {
-    setState(() {
-      _episode = e;
-      _part = null;
-    });
-    await _loadTaken();
-  }
-
-  Future<void> _loadTaken() async {
-    final e = _episode;
-    if (e == null) return;
-    // The episode's numbers, read only to warn of a clash: its saved
-    // cuts are edited on their cards now.
-    final cuts = await widget.reader?.cuts(e.value);
-    if (!mounted || cuts == null) return;
-    setState(() => _taken = {for (final c in cuts) c.number});
-  }
+  void _pickEpisode(PickOption<int> e) => setState(() {
+    _episode = e;
+    _part = null;
+  });
 
   /// The list in the work's notation, its blocks kept.
   void _rebuildCuts({String? prefix, int? width}) {
@@ -265,31 +261,58 @@ class _RegisterViewState extends State<RegisterView> {
 
   // ---- saving ----
 
-  /// Clashes by value in the document's notation (C012, 12: one cut).
-  Set<String> get _clashes =>
-      _cuts.clashes(_taken, (n) => parseCutInput(n, _cuts.style));
+  List<String> get _stageList => [
+    for (final s in _allStages)
+      if (_stages.contains(s)) s,
+  ];
 
-  bool get _ready =>
+  /// What registering does with each cell (the data's rule: an existing
+  /// cut takes the stages it lacks; only one that has them all, or a
+  /// name twice on the grid, clashes). Empty before an episode is picked.
+  Map<String, CellPlan> _plan() {
+    final e = _episode;
+    final p = widget.preview;
+    if (e == null || p == null || _stages.isEmpty) return const {};
+    return p(e.value, _cuts, _stageList);
+  }
+
+  static List<String> _clashing(Map<String, CellPlan> plan) => [
+    for (final MapEntry(key: c, value: p) in plan.entries)
+      if (p is CellClash) c,
+  ];
+
+  bool _readyWith(Map<String, CellPlan> plan) =>
       widget.onRegister != null &&
       _work != null &&
       _episode != null &&
       _stages.isNotEmpty &&
       _cuts.total > 0 &&
-      _clashes.isEmpty;
+      // Something to register besides the cells skipped.
+      (plan.isEmpty || plan.values.any((p) => p is! CellClash));
 
-  void _register() {
+  /// Registers what can be: a cell with nothing to add is skipped, after
+  /// a short word naming it.
+  Future<void> _register() async {
     final cb = widget.onRegister;
-    if (cb == null || !_ready) return;
+    final plan = _plan();
+    if (cb == null || !_readyWith(plan)) return;
+    final skip = _clashing(plan);
+    if (skip.isNotEmpty) {
+      final go = await _askSkip([for (final c in skip) _cuts.shown(c)]);
+      if (go != true || !mounted) return;
+    }
+    final cuts = CutDraft(count: 0, prefix: _cuts.prefix, width: _cuts.width)
+      ..extras.addAll(_cuts.extras)
+      ..renames.addAll(_cuts.renames)
+      ..shared.addAll(_cuts.shared)
+      ..removed.addAll({..._cuts.removed, ...skip});
     cb(
       RegistrationDraft(
         workId: _work!.value,
         episodeId: _episode!.value,
         partLabel: _part,
-        stages: [
-          for (final s in _allStages)
-            if (_stages.contains(s)) s,
-        ],
-        cuts: _cuts,
+        stages: _stageList,
+        cuts: cuts,
         kickoffAt: _kickoff,
         schedules: {
           for (final s in _checked)
@@ -297,11 +320,37 @@ class _RegisterViewState extends State<RegisterView> {
         },
       ),
     );
-    final cuts = _cuts.total;
     // Saved: the form starts over, as when the screen first opened.
     setState(_clear);
-    _snack('${S.register.t} · $cuts cut', key: 'registered-snack');
+    _snack('${S.register.t} · ${cuts.total} cut', key: 'registered-snack');
   }
+
+  /// 「C012 · C013: these stages are there already — skipped」, register
+  /// the rest or not.
+  Future<bool?> _askSkip(List<String> names) => showInstantDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('register-skip'),
+      title: DialogTitle(Icons.info_outline, S.skipClashes.t),
+      content: Text(
+        names.join(' · '),
+        key: const Key('register-skip-names'),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('register-skip-cancel'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(S.cancel.t),
+        ),
+        FilledButton(
+          key: const Key('register-skip-ok'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(S.register.t),
+        ),
+      ],
+    ),
+  );
 
   /// Everything typed and picked, to put back after a reset.
   ({
@@ -336,7 +385,6 @@ class _RegisterViewState extends State<RegisterView> {
     _cuts = CutDraft(count: 0, prefix: _cuts.prefix, width: _cuts.width);
     _ownDates.clear();
     _picked.clear();
-    _taken = const {};
   }
 
   /// 「초기화」: the form empties at once; the snack bar's undo puts back
@@ -361,7 +409,6 @@ class _RegisterViewState extends State<RegisterView> {
             ..clear()
             ..addAll(was.dates);
         });
-        unawaited(_loadTaken());
       },
     );
   }
@@ -886,7 +933,7 @@ class _RegisterViewState extends State<RegisterView> {
   /// cut, a shared pair one block.
   Widget _cutList(BuildContext context) {
     final c = AppColors.of(context);
-    final clashes = _clashes;
+    final plan = _plan();
     final cells = _cuts.cells;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -916,7 +963,7 @@ class _RegisterViewState extends State<RegisterView> {
                 for (final id in cells)
                   // A shared pair is one block, on its first cell.
                   if (!_cuts.shared.containsValue(id))
-                    _block(context, id, clashes),
+                    _block(context, id, plan),
               ],
             ),
           ),
@@ -924,13 +971,23 @@ class _RegisterViewState extends State<RegisterView> {
     );
   }
 
+  static Widget _hint(String? text, Widget child) =>
+      text == null ? child : Tooltip(message: text, child: child);
+
   /// One block: a cut, or a shared pair (「C012/C013」); picked by a tap
   /// or a drag across, renamed by a long press.
-  Widget _block(BuildContext context, String id, Set<String> clashes) {
+  Widget _block(BuildContext context, String id, Map<String, CellPlan> plan) {
     final scheme = Theme.of(context).colorScheme;
+    final c = AppColors.of(context);
     final pair = _cuts.shared[id];
     final ids = [id, ?pair];
-    final clash = ids.any(clashes.contains);
+    // Red only when there is nothing to add; a cut the episode has
+    // already, taking more stages, is an ordinary block, faintly ringed.
+    final clash = ids.any((i) => plan[i] is CellClash);
+    final reuse = [
+      for (final i in ids)
+        if (plan[i] case CellReuse(:final stages)) ...stages,
+    ];
     final on = ids.every(_picked.contains);
     return MetaData(
       metaData: id,
@@ -948,20 +1005,29 @@ class _RegisterViewState extends State<RegisterView> {
           onPointerMove: (e) {
             if (_paint != null) _paintAt(e.position);
           },
-          child: CutBlock(
-            key: Key('cell-$id'),
-            picked: on,
-            edge: clash ? scheme.error : null,
-            children: [
-              Text(
-                ids.map(_cuts.shown).join('/'),
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: clash ? scheme.error : null,
+          child: _hint(
+            clash
+                ? S.cutHasStages.t
+                : reuse.isEmpty
+                ? null
+                : S.reuseAdds.f({
+                    'stages': {for (final s in reuse) stageText(s)}.join(' · '),
+                  }),
+            CutBlock(
+              key: Key('cell-$id'),
+              picked: on,
+              edge: clash ? scheme.error : (reuse.isEmpty ? null : c.faint),
+              children: [
+                Text(
+                  ids.map(_cuts.shown).join('/'),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: clash ? scheme.error : null,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -999,7 +1065,9 @@ class _RegisterViewState extends State<RegisterView> {
             ),
             FilledButton(
               key: const Key('register'),
-              onPressed: _ready ? _register : null,
+              onPressed: _readyWith(_plan())
+                  ? () => unawaited(_register())
+                  : null,
               child: Text(S.register.t),
             ),
           ],
