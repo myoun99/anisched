@@ -36,6 +36,11 @@ enum LanguageChoice {
 abstract final class ShortcutAction {
   static const undo = 'undo';
   static const redo = 'redo';
+  // The file menu (Anicel's): new, open, save, save as.
+  static const newDocument = 'newDocument';
+  static const open = 'open';
+  static const save = 'save';
+  static const saveAs = 'saveAs';
 }
 
 /// The default key combinations: `Ctrl`/`Cmd`, `Shift`, `Alt` and a key,
@@ -44,10 +49,18 @@ Map<String, List<String>> defaultShortcuts({required bool apple}) => apple
     ? const {
         ShortcutAction.undo: ['Cmd+Z'],
         ShortcutAction.redo: ['Cmd+Shift+Z'],
+        ShortcutAction.newDocument: ['Cmd+N'],
+        ShortcutAction.open: ['Cmd+O'],
+        ShortcutAction.save: ['Cmd+S'],
+        ShortcutAction.saveAs: ['Cmd+Shift+S'],
       }
     : const {
         ShortcutAction.undo: ['Ctrl+Z'],
         ShortcutAction.redo: ['Ctrl+Shift+Z', 'Ctrl+Y'],
+        ShortcutAction.newDocument: ['Ctrl+N'],
+        ShortcutAction.open: ['Ctrl+O'],
+        ShortcutAction.save: ['Ctrl+S'],
+        ShortcutAction.saveAs: ['Ctrl+Shift+S'],
       };
 
 /// The charts whose ruler rows can be shown or hidden.

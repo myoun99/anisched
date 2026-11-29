@@ -228,6 +228,36 @@ void main() {
       await d.stop();
     });
 
+    test('a recent document that cannot be reached is kept, flagged; the '
+        'next open that works clears the flag', () async {
+      var d = await Device.start('${tmp.path}/d1');
+      final ref = refAt('mine.anisched');
+      await d.session.saveAs(ref);
+      await d.session.saveAs(refAt('other.anisched'));
+      File(ref.location).renameSync('${ref.location}.away');
+
+      await expectLater(
+        d.session.openDocument(ref),
+        throwsA(isA<DocumentUnreachableException>()),
+      );
+      bool flagged(Device d) =>
+          d.session.recents.singleWhere((r) => r.ref == ref).needsReconnect;
+      expect(d.session.recents.map((r) => r.ref.name), [
+        'other.anisched',
+        'mine.anisched',
+      ]);
+      expect(flagged(d), isTrue);
+      await d.stop();
+
+      d = await Device.start('${tmp.path}/d1'); // kept on the device
+      expect(flagged(d), isTrue);
+      File('${ref.location}.away').renameSync(ref.location);
+      await d.session.openDocument(ref);
+      expect(flagged(d), isFalse);
+      expect(d.session.recents.first.ref, ref);
+      await d.stop();
+    });
+
     test('autosaves a moment after the last edit', () async {
       final d = await Device.start(
         '${tmp.path}/d1',

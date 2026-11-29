@@ -28,6 +28,11 @@
 - **자동 저장**: 작업 DB 에 쓰기가 생기면(update hook) dirty → 마지막 편집 **3초 뒤**(`autosaveDelay`) 문서에 씀.
   앱이 백그라운드로 가거나 닫힐 때 `flush()`. 저장 버튼 없음, 「다른 이름으로 저장」(`saveAs`) 있음.
   dirty 는 `document.json` 에 남으므로 저장 전에 앱이 죽어도 다음 실행에서 다시 저장한다(작업 DB 는 WAL 로 이미 안전).
+- **지금 저장**(파일 메뉴 · Ctrl/Cmd+S): `save()` — 기다리지 않고 바로 쓰고, 걸려 있던 자동 저장은 취소. 무제 문서면 아무것도 안 함(UI 가 `saveAs`).
+- **최근 파일**(`recents`, 새것 먼저 10개): 행마다 `ref`(이름 · 위치) · `openedAt` · `needsReconnect`.
+  열려다 문서에 닿지 못하면(`DocumentUnreachableException` — 권한이 사라짐 · 제공자가 거부 · 볼륨 없음) 행을 **지우지 않고 표시**
+  (Anicel 최근 프로젝트와 같음: 사용자는 어느 문서인지 안다). 다음에 열기에 성공하면 표시가 지워지고 맨 앞으로. 기기에 남음(`document.json`).
+- 단축키 id(기기 설정): `newDocument` · `open` · `save` · `saveAs` — 기본 Ctrl/Cmd+N · O · S · Shift+S.
 - **충돌 = 마지막 저장이 덮어씀.** 저장할 때 원격을 확인하지 않는다.
   앱 복귀·열기 때 `resume()`:
   - 다른 기기가 바꿨고 로컬에 안 쓴 변경이 **없으면** → 다시 읽기(`RemoteReloaded`, 화면 전부 다시 읽기 신호).
