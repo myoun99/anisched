@@ -14,6 +14,48 @@ library;
 
 import 'package:flutter/material.dart';
 
+/// The width the widest of [texts] needs set in [style] (over the
+/// ambient text style), in whole pixels: a column of names is as wide as
+/// its longest name, so on a screen with room nothing is squeezed.
+double widestText(
+  BuildContext context,
+  Iterable<String> texts, [
+  TextStyle? style,
+]) {
+  final scaler = MediaQuery.textScalerOf(context);
+  final base = DefaultTextStyle.of(context).style.merge(style);
+  var w = 0.0;
+  for (final t in texts) {
+    final p = TextPainter(
+      text: TextSpan(text: t, style: base),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    if (p.width > w) w = p.width;
+    p.dispose();
+  }
+  return w.ceilToDouble() + 1;
+}
+
+/// A name column's width: [widest] (see [widestText]), unless that is
+/// more than [share] of the [room] a row has — only then do the names
+/// give way ([FitText]).
+double nameColumnWidth(double widest, double room, {double share = 0.4}) {
+  final most = room * share;
+  return widest < most ? widest : most;
+}
+
+/// Columns that want [wants] (their widest entries) in a row with [room]
+/// left for them: each as wanted while they fit; only when they do not
+/// do they all give way, in proportion.
+List<double> fitColumns(List<double> wants, double room) {
+  final total = wants.fold(0.0, (a, b) => a + b);
+  if (total <= room || total <= 0) return wants;
+  final k = (room < 0 ? 0.0 : room) / total;
+  return [for (final w in wants) w * k];
+}
+
 /// The most one letter gap gives way, in pixels.
 const double maxGapTightening = 1;
 

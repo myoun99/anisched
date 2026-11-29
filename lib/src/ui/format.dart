@@ -195,6 +195,23 @@ String stageText(String stored) {
   return check == null ? work : '$work/${_checkWords[check]![lang.index]}';
 }
 
+/// A role (담당) as shown: one the app seeded and the user has not renamed
+/// ([RoleRow.seedKey], a stage axis id) in the screen's language, from
+/// the stage words; any other by its name as typed.
+String roleText(RoleRow role) {
+  final key = role.seedKey;
+  if (key == null) return role.name;
+  final lang = appLang.value.index;
+  for (final w in StageWork.values) {
+    if (w.id == key) return _stageWords[w]![lang];
+  }
+  for (final k in StageCheck.values) {
+    if (k.id == key) return _checkWords[k]![lang];
+  }
+  if (key == StageExtra.characterDesign.id) return S.charDesign.t;
+  return role.name;
+}
+
 // Anicel's `layerProcessAbbrev` / `layerReviseAbbrev`, in Lang order
 // (en, ja, ko, fr, zh-Hans).
 const _stageWords = {

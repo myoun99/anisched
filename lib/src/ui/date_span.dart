@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fit_text.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -27,24 +28,8 @@ class DateSpanPill extends StatelessWidget {
   static const _headStyle = TextStyle(fontSize: 12);
 
   /// The width the widest of [labels] needs as a head.
-  static double headWidth(BuildContext context, List<String> labels) {
-    final scaler = MediaQuery.textScalerOf(context);
-    var w = 0.0;
-    for (final l in labels) {
-      final p = TextPainter(
-        text: TextSpan(
-          text: l,
-          style: DefaultTextStyle.of(context).style.merge(_headStyle),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      if (p.width > w) w = p.width;
-      p.dispose();
-    }
-    return w.ceilToDouble() + 1;
-  }
+  static double headWidth(BuildContext context, List<String> labels) =>
+      widestText(context, labels, _headStyle);
 
   final Widget start;
   final Widget end;
