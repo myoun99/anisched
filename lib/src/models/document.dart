@@ -137,8 +137,16 @@ class DocumentFingerprint {
   int get hashCode => Object.hash(size, hash, modifiedMs);
 }
 
-/// One row of the recent-files list.
-typedef RecentDocument = ({DocumentRef ref, DateTime openedAt});
+/// One row of the recent-files list. [needsReconnect]: the last try to
+/// open it could not reach it (the grant is gone, the provider refused,
+/// the volume is offline) — the row is kept and flagged, as in Anicel's
+/// recent projects, since the user still knows the document; the next
+/// open that works clears it.
+typedef RecentDocument = ({
+  DocumentRef ref,
+  DateTime openedAt,
+  bool needsReconnect,
+});
 
 /// How many recent documents are remembered.
 const int maxRecentDocuments = 10;
@@ -150,10 +158,24 @@ List<RecentDocument> touchRecent(
   DocumentRef ref,
   DateTime at,
 ) => [
-  (ref: ref, openedAt: at),
+  (ref: ref, openedAt: at, needsReconnect: false),
   for (final r in recents)
     if (r.ref != ref) r,
 ].take(maxRecentDocuments).toList();
+
+/// [recents] with the row of [ref] (by location) flagged
+/// [RecentDocument.needsReconnect], in its place. Unknown documents are
+/// not added.
+List<RecentDocument> markNeedsReconnect(
+  List<RecentDocument> recents,
+  DocumentRef ref,
+) => [
+  for (final r in recents)
+    if (r.ref.location == ref.location)
+      (ref: r.ref, openedAt: r.openedAt, needsReconnect: true)
+    else
+      r,
+];
 
 /// FNV-1a 64-bit over [bytes], continuing from [hash] (default: the seed).
 /// Devices only — the web build's integers are 53-bit, and it never

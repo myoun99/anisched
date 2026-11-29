@@ -186,6 +186,10 @@ class DocumentSession implements DocumentSessionBase {
   /// No-op while untitled ([saveAs] picks the place).
   @override
   Future<void> save() => _serial(() async {
+    // Now, not after the autosave delay: the pending autosave has nothing
+    // left to do.
+    _timer?.cancel();
+    _timer = null;
     final ref = _ref;
     if (ref == null || !_dirty) return;
     await _writeInPlace(ref);
@@ -426,8 +430,17 @@ class DocumentSession implements DocumentSessionBase {
   /// changed.
   @override
   Future<void> openDocument(DocumentRef ref) => _serial(() async {
-    final reopened = await _files.reopen(ref);
-    final incoming = await _fetch(reopened);
+    final DocumentRef reopened;
+    final ({String path, DocumentFingerprint fingerprint}) incoming;
+    try {
+      reopened = await _files.reopen(ref);
+      incoming = await _fetch(reopened);
+    } on DocumentUnreachableException {
+      _recents = markNeedsReconnect(_recents, ref);
+      _persist();
+      _emit(DocumentChange.state);
+      rethrow;
+    }
     try {
       await prepareImport(incoming.path);
       await _keepUnsavedWork();
@@ -654,6 +667,7 @@ class DocumentSession implements DocumentSessionBase {
               (
                 ref: ref,
                 openedAt: DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+                needsReconnect: r['needsReconnect'] == true,
               ),
     ];
   }
@@ -668,6 +682,7 @@ class DocumentSession implements DocumentSessionBase {
           {
             'ref': r.ref.toJson(),
             'openedAt': r.openedAt.millisecondsSinceEpoch,
+            if (r.needsReconnect) 'needsReconnect': true,
           },
       ],
     });
