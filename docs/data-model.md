@@ -422,7 +422,9 @@
   카드는 가장 이른 마감/착수. 카드 구간 · 이벤트는 (episode_id, stage_id) 행 — 파트 없는 컷 카드와 같은 자리.
   제출한 항목도 카드에 열린 항목이 있으면 목록에 남음(컷과 같음). 카드 안 행 이름 `PartGroup.itemLabels` · `TaskRow.itemLabel`.
 - 쓰기: `addItem(화, 공정, 이름)`(그 화 × 공정 끝에) · `addTask(공정, itemId:)` · 읽기 `items(화, 공정)`(id · label · hasWork).
-  등록: `registerItems(store, ItemDraft(workId, episodeId, stage: 공정 이름, labels: [줄마다 하나], kickoffAt?, dueAt?))` →
+  등록: `registerItems(store, ItemDraft(workId, episodeId, stage: 공정 이름, items: [ItemEntry(이름, rate?, memo?)], kickoffAt?, dueAt?))` →
+  항목마다 단가(task 단가 덮어쓰기 = `setTaskRate` 길) · 메모(`tasks.note` → `TaskRow.note`, `setTaskNote`)를 등록 화면에서(유저 2026-11-29). 콘티 나누기는 이름만 자유(따로 모델 없음).
+  →
   `Registered`(tasks · skipped). 일이 이미 있는 이름 · 목록 안 중복은 건너뜀, 일 없는 기존 항목은 재사용. 공정이 없으면 item 공정으로 만듦.
 - 이행 v25: `storyboards` → `items`, `tasks.storyboard_id` → `item_id`. 항목의 공정 = 그 task 의 공정(여러 공정에 task 가 있던 콘티는 공정마다 항목 복사).
   콘티 · 캐릭터디자인 · 항목이 있는 공정은 kind=item. 카드 키 `storyboard:<task>` → `items:<화>:<공정>`(핀 · 순서 — 겹치면 첫 핀 · 앞 순서),

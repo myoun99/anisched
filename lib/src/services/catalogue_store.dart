@@ -2463,7 +2463,7 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        t.kickoff_at AS own_kickoff, k.kickoff_at AS part_kickoff,
        COALESCE(tr.n, 0) AS own_revs, tr.first AS own_first,
        COALESCE(pr.n, 0) AS part_revs, pr.first AS part_first,
-       t.wait_state, t.wait_reason, t.wait_until,
+       t.wait_state, t.wait_reason, t.wait_until, t.note,
        pw.part_id IS NOT NULL AS part_waiting, pw.reason AS part_wait_reason,
        pw.until_at AS part_wait_until,
        t.handed_off_at, t.handed_off_note,
@@ -2573,6 +2573,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           cutId: r['cut_id'] as int?,
           cutNumber: cut(r['cut_number'], r['scene']),
           scene: r['scene'] as String?,
+          note: r['note'] as String?,
           lengthMs: r['length_ms'] as int?,
           itemId: r['item_id'] as int?,
           itemLabel: r['item_label'] as String?,
@@ -3592,6 +3593,13 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
   );
 
   static int? _ms(DateTime? t) => t?.toUtc().millisecondsSinceEpoch;
+
+  /// A task's memo (유저 2026-11-29: written as items are registered);
+  /// blank or null clears it.
+  void setTaskNote(int taskId, String? note) => db.execute(
+    'UPDATE tasks SET note = ? WHERE id = ?;',
+    [_blank(note), taskId],
+  );
 
   /// Gives one task (one stage of one cut) its own rate; null goes back to
   /// the episode's rate for the stage.
