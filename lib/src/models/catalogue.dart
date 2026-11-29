@@ -2,10 +2,12 @@
 library;
 
 /// Where a task stands. Stored as [dbName].
-/// In flow order: received → in progress → submitted (handed to
-/// production, out of the user's hands); a retake comes back after a
-/// submission. 2026-11-28 유저: 완료와 제출 합침 — there is no separate
-/// "done" any more; finishing the work is submitting it.
+/// In flow order: received → in progress → submitted (finished, out of the
+/// user's hands); a retake comes back after it. 2026-11-28 유저: 완료와 제출
+/// 합침 — one status, not two. 2026-11-29 유저: its name on screen is
+/// **「완료」** (pressed as each cut is finished; handing in to production
+/// happens in batches and is not tracked); [submitted] and `submitted_at`
+/// are only the internal names, kept to avoid a migration.
 enum TaskStatus {
   received('received'),
   inProgress('in_progress'),
