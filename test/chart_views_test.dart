@@ -110,7 +110,11 @@ void main() {
   test('zoom stays between a week and fifteen weeks', () {
     expect(const ChartView().zoomed(3).days, ChartView.minDays);
     expect(const ChartView().zoomed(500).days, ChartView.maxDays);
-    expect(const ChartView(days: 105).stepped(105, zoomIn: false).days, 105);
+    expect(const ChartView(days: 105).stepped(105, zoomIn: false).days, 140);
+    // Out to a year, no further.
+    expect(ChartView.maxDays, 365);
+    expect(const ChartView(days: 365).stepped(365, zoomIn: false).days, 365);
+    expect(const ChartView(days: 273).stepped(273, zoomIn: false).days, 365);
   });
 
   group('timeline', () {

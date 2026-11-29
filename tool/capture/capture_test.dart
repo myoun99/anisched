@@ -239,6 +239,14 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
+  // Zoomed out to a year: the ruler's labels thinned.
+  'timeline-year': (
+    AppView.timeline,
+    (t, size) async {
+      chartView.value = const ChartView(days: 365);
+      await t.pump();
+    },
+  ),
   // One zoom step in (on a phone the zoom tool sits behind the corner's
   // ⋯, so the step is taken on the shared view).
   'work-zoom': (

@@ -80,9 +80,13 @@ class ChartView {
   /// Days shown; null = the default for the screen size.
   final int? days;
 
-  static const zoomSteps = [7, 10, 14, 21, 28, 35, 49, 70, 105];
+  // Out to a year (유저 2026-11-29): the ruler thins its labels as the
+  // days narrow ([DayLabels]).
+  static const zoomSteps = [
+    7, 10, 14, 21, 28, 35, 49, 70, 105, 140, 182, 273, 365, //
+  ];
   static const minDays = 7;
-  static const maxDays = 105;
+  static const maxDays = 365;
 
   ChartView scrolled(double by) => ChartView(shift: shift + by, days: days);
 
