@@ -143,7 +143,7 @@ class _AppShellState extends State<AppShell> {
   ViewFilter _filter = const ViewFilter();
   Map<int, ({String title, int? clientId})> _works = const {};
   Map<int, ClientTag> _clients = const {};
-  List<({int id, String name, List<String> stages})> _roles = const [];
+  List<RoleRow> _roles = const [];
   final _selection = TaskSelection();
   int _refresh = 0;
 

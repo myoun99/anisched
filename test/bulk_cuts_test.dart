@@ -263,6 +263,19 @@ void main() {
     expect(store.roles(), hasLength(14));
   });
 
+  test('seeded roles carry a key for the screens; the user\'s own name '
+      'drops it', () {
+    final roles = store.roles();
+    expect(roles, hasLength(14));
+    expect(roles.where((r) => r.seedKey == null), isEmpty);
+    final genga = roles.firstWhere((r) => r.seedKey == 'key');
+    expect(genga.name, '원화');
+    store.renameRole(genga.id, '원화 담당');
+    expect(store.roles().firstWhere((r) => r.id == genga.id).seedKey, isNull);
+    final mine = store.createRole('내 담당', ['LO']);
+    expect(store.roles().firstWhere((r) => r.id == mine).seedKey, isNull);
+  });
+
   test('checkboxes: tasks from a list of stages; a role ticks its boxes', () {
     final w = store.createWork('W');
     final r = store.addEpisodeWithCuts(w, '#1', 'C1~C2', partLabel: 'B');
