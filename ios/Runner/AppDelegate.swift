@@ -41,16 +41,16 @@ final class Documents: NSObject, UIDocumentPickerDelegate {
   private var scoped: [String: URL] = [:]
   private var pending: FlutterResult?
 
-  private static let type: UTType =
-    UTType("com.myoun.anisched.document") ?? UTType(filenameExtension: "anisched") ?? .data
-
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     let location = args["location"] as? String
     switch call.method {
     case "pick":
+      // Any file (유저 2026-11-29, as Anicel's pickFiles): Google Drive does
+      // not know our type, and a filter on it greys the document out.
+      // `public.data` is what every file answers to; Dart reads the content.
       let picker = UIDocumentPickerViewController(
-        forOpeningContentTypes: [Documents.type], asCopy: false)
+        forOpeningContentTypes: [UTType.data], asCopy: false)
       present(picker, result: result)
     case "saveAs":
       guard let source = args["sourcePath"] as? String else {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart' as file_selector;
 
 import '../models/document.dart';
+import 'document_types.dart';
 
 /// The web half of the document file: the browser's file picker brings a
 /// document in (its bytes held here until the session reads them), and a
@@ -20,12 +21,7 @@ var _next = 0;
 /// Asks the user for a document to open; null when they backed out.
 Future<DocumentRef?> pickDocument() async {
   final file = await file_selector.openFile(
-    acceptedTypeGroups: const [
-      file_selector.XTypeGroup(
-        label: 'Anisched',
-        extensions: [documentExtension],
-      ),
-    ],
+    acceptedTypeGroups: openDocumentTypes,
   );
   if (file == null) return null;
   final location = 'upload:${_next++}';
