@@ -387,4 +387,27 @@ INSERT INTO tasks (id, stage_id, cut_id, status, received_at, due_at,
       isNotNull,
     );
   });
+
+  test('v24: seeded roles and the 기본 preset take their keys; a role '
+      'the user named stays unkeyed', () {
+    final db = sqlite3.openInMemory();
+    addTearDown(db.close);
+    migrate(db, steps: migrations.where((m) => m.version <= 23).toList());
+    db
+      ..execute("UPDATE roles SET name = '원화 담당' WHERE name = '원화';")
+      ..execute("INSERT INTO roles (name, position) VALUES ('내 담당', 99);");
+    migrate(db);
+    final keys = {
+      for (final r in db.select('SELECT name, seed_key FROM roles'))
+        r['name'] as String: r['seed_key'] as String?,
+    };
+    expect(keys['원화 담당'], isNull);
+    expect(keys['내 담당'], isNull);
+    expect(keys['작감'], 'animation-director');
+    expect(keys['러프원'], 'rough-key');
+    expect(
+      db.select('SELECT seed_key FROM stage_presets').single['seed_key'],
+      'basic',
+    );
+  });
 }

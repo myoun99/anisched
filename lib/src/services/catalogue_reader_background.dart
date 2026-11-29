@@ -276,8 +276,7 @@ class BackgroundCatalogueReader implements CatalogueReader {
   Future<bool> hasGroupOrder() => _ask((s) => s.hasGroupOrder);
 
   @override
-  Future<List<({int id, String name, List<String> stages})>> roles() =>
-      _ask((s) => s.roles());
+  Future<List<RoleRow>> roles() => _ask((s) => s.roles());
 
   @override
   Future<List<ClientRow>> searchClients(String query) =>

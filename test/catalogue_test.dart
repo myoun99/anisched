@@ -629,6 +629,9 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
 
     test('the default can move; it cannot be deleted', () {
       final basic = store.defaultPresetId();
+      expect(store.presets().single.seedKey, 'basic'); // named by the screens
+      store.renamePreset(basic, '내 기본');
+      expect(store.presets().single.seedKey, isNull); // as typed from now
       final other = store.createPreset('A사', ['LO', '원화']);
       expect(() => store.deletePreset(basic), throwsStateError);
       store.setDefaultPreset(other);

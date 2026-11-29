@@ -162,6 +162,14 @@ String naturalSortKey(String label) =>
 /// What `CatalogueStore.deleteTasks` would take away, for the confirmation
 /// before it: the tasks, the cuts, episodes and works left empty by them,
 /// and the timer time recorded on the tasks, in whole minutes.
+/// A role (담당): a named set of stages. [seedKey] marks one the app
+/// seeded and the user has not renamed — the screens name it by the key
+/// in the user's language; null shows [name] as typed.
+typedef RoleRow = ({int id, String name, String? seedKey, List<String> stages});
+
+/// A stage preset; [seedKey] as for [RoleRow] (`basic` for 기본).
+typedef PresetRow = ({int id, String name, String? seedKey, bool isDefault});
+
 typedef DeletionSummary = ({
   int tasks,
   int cuts,
