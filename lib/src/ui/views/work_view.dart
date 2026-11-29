@@ -203,6 +203,7 @@ class _WorkViewState extends State<WorkView> {
       labelWidth: _labelWidth,
       rowCount: rows.length,
       shrinkWrap: month,
+      heads: !month,
       // A month band names its month in the corner, not in the ruler.
       ruler: month
           ? MonthRuler(rulerRows[RulerTab.work]!)
@@ -332,34 +333,22 @@ class _WorkViewState extends State<WorkView> {
   }
 
   /// 「라인」 over the lane labels, with + to add one.
-  Widget _corner(BuildContext context) {
-    final c = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(left: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              S.laneHead.t,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: c.muted),
-            ),
+  /// The corner's 「+」 (a lane), at its top left: the ruler's row names
+  /// keep the right side, and the rows name their lanes themselves.
+  Widget? _corner(BuildContext context) => widget.onAddLane == null
+      ? null
+      : Padding(
+          padding: const EdgeInsets.only(left: 4, top: 2),
+          child: IconButton(
+            key: const Key('lane-add'),
+            tooltip: S.addLane.t,
+            onPressed: widget.onAddLane,
+            icon: const Icon(Icons.add, size: 18),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+            padding: EdgeInsets.zero,
           ),
-          if (widget.onAddLane != null)
-            IconButton(
-              key: const Key('lane-add'),
-              tooltip: S.addLane.t,
-              onPressed: widget.onAddLane,
-              icon: const Icon(Icons.add, size: 18),
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-              padding: EdgeInsets.zero,
-            ),
-        ],
-      ),
-    );
-  }
+        );
 
   String _laneName(int r) =>
       widget.laneNames.elementAtOrNull(r) ?? S.laneN.f({'n': r + 1});

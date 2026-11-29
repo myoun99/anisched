@@ -241,6 +241,7 @@ class _TimelineViewState extends State<TimelineView> {
     onDayLongPress: widget.onRulerPress,
     onDayEvent: widget.onRulerEvent ?? widget.onEvent,
     shrinkWrap: month,
+    heads: !month,
     today: widget.now,
     days: widget.days,
     labelWidth: _labelWidth,

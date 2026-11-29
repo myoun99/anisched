@@ -308,6 +308,59 @@ final rulerRows = {
 /// The ruler rows before a tab is tuned: all of them (유저 2026-11-28).
 const RulerRows defaultRulerRows = (year: true, month: true, weekday: true);
 
+/// The ruler's row names, for the corner over the row names: year,
+/// month, date, weekday, events — the rows [rows] shows, each at its
+/// ruler row's height, small and right-aligned, like a sheet's row heads.
+class RulerHeads extends StatelessWidget {
+  const RulerHeads({super.key, required this.rows});
+
+  final RulerRows rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final at = ChartHeader.layout(rows);
+    Widget head(String key, String text, double top, double height) =>
+        Positioned(
+          key: Key('ruler-head-$key'),
+          top: top,
+          height: height,
+          left: 0,
+          right: 8,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: TextStyle(fontSize: 10, color: c.muted),
+            ),
+          ),
+        );
+    return SizedBox(
+      height: at.height,
+      child: Stack(
+        children: [
+          if (rows.year)
+            head('year', S.rulerYear.t, at.year, ChartHeader.spanRow),
+          if (rows.month)
+            head('month', S.rulerMonth.t, at.month, ChartHeader.spanRow),
+          head('date', S.rulerDate.t, at.date, ChartHeader.dateRow),
+          if (rows.weekday)
+            head(
+              'weekday',
+              S.rulerWeekday.t,
+              at.weekday,
+              ChartHeader.weekdayRow,
+            ),
+          head('events', S.rulerEvents.t, at.note, ChartHeader.noteRow),
+        ],
+      ),
+    );
+  }
+}
+
 /// The date ruler, top to bottom: the year and the month (each a merged
 /// cell on plain ground, its name centred in the cell), the day
 /// numbers, the weekdays, then holidays' and events' names. Year, month
