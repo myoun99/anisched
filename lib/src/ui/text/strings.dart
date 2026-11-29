@@ -399,6 +399,13 @@ enum S {
   addX('Add {x}', '{x}を追加', '{x} 추가', 'Ajouter {x}', '添加{x}'),
   cutNoun('cuts', 'カット', '컷', 'cuts', '镜头'),
   scene('Scene', 'シーン', '신', 'Scène', '场景'),
+  pastMonths(
+    'Past months {n}',
+    '過去の月 {n}',
+    '지난 달 {n}',
+    'Mois passés {n}',
+    '过去的月份 {n}',
+  ),
   cutName('Cut name', 'カット名', '컷 이름', 'Nom du cut', 'cut 名'),
   episode('Episode', '話数', '화수', 'Épisode', '集数'),
   roles('Roles', '担当', '담당', 'Rôles', '负责'),

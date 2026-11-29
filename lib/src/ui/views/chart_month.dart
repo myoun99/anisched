@@ -6,6 +6,10 @@ part of 'chart.dart';
 /// remembers it.
 final chartMonthView = ValueNotifier<bool>(false);
 
+/// The month view's past months (before this one) shown: shut at first,
+/// under one 「지난 달 n」 line (유저 2026-11-29). A device choice.
+final chartPastMonthsOpen = ValueNotifier<bool>(false);
+
 /// The toolbar's switch between the running view and the month view.
 class MonthViewToggle extends StatelessWidget {
   const MonthViewToggle({super.key});
@@ -39,25 +43,76 @@ class MonthStack extends StatelessWidget {
     required this.first,
     required this.last,
     required this.month,
+    this.current,
   });
 
   final DateTime first;
   final DateTime last;
+
+  /// This month: the months before it fold away under one line
+  /// ([chartPastMonthsOpen]); null shows every month.
+  final DateTime? current;
   final Widget Function(BuildContext context, ChartWindow window) month;
 
   @override
-  Widget build(BuildContext context) {
-    final count = (last.year - first.year) * 12 + last.month - first.month + 1;
-    final line = AppColors.of(context).line;
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: chartPastMonthsOpen,
+    builder: (context, open, _) => _stack(context, open),
+  );
+
+  static int _between(DateTime a, DateTime b) =>
+      (b.year - a.year) * 12 + b.month - a.month;
+
+  Widget _stack(BuildContext context, bool open) {
+    final c = AppColors.of(context);
+    final line = c.line;
+    final now = current;
+    final past = now == null ? 0 : _between(first, now).clamp(0, 1 << 20);
+    // Shut, the list starts at this month; a line for the past ones first.
+    final from = past > 0 && !open ? DateTime(now!.year, now.month) : first;
+    final months = _between(from, last) + 1;
+    final head = past > 0 ? 1 : 0;
+    final count = head + (months < 1 ? 1 : months);
     return OwnScroll(
       builder: (controller) => Scrollbar(
         controller: controller,
         child: ListView.builder(
           key: const Key('month-stack'),
           controller: controller,
-          itemCount: count < 1 ? 1 : count,
+          itemCount: count,
           itemBuilder: (context, i) {
-            final m = DateTime(first.year, first.month + i);
+            if (i < head) {
+              return InkWell(
+                key: const Key('month-past'),
+                onTap: () => chartPastMonthsOpen.value = !open,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: line)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        Icon(
+                          open ? Icons.expand_less : Icons.history,
+                          size: 16,
+                          color: c.muted,
+                        ),
+                        Text(
+                          S.pastMonths.f({'n': past}),
+                          style: TextStyle(fontSize: 12, color: c.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+            final m = DateTime(from.year, from.month + i - head);
             // No gap between months: one line where one ends.
             return DecoratedBox(
               key: Key('month-${m.year}-${m.month}'),

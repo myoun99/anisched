@@ -202,6 +202,7 @@ class _TimelineViewState extends State<TimelineView> {
               valueListenable: chartMonthView,
               builder: (context, month, _) => month
                   ? MonthStack(
+                      current: widget.now,
                       first: _firstMonth,
                       last: _lastMonth,
                       month: (context, w) => _board(
