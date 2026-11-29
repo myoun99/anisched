@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 import '../controllers/unit_actions.dart';
 import '../models/catalogue.dart';
 import 'format.dart';
-import 'instant.dart';
 import 'selection.dart';
+import 'sliding_row.dart';
 import 'theme.dart';
 import 'text/strings.dart';
-import 'widgets.dart';
 
 /// The strip for acting on picked tasks: the count, the actions and
 /// clear. As many actions as fit stand with their icon and words, most
@@ -192,35 +191,37 @@ class SelectionBar extends StatelessWidget {
                   .indexOf(a.id)
                   .compareTo(pickPriority.indexOf(b.id)),
             );
-        return LayoutBuilder(
-          builder: (context, box) {
-            final style = DefaultTextStyle.of(context).style;
-            final shown = _fitting(actions, style, box.maxWidth);
-            final rest = actions.skip(shown).toList();
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: _gap,
-              children: [
-                _count(context, n),
-                for (final a in actions.take(shown))
-                  _ActionButton(
-                    key: a.key,
-                    icon: a.icon,
-                    label: a.label,
-                    onTap: a.onTap,
-                    color: a.color,
-                  ),
-                if (rest.isNotEmpty) _more(context, rest),
-                _ActionButton(
-                  key: const Key('pick-clear'),
-                  icon: Icons.close,
-                  label: S.clear.t,
-                  iconOnly: true,
-                  onTap: n > 0 ? selection.clear : null,
-                ),
-              ],
-            );
-          },
+        // Every action by its name, on every screen: a narrow one slides
+        // the row sideways rather than hide any (유저 2026-11-29).
+        // ✕ stays at the right end; the count and the actions before it.
+        return Row(
+          spacing: _gap,
+          children: [
+            Expanded(
+              child: SlidingRow(
+                alignEnd: true,
+                spacing: _gap,
+                children: [
+                  _count(context, n),
+                  for (final a in actions)
+                    _ActionButton(
+                      key: a.key,
+                      icon: a.icon,
+                      label: a.label,
+                      onTap: a.onTap,
+                      color: a.color,
+                    ),
+                ],
+              ),
+            ),
+            _ActionButton(
+              key: const Key('pick-clear'),
+              icon: Icons.close,
+              label: S.clear.t,
+              iconOnly: true,
+              onTap: n > 0 ? selection.clear : null,
+            ),
+          ],
         );
       },
     );
@@ -230,65 +231,6 @@ class SelectionBar extends StatelessWidget {
 
   /// A square icon button (⋯, ✕).
   static const _square = 34.0;
-
-  /// How many of [actions], in order, stand on the bar in [room]: all
-  /// when all fit; else as many as leave room for ⋯ too.
-  static int _fitting(List<_Action> actions, TextStyle style, double room) {
-    const fixed = _countWidth + _gap + _square;
-    final widths = [for (final a in actions) _width(a.label, style) + _gap];
-    final all = widths.fold(0.0, (s, w) => s + w);
-    if (fixed + all <= room) return actions.length;
-    var used = fixed + _square + _gap;
-    var n = 0;
-    while (n < widths.length && used + widths[n] <= room) {
-      used += widths[n];
-      n++;
-    }
-    return n;
-  }
-
-  /// A button's width: padding, icon, gap, words.
-  static double _width(String label, TextStyle style) {
-    final t = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-    final w = t.width + 10 + 16 + 4 + 10;
-    t.dispose();
-    return w;
-  }
-
-  /// ⋯: the actions that did not fit, as a list with their words; one
-  /// that cannot act now shows greyed.
-  Widget _more(BuildContext context, List<_Action> rest) =>
-      PopupMenuButton<VoidCallback>(
-        key: const Key('pick-more'),
-        tooltip: '',
-        popUpAnimationStyle: instant,
-        onSelected: (f) => f(),
-        itemBuilder: (_) => [
-          for (final a in rest)
-            PopupMenuItem<VoidCallback>(
-              key: a.key,
-              enabled: a.onTap != null,
-              value: a.onTap,
-              child: MenuLine(
-                icon: a.icon,
-                label: a.label,
-                enabled: a.onTap != null,
-                color: a.color,
-              ),
-            ),
-        ],
-        child: const _ActionButton(
-          icon: Icons.more_horiz,
-          label: '',
-          iconOnly: true,
-          onTap: null,
-          live: true,
-        ),
-      );
 
   static const _countWidth = 56.0;
 
@@ -337,15 +279,11 @@ class _ActionButton extends StatelessWidget {
     required this.icon,
     this.onTap,
     this.iconOnly = false,
-    this.live = false,
     this.color,
   });
 
   /// Icon and words in this colour (a dangerous action), when enabled.
   final Color? color;
-
-  /// Drawn as usable without a tap of its own (⋯: its menu takes the tap).
-  final bool live;
 
   final String label;
   final IconData icon;
@@ -357,7 +295,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final enabled = live || onTap != null;
+    final enabled = onTap != null;
     final ink = enabled ? color : c.faint;
     final face = DecoratedBox(
       decoration: BoxDecoration(
@@ -383,7 +321,6 @@ class _ActionButton extends StatelessWidget {
         ),
       ),
     );
-    if (live) return face;
     final button = InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,

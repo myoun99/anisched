@@ -92,22 +92,16 @@ void main() {
     expect(find.byKey(Key('fold-cuts-${due.group.key}')), findsOneWidget);
   });
 
-  for (final (size, two) in const [
-    (Size(390, 844), true),
-    (Size(1280, 800), false),
-  ]) {
-    testWidgets('a due card: ${two ? 'two lines' : 'one line'} at $size', (
-      t,
-    ) async {
+  // One line on every screen (유저 2026-11-29: no phone layout of its
+  // own; the name squeezes).
+  for (final size in const [Size(390, 844), Size(1280, 800)]) {
+    testWidgets('a due card is one line at $size', (t) async {
       final store = await pumpDash(t, size);
       final k = store.dashboard().dueSoon.first.group.key;
       final name = t.getRect(find.byKey(Key('dash-due-name-$k')));
       final days = t.getRect(find.byKey(Key('dash-due-days-$k')));
-      if (two) {
-        expect(days.top, greaterThanOrEqualTo(name.bottom), reason: 'below');
-      } else {
-        expect((days.center.dy - name.center.dy).abs(), lessThan(2));
-      }
+      expect((days.center.dy - name.center.dy).abs(), lessThan(2));
+      expect(days.left, greaterThan(name.left));
     });
   }
 

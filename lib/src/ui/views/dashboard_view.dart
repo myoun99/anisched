@@ -115,34 +115,17 @@ class _DashboardViewState extends State<DashboardView> {
       color: c.panel,
       child: LayoutBuilder(
         builder: (context, box) {
-          // Two columns on a wide screen: due soon on the left.
-          final two = box.maxWidth >= 900 && cards.length > 1;
           return ListView(
             key: const Key('dashboard'),
             padding: const EdgeInsets.all(12),
             children: [
               _tiles(context, d),
               const SizedBox(height: 10),
-              if (two)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
-                  children: [
-                    Expanded(child: cards.first),
-                    Expanded(
-                      child: Column(
-                        spacing: 10,
-                        children: cards.skip(1).toList(),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
-                  children: cards,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: cards,
+              ),
             ],
           );
         },
@@ -159,14 +142,7 @@ class _DashboardViewState extends State<DashboardView> {
       spacing: 10,
       children: [
         for (final (key, icon, value, label) in [
-          (
-            'dash-ask',
-            Icons.flag_outlined,
-            d.todayPlan.isEmpty
-                ? ask
-                : '$ask · ${S.dashPlanned.t} ${_cuts(planned)}',
-            S.dashAsk.t,
-          ),
+          ('dash-ask', Icons.flag_outlined, ask, S.dashAsk.t),
           (
             'dash-handed',
             Icons.check_circle_outline,
@@ -184,7 +160,16 @@ class _DashboardViewState extends State<DashboardView> {
             child: Panel(
               key: Key(key),
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: _tile(context, icon, value, label),
+              child: _tile(
+                context,
+                icon,
+                value,
+                label,
+                // Under today's ask, small: what the estimate plans.
+                note: key == 'dash-ask' && d.todayPlan.isNotEmpty
+                    ? '${S.dashPlanned.t} ${_cuts(planned)}'
+                    : null,
+              ),
             ),
           ),
       ],
@@ -195,7 +180,13 @@ class _DashboardViewState extends State<DashboardView> {
   static String _cuts(double n) =>
       n == n.roundToDouble() ? '${n.round()}' : n.toStringAsFixed(1);
 
-  Widget _tile(BuildContext context, IconData icon, String value, String l) {
+  Widget _tile(
+    BuildContext context,
+    IconData icon,
+    String value,
+    String l, {
+    String? note,
+  }) {
     final c = AppColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,6 +207,16 @@ class _DashboardViewState extends State<DashboardView> {
             fontSize: 24,
             fontWeight: FontWeight.w700,
             fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        // A small line under the figure, kept on every tile so the three
+        // stand one height.
+        SizedBox(
+          height: 16,
+          child: FitText(
+            note ?? '',
+            key: note == null ? null : const Key('dash-ask-planned'),
+            style: TextStyle(fontSize: 12, color: c.muted),
           ),
         ),
       ],
@@ -270,8 +271,7 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   /// One card due soon: its name, then cuts left, per day and D-n — on
-  /// one line, or two on an upright phone (the name above, 유저
-  /// 2026-11-28). A tap opens the card on the list.
+  /// one line on every screen. A tap opens the card on the list.
   Widget _dueLine(BuildContext context, DashboardDue due, Color red) {
     final c = AppColors.of(context);
     final k = due.group.key;
@@ -336,9 +336,8 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   /// One card's line on the dashboard ([kind] keys it): its client, stage
-  /// colour and name, then [figures] — on one line, or two on an upright
-  /// phone (the name above, 유저 2026-11-28). A tap opens the card on the
-  /// list.
+  /// colour and name, then [figures], on one line on every screen (the
+  /// name squeezes; 유저 2026-11-29). A tap opens the card on the list.
   Widget _unitLine(
     BuildContext context,
     String kind,
@@ -358,32 +357,18 @@ class _DashboardViewState extends State<DashboardView> {
         ),
       ],
     );
-    final two = widget.layout.size == SizeClass.narrow;
     return InkWell(
       key: Key('$kind-$k'),
       onTap: widget.onOpen == null ? null : () => widget.onOpen!(g),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: two
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 2,
-                children: [
-                  name,
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    spacing: 8,
-                    children: figures,
-                  ),
-                ],
-              )
-            : Row(
-                spacing: 8,
-                children: [
-                  Expanded(child: name),
-                  ...figures,
-                ],
-              ),
+        child: Row(
+          spacing: 8,
+          children: [
+            Expanded(child: name),
+            ...figures,
+          ],
+        ),
       ),
     );
   }

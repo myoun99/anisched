@@ -112,7 +112,7 @@ class ChartBoard extends StatefulWidget {
       context.getInheritedWidgetOfExactType<_DragScope>()?.drag;
 
   /// The header's left cell, over the row labels, as tall as the ruler:
-  /// the chart's tools ([CornerTools]), or a month band's name.
+  /// a month band's name; empty in the running view.
   final Widget? corner;
 
   /// The row's label column.

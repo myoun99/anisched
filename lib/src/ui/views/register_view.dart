@@ -431,11 +431,9 @@ class _RegisterViewState extends State<RegisterView> {
 
   // ---- build ----
 
-  /// The cut list keeps wide side margins on phones: room to drag the page
-  /// without starting a pick on a block.
-  EdgeInsets get _listPadding => widget.layout.size == SizeClass.narrow
-      ? const EdgeInsets.symmetric(horizontal: 22)
-      : EdgeInsets.zero;
+  /// The cut list keeps side margins: room to drag the page without
+  /// starting a pick on a block (every screen alike, 유저 2026-11-29).
+  EdgeInsets get _listPadding => const EdgeInsets.symmetric(horizontal: 22);
 
   @override
   Widget build(BuildContext context) {
@@ -551,14 +549,14 @@ class _RegisterViewState extends State<RegisterView> {
 
   Widget _workPicks(BuildContext context) {
     final r = widget.reader;
-    final wide = widget.layout.size != SizeClass.narrow;
-    // A phone held upright: two a row (회사 | 작품, 화 | 파트), the
-    // words fitted (유저 2026-11-28).
+    // The pickers at their own widths, wrapping; never wider than half a
+    // row, so a narrow screen still holds two a row (회사 | 작품, 화 |
+    // 파트), the words fitted (유저 2026-11-28/29).
     return LayoutBuilder(
       builder: (context, box) {
         final half = ((box.maxWidth - 10) / 2).floorToDouble();
-        final fw = wide ? 200.0 : half;
-        final sw = wide ? 130.0 : half;
+        final fw = half < 200 ? half : 200.0;
+        final sw = half < 130 ? half : 130.0;
         return Wrap(
           spacing: 10,
           runSpacing: 10,

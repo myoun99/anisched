@@ -186,13 +186,15 @@ class _TimelineViewState extends State<TimelineView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The tools sit in the board's corner; the month view, a stack
-          // of boards with no one corner, keeps them in a toolbar row.
+          // The tools in one row at the right, wrapped onto a second
+          // when they do not fit — in both views, on every screen
+          // (유저 2026-11-29).
           ValueListenableBuilder<bool>(
             valueListenable: chartMonthView,
-            builder: (context, month, _) => month
-                ? ViewToolbar(basis: _basis, children: _tools(month: true))
-                : const SizedBox.shrink(),
+            builder: (context, month, _) => ViewToolbar(
+              basis: _basis,
+              children: _tools(month: month),
+            ),
           ),
           Expanded(
             child: ValueListenableBuilder<bool>(
@@ -246,7 +248,7 @@ class _TimelineViewState extends State<TimelineView> {
             month: window.value.start,
             rows: rulerRows[RulerTab.timeline]!,
           )
-        : CornerTools(basis: _basis, tools: _tools(month: false)),
+        : null,
     onDayLongPress: widget.onRulerPress,
     onDayEvent: widget.onRulerEvent ?? widget.onEvent,
     shrinkWrap: month,
@@ -276,7 +278,6 @@ class _TimelineViewState extends State<TimelineView> {
         bundle: r.bundle,
         inner: r.inner,
         now: widget.now,
-        narrow: widget.layout.size == SizeClass.narrow,
         onDue: widget.onDue,
         selection: widget.selection,
         open: r.bundle != null ? _expanded.contains(r.key) : _open == r.key,
@@ -469,7 +470,6 @@ class _TimelineLabel extends StatelessWidget {
     this.index,
     required this.group,
     required this.now,
-    required this.narrow,
     this.selection,
     this.onDue,
     this.open = false,
@@ -496,7 +496,6 @@ class _TimelineLabel extends StatelessWidget {
   final int? index;
   final PartGroup group;
   final DateTime now;
-  final bool narrow;
   final TaskSelection? selection;
 
   @override
