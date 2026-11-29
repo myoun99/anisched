@@ -17,7 +17,8 @@ const maxCutRange = 3000;
 
 final _separators = RegExp(r'[,、，\s]+');
 final _rangeMark = RegExp(r'\s*(?:~|〜|～|–|—|\.\.)\s*');
-final _numbered = RegExp(r'^(\D*?)(\d+)$');
+// The text before the last run of digits — `C`, `S1 C` — and the run.
+final _numbered = RegExp(r'^(.*\D)?(\d+)$');
 
 /// Reads cut numbers from [input]:
 ///
@@ -58,8 +59,8 @@ List<String>? _range(String from, String to) {
   final a = _numbered.firstMatch(from);
   final b = _numbered.firstMatch(to);
   if (a == null || b == null) return null;
-  final prefix = a[1]!;
-  if (b[1]!.isNotEmpty && b[1] != prefix) return null;
+  final prefix = a[1] ?? '';
+  if ((b[1] ?? '').isNotEmpty && b[1] != prefix) return null;
   final start = int.parse(a[2]!);
   final end = int.parse(b[2]!);
   if (end < start || end - start >= maxCutRange) return null;

@@ -17,8 +17,13 @@ class CutDraft {
     this.count = 100,
     this.prefix = 'C',
     this.width = 3,
+    this.scene,
   });
 
+  /// The scene these cuts are of (유저 2026-11-29: `S1`, as typed), for a
+  /// work with scenes; one draft per scene block. Null: no scene.
+
+  final String? scene;
   int start;
   int count;
   final String prefix;
@@ -260,8 +265,10 @@ Map<String, CellPlan> registrationPreview(
   required List<String> stages,
 }) {
   final idOf = {
-    for (final c in store.cuts(episodeId)) store.cutKey(c.number): c.id,
+    for (final c in store.cuts(episodeId))
+      _identity(c.scene, store.cutKey(c.number)): c.id,
   };
+  final scene = store.sceneKey(cuts.scene);
   final twice = cuts.clashes(const {}, store.cutKey);
   final have = store.cutStageNames(idOf.values);
   return {
@@ -269,7 +276,7 @@ Map<String, CellPlan> registrationPreview(
       if (!cuts.removed.contains(c))
         c: twice.contains(c)
             ? const CellClash(twice: true)
-            : switch (idOf[store.cutKey(cuts.nameOf(c))]) {
+            : switch (idOf[_identity(scene, store.cutKey(cuts.nameOf(c)))]) {
                 null => const CellNew(),
                 final id => switch ([
                   for (final s in stages)
@@ -328,15 +335,25 @@ Registered register(CatalogueStore store, RegistrationDraft d) {
                 .map((p) => p.id)
                 .firstOrNull ??
             store.addPart(ep, label, plannedCutCount: fresh.length);
-  final added = store.addCuts(ep, [
-    for (final c in fresh) d.cuts.nameOf(c),
-  ], partId: partId).added;
+  final added = store
+      .addCuts(
+        ep,
+        [for (final c in fresh) d.cuts.nameOf(c)],
+        partId: partId,
+        scene: d.cuts.scene,
+      )
+      .added;
   for (final id in added) {
     partOfCut[id] = partId;
   }
-  final idOf = {for (final c in store.cuts(ep)) store.cutKey(c.number): c.id};
+  final idOf = {
+    for (final c in store.cuts(ep))
+      _identity(c.scene, store.cutKey(c.number)): c.id,
+  };
+  final scene = store.sceneKey(d.cuts.scene);
   final cellId = {
-    for (final c in plan.keys) c: idOf[store.cutKey(d.cuts.nameOf(c))],
+    for (final c in plan.keys)
+      c: idOf[_identity(scene, store.cutKey(d.cuts.nameOf(c)))],
   };
 
   final tasks = <int>[];
@@ -455,5 +472,8 @@ Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
   }
   return (tasks: tasks, skipped: skipped);
 });
+
+/// A cut of an episode: its scene (stored value, or none) and number.
+String _identity(String? scene, String number) => '${scene ?? ''}|$number';
 
 String _defaultKey(String name) => parseCutInput(name, defaultCutStyle);

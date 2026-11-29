@@ -137,11 +137,12 @@ void applyBundleEdit(CatalogueStore store, TaskRow t, BundleEdit e) {
 Map<String, CellPlan> unitAddPreview(
   CatalogueStore store,
   PartGroup g,
-  List<String> names,
-) => registrationPreview(
+  List<String> names, {
+  String? scene,
+}) => registrationPreview(
   store,
   episodeId: g.episodeId,
-  cuts: _draftOf(names),
+  cuts: _draftOf(names, scene),
   stages: [g.stageName],
 );
 
@@ -150,11 +151,13 @@ Map<String, CellPlan> unitAddPreview(
 /// the episode has takes [g]'s stage where it lies; one that has it
 /// already is skipped. New work keeps the card's dates — a part's follow
 /// the part's own; loose cuts get [g]'s deadline and start on each task.
+/// With [scene] (`S1`), the cuts of that scene, for a work with scenes.
 Registered addCutsToUnit(
   CatalogueStore store,
   PartGroup g,
-  List<String> names,
-) {
+  List<String> names, {
+  String? scene,
+}) {
   if (g.kind == GroupKind.items) {
     throw ArgumentError.value(g.key, 'g', 'an items card has no cuts');
   }
@@ -166,7 +169,7 @@ Registered addCutsToUnit(
       episodeId: g.episodeId,
       partLabel: g.partLabel,
       stages: [g.stageName],
-      cuts: _draftOf(names),
+      cuts: _draftOf(names, scene),
       kickoffAt: loose ? g.kickoffAt : null,
       dueAt: loose ? g.dueAt : null,
     ),
@@ -174,8 +177,8 @@ Registered addCutsToUnit(
 }
 
 /// [names] as a grid with no numbered run: each name its own cell.
-CutDraft _draftOf(List<String> names) {
-  final d = CutDraft(count: 0);
+CutDraft _draftOf(List<String> names, String? scene) {
+  final d = CutDraft(count: 0, scene: scene);
   names.forEach(d.add);
   return d;
 }

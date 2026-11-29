@@ -64,6 +64,9 @@ typedef EventRow = ({
 typedef CutRow = ({
   int id,
   String number,
+
+  /// The cut's scene (stored value: `1`, `12A`), null without scenes.
+  String? scene,
   int? lengthMs,
   int? partId,
   int? sharedHeadCutId,
@@ -113,6 +116,7 @@ class TaskRow {
     this.lengthMs,
     this.itemId,
     this.itemLabel,
+    this.scene,
     this.partId,
     this.partLabel,
     this.plannedCutCount,
@@ -179,6 +183,10 @@ class TaskRow {
   final int? cutId;
   final String? cutNumber;
   final int? lengthMs;
+
+  /// The cut's scene (stored value), null without scenes; [cutNumber]
+  /// already reads with it (`S1 C001`).
+  final String? scene;
 
   /// The item (콘티 · a character — work not per cut, 유저 2026-11-29)
   /// this task is the work of, instead of a cut.
