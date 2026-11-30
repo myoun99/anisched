@@ -51,18 +51,15 @@ Future<Widget> _start() async {
         ..setRulerRow(tab, RulerRow.weekday, r.weekday);
     });
   }
-  // The charts' month view, as this device last left it.
-  chartMonthView.value = device.chartPeriod == ChartPeriod.month;
-  chartMonthView.addListener(
-    () => device.chartPeriod = chartMonthView.value
-        ? ChartPeriod.month
-        : ChartPeriod.running,
+  // The charts' span (running, months, years), as this device last left
+  // it.
+  chartSpan.value = ChartSpan.values.byName(device.chartPeriod.name);
+  chartSpan.addListener(
+    () => device.chartPeriod = ChartPeriod.values.byName(chartSpan.value.name),
   );
-  // Its past months open or shut, likewise.
-  chartPastMonthsOpen.value = device.pastPeriodsOpen;
-  chartPastMonthsOpen.addListener(
-    () => device.pastPeriodsOpen = chartPastMonthsOpen.value,
-  );
+  // Their past bands open or shut, likewise.
+  chartPastOpen.value = device.pastPeriodsOpen;
+  chartPastOpen.addListener(() => device.pastPeriodsOpen = chartPastOpen.value);
   // The statistics as summary or table, as this device last left them.
   statsAsTable.value = device.statsDetail;
   statsAsTable.addListener(() => device.statsDetail = statsAsTable.value);

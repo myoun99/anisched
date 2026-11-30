@@ -13,7 +13,7 @@ Future<void> pumpView(WidgetTester t, AppView view) async {
   t.view.physicalSize = const Size(1280, 1600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  addTearDown(() => chartMonthView.value = false);
+  addTearDown(() => chartSpan.value = ChartSpan.running);
   chartView.value = const ChartView();
   final store = sampleCatalogue(now);
   await t.pumpWidget(
@@ -43,7 +43,7 @@ void main() {
   ) async {
     await pumpView(t, AppView.timeline);
     expect(find.byKey(const Key('month-stack')), findsNothing);
-    await t.tap(find.byKey(const Key('chart-month')));
+    await t.tap(find.byKey(const Key('chart-span-month')));
     await t.pump();
     expect(find.byKey(const Key('month-stack')), findsOneWidget);
     // No zoom in the month view.
@@ -88,14 +88,14 @@ void main() {
     );
     expect(novRows.evaluate().length, greaterThan(decRows.evaluate().length));
     // And back.
-    await t.tap(find.byKey(const Key('chart-month')));
+    await t.tap(find.byKey(const Key('chart-span-running')));
     await t.pump();
     expect(find.byKey(const Key('month-stack')), findsNothing);
   });
 
   testWidgets('the work tab has the month view too', (t) async {
     await pumpView(t, AppView.work);
-    await t.tap(find.byKey(const Key('chart-month')));
+    await t.tap(find.byKey(const Key('chart-span-month')));
     await t.pump();
     expect(find.byKey(const Key('month-2026-11')), findsOneWidget);
     expect(
@@ -110,4 +110,71 @@ void main() {
       findsWidgets,
     );
   });
+
+  // The year view (유저 2026-11-30): the month view's frame with a year
+  // a band — Jan 1 to Dec 31, the next year under it.
+  test('a year\'s window runs from Jan 1 to Dec 31', () {
+    final y = yearWindow(DateTime(2026, 11, 27));
+    expect((y.start.year, y.start.month, y.start.day), (2026, 1, 1));
+    expect(y.days, 365);
+    final last = y.dayAt(y.days - 1);
+    expect((last.month, last.day), (12, 31));
+    expect(yearWindow(DateTime(2028)).days, 366, reason: 'a leap year');
+    expect(bandWindow(ChartSpan.year, DateTime(2026, 5)).days, 365);
+    expect(bandWindow(ChartSpan.month, DateTime(2026, 5)).days, 31);
+  });
+
+  test('a device that had the month view on opens on months', () {
+    expect(spanOfMonthFlag(monthView: true), ChartSpan.month);
+    expect(spanOfMonthFlag(monthView: false), ChartSpan.running);
+  });
+
+  for (final view in [AppView.timeline, AppView.work]) {
+    testWidgets('${view.name}: three spans to pick; the year view bands a '
+        'year, the next below, the past folded', (t) async {
+      addTearDown(() => chartPastOpen.value = false);
+      await pumpView(t, view);
+      for (final s in ChartSpan.values) {
+        expect(find.byKey(Key('chart-span-${s.name}')), findsOneWidget);
+      }
+      await t.tap(find.byKey(const Key('chart-span-year')));
+      await t.pump();
+      expect(chartSpan.value, ChartSpan.year);
+      expect(find.byKey(const Key('year-stack')), findsOneWidget);
+      expect(find.byKey(const Key('month-stack')), findsNothing);
+      // No zoom or 「오늘」 in a banded view.
+      expect(find.byKey(const Key('chart-zoom')), findsNothing);
+      final y26 = find.byKey(const Key('year-2026'));
+      final y27 = find.byKey(const Key('year-2027'));
+      expect(y26, findsOneWidget);
+      expect(y27, findsOneWidget, reason: 'work runs on into January');
+      expect(t.getTopLeft(y27).dy, t.getBottomLeft(y26).dy, reason: 'below');
+      // The band is the whole year, named in its corner; its ruler names
+      // the months, no year row.
+      expect(find.byKey(const Key('year-corner-2026')), findsOneWidget);
+      final header = t.widget<ChartHeader>(
+        find.descendant(of: y26, matching: find.byType(ChartHeader)),
+      );
+      expect(
+        (header.window.days, header.rows.month, header.rows.year),
+        (365, true, false),
+      );
+      // Last year: folded under one line, by its noun.
+      expect(find.byKey(const Key('year-2025')), findsNothing);
+      expect(find.text('지난 해 1'), findsOneWidget);
+      await t.tap(find.byKey(const Key('period-past')));
+      await t.pump();
+      expect(find.byKey(const Key('year-2025')), findsOneWidget);
+      // The same bars: this year's band holds work.
+      expect(
+        find.descendant(of: y26, matching: find.byType(ChartBar)),
+        findsWidgets,
+      );
+      // The months view folds by its own noun, the same choice kept.
+      await t.tap(find.byKey(const Key('chart-span-month')));
+      await t.pump();
+      expect(find.text('지난 달 1'), findsOneWidget);
+      expect(find.byKey(const Key('month-2026-10')), findsOneWidget);
+    });
+  }
 }

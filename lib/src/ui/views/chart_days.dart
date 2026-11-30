@@ -189,9 +189,18 @@ void paintDayLines(
   final line = Paint()
     ..color = gridFor(grid, dw)
     ..strokeWidth = 1;
+  // Where the day lines fade (zoomed out, a year's band), each month's
+  // first day keeps a full line: the months stand apart.
+  final month = dw < ChartHeader.fullGridDay
+      ? (Paint()
+          ..color = grid
+          ..strokeWidth = 1)
+      : null;
   for (var i = 0; i <= window.days; i++) {
     final x = (i * dw).roundToDouble() + 0.5;
-    canvas.drawLine(Offset(x, top), Offset(x, bottom), line);
+    final first = month != null && window.dayAt(i).day == 1;
+    if (!first && line.color.a == 0) continue;
+    canvas.drawLine(Offset(x, top), Offset(x, bottom), first ? month : line);
   }
 }
 
@@ -641,9 +650,22 @@ class _SpanPainter extends CustomPainter {
       DateTime Function(DateTime d) first,
       DateTime Function(DateTime d) next,
       int Function(DateTime d) index,
-      String Function(DateTime d) name,
-    ) {
+      String Function(DateTime d) name, [
+      String Function(DateTime d)? short,
+    ]) {
       const h = ChartHeader.spanRow;
+      TextPainter label(String text) => TextPainter(
+        text: TextSpan(
+          text: text,
+          style: style.copyWith(
+            fontSize: 11,
+            color: ink,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
       for (final cell in spanCells(window, first, next)) {
         final x0 = cell.from * dw;
         final x1 = cell.to * dw;
@@ -653,18 +675,13 @@ class _SpanPainter extends CustomPainter {
         // Only a merged cell's edges, not its days'.
         final edge = x0.roundToDouble() + 0.5;
         canvas.drawLine(Offset(edge, top), Offset(edge, top + h), line);
-        final t = TextPainter(
-          text: TextSpan(
-            text: name(cell.day),
-            style: style.copyWith(
-              fontSize: 11,
-              color: ink,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-        )..layout();
+        var t = label(name(cell.day));
+        // A cell too narrow for its name (a year's band on a
+        // phone) takes the short one: 「11」 for 「11월」.
+        if (short != null && t.width > x1 - x0 - 2) {
+          t.dispose();
+          t = label(short(cell.day));
+        }
         // Never drawn past its own cell.
         canvas.save();
         canvas.clipRect(Rect.fromLTRB(x0, top, x1, top + h));
@@ -699,6 +716,7 @@ class _SpanPainter extends CustomPainter {
         (d) => DateTime(d.year, d.month + 1),
         (d) => d.year * 12 + d.month,
         (d) => monthName(d.month, lang),
+        (d) => '${d.month}',
       );
     }
     canvas.restore();

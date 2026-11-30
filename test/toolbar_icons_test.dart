@@ -26,8 +26,8 @@ void main() {
           t.view.devicePixelRatio = 1;
           addTearDown(t.view.reset);
           chartView.value = const ChartView();
-          chartMonthView.value = month;
-          addTearDown(() => chartMonthView.value = false);
+          chartSpan.value = month ? ChartSpan.month : ChartSpan.running;
+          addTearDown(() => chartSpan.value = ChartSpan.running);
           final store = sampleCatalogue(now);
           await t.pumpWidget(
             MaterialApp(

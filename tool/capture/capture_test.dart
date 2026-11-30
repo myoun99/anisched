@@ -37,11 +37,15 @@ import 'rich_stats.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
-const sizes = {
-  'phone-portrait': Size(390, 844),
-  'phone-landscape': Size(844, 390),
-  'tablet-portrait': Size(800, 1280),
-  'tablet-landscape': Size(1280, 800),
+final sizes = {
+  'phone-portrait': const Size(390, 844),
+  'phone-landscape': const Size(844, 390),
+  'tablet-portrait': const Size(800, 1280),
+  'tablet-landscape': const Size(1280, 800),
+  // A desktop window too, when asked (DESKTOP=1): a fifth of the shots
+  // otherwise for nothing.
+  if (Platform.environment['DESKTOP'] != null)
+    'desktop': const Size(1920, 1080),
 };
 
 Future<void> loadFonts() async {
@@ -247,6 +251,21 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
+  // The year view (유저 2026-11-30): a band a year, last year folded.
+  'year-view': (
+    AppView.timeline,
+    (t, size) async {
+      chartSpan.value = ChartSpan.year;
+      await t.pump();
+    },
+  ),
+  'year-work': (
+    AppView.work,
+    (t, size) async {
+      chartSpan.value = ChartSpan.year;
+      await t.pump();
+    },
+  ),
   // One zoom step in (on a phone the zoom tool sits behind the corner's
   // ⋯, so the step is taken on the shared view).
   'work-zoom': (
@@ -392,7 +411,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r10-month-timeline': (
     AppView.timeline,
     (t, size) async {
-      chartMonthView.value = true;
+      chartSpan.value = ChartSpan.month;
       await t.pump();
       await t.pump();
     },
@@ -400,7 +419,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r10-month-work': (
     AppView.work,
     (t, size) async {
-      chartMonthView.value = true;
+      chartSpan.value = ChartSpan.month;
       await t.pump();
       await t.pump();
     },
@@ -592,7 +611,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'month-corner': (
     AppView.timeline,
     (t, size) async {
-      chartMonthView.value = true;
+      chartSpan.value = ChartSpan.month;
       await t.pump();
     },
   ),
@@ -792,14 +811,14 @@ void main() {
       for (final MapEntry(key: label, value: size) in sizes.entries) {
         testWidgets('$name $label', (t) async {
           Folds.cutsInDetails.value = false;
-          chartMonthView.value = false;
+          chartSpan.value = ChartSpan.running;
           statsAsTable.value = false;
           for (final r in rulerRows.values) {
             r.value = defaultRulerRows;
           }
           Folds.dueRounds.value = false;
           chartView.value = const ChartView();
-          chartMonthView.value = false;
+          chartSpan.value = ChartSpan.running;
           appLang.value = Lang.ko;
           addTearDown(() => appLang.value = Lang.ko);
           // A scenario that only switches the language does so up front.

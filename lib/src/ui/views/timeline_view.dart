@@ -165,16 +165,16 @@ class _TimelineViewState extends State<TimelineView> {
 
   /// The chart's tools: the shell's (sort, filter), today and the zoom
   /// (not in the month view), the month view and the ruler's rows.
-  List<Widget> _tools({required bool month}) => [
+  List<Widget> _tools({required bool band}) => [
     ...?widget.toolbar,
-    if (!month) ...[
+    if (!band) ...[
       const TodayButton(),
       ValueListenableBuilder<ChartWindow>(
         valueListenable: _window,
         builder: (context, w, _) => ZoomDrag(days: w.shown),
       ),
     ],
-    const MonthViewToggle(),
+    const ChartSpanPicker(),
     const RulerRowsButton(tab: RulerTab.timeline),
   ];
 
@@ -190,29 +190,30 @@ class _TimelineViewState extends State<TimelineView> {
           // The tools in one row at the right, wrapped onto a second
           // when they do not fit — in both views, on every screen
           // (유저 2026-11-29).
-          ValueListenableBuilder<bool>(
-            valueListenable: chartMonthView,
-            builder: (context, month, _) => ViewToolbar(
+          ValueListenableBuilder<ChartSpan>(
+            valueListenable: chartSpan,
+            builder: (context, span, _) => ViewToolbar(
               basis: _basis,
-              children: _tools(month: month),
+              children: _tools(band: span != ChartSpan.running),
             ),
           ),
           Expanded(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: chartMonthView,
-              builder: (context, month, _) => month
-                  ? MonthStack(
+            child: ValueListenableBuilder<ChartSpan>(
+              valueListenable: chartSpan,
+              builder: (context, span, _) => span != ChartSpan.running
+                  ? PeriodStack(
+                      span: span,
                       current: widget.now,
-                      first: _firstMonth,
-                      last: _lastMonth,
-                      month: (context, w) => _board(
+                      first: _first(span),
+                      last: _last,
+                      band: (context, w) => _board(
                         context,
                         FixedWindow(w),
                         _rowsOf([
                           for (final g in widget.parts)
                             if (_inWindow(g, w)) g,
                         ]),
-                        month: true,
+                        band: span,
                       ),
                     )
                   : ValueListenableBuilder<ChartWindow>(
@@ -223,7 +224,7 @@ class _TimelineViewState extends State<TimelineView> {
                         labelWidth: _labelWidth,
                         child: board!,
                       ),
-                      child: _board(context, _window, rows, month: false),
+                      child: _board(context, _window, rows),
                     ),
             ),
           ),
@@ -238,28 +239,29 @@ class _TimelineViewState extends State<TimelineView> {
     BuildContext context,
     ValueListenable<ChartWindow> window,
     List<_Row> rows, {
-    required bool month,
+    ChartSpan? band,
   }) => ChartBoard(
     window: window,
-    // A month band names its month in the corner, not in the ruler.
-    ruler: month
-        ? MonthRuler(rulerRows[RulerTab.timeline]!)
-        : rulerRows[RulerTab.timeline],
-    corner: month
-        ? MonthCorner(
-            month: window.value.start,
+    // A band names its month or year in the corner, not in the ruler.
+    ruler: band == null
+        ? rulerRows[RulerTab.timeline]
+        : PeriodRuler(rulerRows[RulerTab.timeline]!, band),
+    corner: band == null
+        ? null
+        : PeriodCorner(
+            start: window.value.start,
+            span: band,
             rows: rulerRows[RulerTab.timeline]!,
-          )
-        : null,
+          ),
     onDayLongPress: widget.onRulerPress,
     onDayEvent: widget.onRulerEvent ?? widget.onEvent,
-    shrinkWrap: month,
+    shrinkWrap: band != null,
     today: widget.now,
     days: widget.days,
     labelWidth: _labelWidth,
     rowCount: rows.length,
     rowKey: (i) => ValueKey(rows[i].key),
-    onReorder: month || widget.onReorder == null
+    onReorder: band != null || widget.onReorder == null
         ? null
         : (from, to) {
             // A bundle moves all its stages; an opened bundle's stage
@@ -275,7 +277,7 @@ class _TimelineViewState extends State<TimelineView> {
     label: (context, i) {
       final r = rows[i];
       return _TimelineLabel(
-        index: month || widget.onReorder == null || r.inner ? null : i,
+        index: band != null || widget.onReorder == null || r.inner ? null : i,
         group: r.group,
         bundle: r.bundle,
         inner: r.inner,
@@ -332,11 +334,13 @@ class _TimelineViewState extends State<TimelineView> {
     return w.indexOf(e) >= 0 && w.indexOf(s) < w.days;
   }
 
-  /// The month view runs from last month to the last deadline's month
-  /// (at least two months on).
-  DateTime get _firstMonth => DateTime(widget.now.year, widget.now.month - 1);
+  /// The banded views run from last month (last year) to the last
+  /// deadline's band (at least two months on).
+  DateTime _first(ChartSpan span) => span == ChartSpan.year
+      ? DateTime(widget.now.year - 1)
+      : DateTime(widget.now.year, widget.now.month - 1);
 
-  DateTime get _lastMonth {
+  DateTime get _last {
     var last = DateTime(widget.now.year, widget.now.month + 2);
     for (final g in widget.parts) {
       final d = g.dueAt?.toLocal();

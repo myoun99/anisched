@@ -1,29 +1,67 @@
-// The month view: each month a band of the same board.
+// The banded views: each month — or each year — a band of the same
+// board, the next one under it.
 part of 'chart.dart';
 
-/// The month view: each month a band of its own (1st to last day across
-/// the width), the next one under it. A device choice; the main file
-/// remembers it.
-final chartMonthView = ValueNotifier<bool>(false);
+/// How the charts lay their days out: running on from today, or in
+/// bands of a month or a year (유저 2026-11-30), each under the one
+/// before. A device choice; main keeps it.
+enum ChartSpan {
+  running(Icons.view_timeline_outlined),
+  month(Icons.calendar_view_month),
+  year(Icons.calendar_today_outlined);
 
-/// The month view's past months (before this one) shown: shut at first,
-/// under one 「지난 달 n」 line (유저 2026-11-29). A device choice; main
-/// keeps it in the device settings.
-final chartPastMonthsOpen = ValueNotifier<bool>(false);
+  const ChartSpan(this.icon);
 
-/// The toolbar's switch between the running view and the month view.
-class MonthViewToggle extends StatelessWidget {
-  const MonthViewToggle({super.key});
+  final IconData icon;
+
+  String get label => switch (this) {
+    running => S.viewRunning.t,
+    month => S.viewMonths.t,
+    year => S.viewYears.t,
+  };
+
+  /// What a band is called in 「지난 {x} n」.
+  String get noun => switch (this) {
+    year => S.yearNoun.t,
+    _ => S.monthNoun.t,
+  };
+}
+
+/// The span a device's old month-view flag stood for: months when on,
+/// running days when off (the settings held only that flag before the
+/// year view; a device that had the month view open still opens on it).
+ChartSpan spanOfMonthFlag({required bool monthView}) =>
+    monthView ? ChartSpan.month : ChartSpan.running;
+
+/// The charts' span. The month and year views are bands ([PeriodStack]).
+final chartSpan = ValueNotifier<ChartSpan>(ChartSpan.running);
+
+/// The banded views' past bands (before this month or year) shown: shut
+/// at first, under one 「지난 달 n」 / 「지난 해 n」 line (유저 2026-11-29);
+/// one choice for both. A device choice; main keeps it.
+final chartPastOpen = ValueNotifier<bool>(false);
+
+/// The toolbar's pick of the span: three icons, the picked one filled,
+/// the words their tooltips.
+class ChartSpanPicker extends StatelessWidget {
+  const ChartSpanPicker({super.key});
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: chartMonthView,
-    builder: (context, month, _) => ToolbarButton(
-      key: const Key('chart-month'),
-      label: month ? S.viewRunning.t : S.viewMonths.t,
-      icon: Icons.calendar_view_month,
-      selected: month,
-      onTap: () => chartMonthView.value = !month,
+  Widget build(BuildContext context) => ValueListenableBuilder<ChartSpan>(
+    valueListenable: chartSpan,
+    builder: (context, now, _) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 2,
+      children: [
+        for (final s in ChartSpan.values)
+          ToolbarButton(
+            key: Key('chart-span-${s.name}'),
+            label: s.label,
+            icon: s.icon,
+            selected: s == now,
+            onTap: () => chartSpan.value = s,
+          ),
+      ],
     ),
   );
 }
@@ -34,58 +72,80 @@ ChartWindow monthWindow(DateTime month) => ChartWindow(
   DateUtils.getDaysInMonth(month.year, month.month),
 );
 
-/// The months from [first] to [last] (inclusive), each built by [month]
-/// as a shrink-wrapped [ChartBoard] for its window, stacked edge to edge
-/// with one line between them and scrolled together; only the months on
-/// screen are built.
-class MonthStack extends StatelessWidget {
-  const MonthStack({
+/// The window of [year]'s days, Jan 1 to Dec 31.
+ChartWindow yearWindow(DateTime year) => ChartWindow(
+  chartDay(DateTime(year.year)),
+  DateTime.utc(year.year + 1).difference(DateTime.utc(year.year)).inDays,
+);
+
+/// The band of [span] holding [d]: its month's or its year's window.
+ChartWindow bandWindow(ChartSpan span, DateTime d) =>
+    span == ChartSpan.year ? yearWindow(d) : monthWindow(d);
+
+/// The bands of [span] from the one holding [first] to the one holding
+/// [last] (inclusive), each built by [band] as a shrink-wrapped
+/// [ChartBoard] for its window, stacked edge to edge with one line
+/// between them and scrolled together; only the bands on screen are
+/// built. The month view and the year view are this one widget.
+class PeriodStack extends StatelessWidget {
+  const PeriodStack({
     super.key,
+    required this.span,
     required this.first,
     required this.last,
-    required this.month,
+    required this.band,
     this.current,
   });
 
+  final ChartSpan span;
   final DateTime first;
   final DateTime last;
 
-  /// This month: the months before it fold away under one line
-  /// ([chartPastMonthsOpen]); null shows every month.
+  /// Today: the bands before its own fold away under one line
+  /// ([chartPastOpen]); null shows every band.
   final DateTime? current;
-  final Widget Function(BuildContext context, ChartWindow window) month;
+  final Widget Function(BuildContext context, ChartWindow window) band;
+
+  bool get _years => span == ChartSpan.year;
+
+  /// Bands from [a]'s to [b]'s.
+  int _between(DateTime a, DateTime b) =>
+      _years ? b.year - a.year : (b.year - a.year) * 12 + b.month - a.month;
+
+  DateTime _start(DateTime d) =>
+      _years ? DateTime(d.year) : DateTime(d.year, d.month);
+
+  DateTime _plus(DateTime d, int n) =>
+      _years ? DateTime(d.year + n) : DateTime(d.year, d.month + n);
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: chartPastMonthsOpen,
+    valueListenable: chartPastOpen,
     builder: (context, open, _) => _stack(context, open),
   );
-
-  static int _between(DateTime a, DateTime b) =>
-      (b.year - a.year) * 12 + b.month - a.month;
 
   Widget _stack(BuildContext context, bool open) {
     final c = AppColors.of(context);
     final line = c.line;
     final now = current;
     final past = now == null ? 0 : _between(first, now).clamp(0, 1 << 20);
-    // Shut, the list starts at this month; a line for the past ones first.
-    final from = past > 0 && !open ? DateTime(now!.year, now.month) : first;
-    final months = _between(from, last) + 1;
+    // Shut, the list starts at this band; a line for the past ones first.
+    final from = _start(past > 0 && !open ? now! : first);
+    final bands = _between(from, last) + 1;
     final head = past > 0 ? 1 : 0;
-    final count = head + (months < 1 ? 1 : months);
+    final count = head + (bands < 1 ? 1 : bands);
     return OwnScroll(
       builder: (controller) => Scrollbar(
         controller: controller,
         child: ListView.builder(
-          key: const Key('month-stack'),
+          key: Key(_years ? 'year-stack' : 'month-stack'),
           controller: controller,
           itemCount: count,
           itemBuilder: (context, i) {
             if (i < head) {
               return InkWell(
-                key: const Key('month-past'),
-                onTap: () => chartPastMonthsOpen.value = !open,
+                key: const Key('period-past'),
+                onTap: () => chartPastOpen.value = !open,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: line)),
@@ -104,7 +164,7 @@ class MonthStack extends StatelessWidget {
                           color: c.muted,
                         ),
                         Text(
-                          S.pastMonths.f({'n': past}),
+                          S.pastN.f({'x': span.noun, 'n': past}),
                           style: TextStyle(fontSize: 12, color: c.muted),
                         ),
                       ],
@@ -113,15 +173,17 @@ class MonthStack extends StatelessWidget {
                 ),
               );
             }
-            final m = DateTime(from.year, from.month + i - head);
-            // No gap between months: one line where one ends.
+            final d = _plus(from, i - head);
+            // No gap between bands: one line where one ends.
             return DecoratedBox(
-              key: Key('month-${m.year}-${m.month}'),
+              key: Key(
+                _years ? 'year-${d.year}' : 'month-${d.year}-${d.month}',
+              ),
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: line)),
               ),
-              child: month(context, monthWindow(m)),
+              child: band(context, bandWindow(span, d)),
             );
           },
         ),
@@ -130,16 +192,18 @@ class MonthStack extends StatelessWidget {
   }
 }
 
-/// A month band's ruler rows: [base]'s weekdays, no year or month row —
-/// the band's corner names its month ([MonthCorner]).
-class MonthRuler implements ValueListenable<RulerRows> {
-  const MonthRuler(this.base);
+/// A band's ruler rows: [base]'s weekdays, no year row — the band's
+/// corner names it ([PeriodCorner]); a year band keeps the month row,
+/// its months' names over their days.
+class PeriodRuler implements ValueListenable<RulerRows> {
+  const PeriodRuler(this.base, this.span);
 
   final ValueListenable<RulerRows> base;
+  final ChartSpan span;
 
   @override
   RulerRows get value =>
-      (year: false, month: false, weekday: base.value.weekday);
+      (year: false, month: span == ChartSpan.year, weekday: base.value.weekday);
 
   @override
   void addListener(VoidCallback listener) => base.addListener(listener);
@@ -148,12 +212,18 @@ class MonthRuler implements ValueListenable<RulerRows> {
   void removeListener(VoidCallback listener) => base.removeListener(listener);
 }
 
-/// A month band's corner, over its row names: 「2026 11月」 (the year when
-/// the tab's ruler shows years), in place of a month header of its own.
-class MonthCorner extends StatelessWidget {
-  const MonthCorner({super.key, required this.month, required this.rows});
+/// A band's corner, over its row names: 「2026 11月」 (the year when the
+/// tab's ruler shows years) for a month, 「2026」 for a year.
+class PeriodCorner extends StatelessWidget {
+  const PeriodCorner({
+    super.key,
+    required this.start,
+    required this.span,
+    required this.rows,
+  });
 
-  final DateTime month;
+  final DateTime start;
+  final ChartSpan span;
   final ValueListenable<RulerRows> rows;
 
   @override
@@ -164,8 +234,14 @@ class MonthCorner extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: FitText(
-          [if (r.year) '${month.year}', monthName(month.month)].join(' '),
-          key: Key('month-corner-${month.year}-${month.month}'),
+          span == ChartSpan.year
+              ? '${start.year}'
+              : [if (r.year) '${start.year}', monthName(start.month)].join(' '),
+          key: Key(
+            span == ChartSpan.year
+                ? 'year-corner-${start.year}'
+                : 'month-corner-${start.year}-${start.month}',
+          ),
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
