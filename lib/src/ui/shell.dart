@@ -1250,70 +1250,73 @@ class _AppShellState extends State<AppShell> {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
               .copyWith(statusBarColor: Colors.transparent),
-          child: AppKeys(
-            runs: {
-              ShortcutAction.undo: _undo,
-              ShortcutAction.redo: _redo,
-              ...?_fileKeys(context),
-            },
-            child: Scaffold(
-              body: SafeArea(
-                bottom: false,
-                child: Column(
-                  children: [
-                    _TopBar(
-                      title: widget.session == null
-                          ? null
-                          : ValueListenableBuilder<RemoteCheck?>(
-                              valueListenable:
-                                  widget.remote ??
-                                  ValueNotifier<RemoteCheck?>(null),
-                              builder: (context, remote, _) => DocumentMenu(
-                                session: widget.session!,
-                                picker: widget.picker,
-                                remote: remote,
-                                recheck: SaveState.recheckOf(
-                                  widget.session!,
-                                  widget.remote,
+          child: ClockScope(
+            clock: widget.clock,
+            child: AppKeys(
+              runs: {
+                ShortcutAction.undo: _undo,
+                ShortcutAction.redo: _redo,
+                ...?_fileKeys(context),
+              },
+              child: Scaffold(
+                body: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      _TopBar(
+                        title: widget.session == null
+                            ? null
+                            : ValueListenableBuilder<RemoteCheck?>(
+                                valueListenable:
+                                    widget.remote ??
+                                    ValueNotifier<RemoteCheck?>(null),
+                                builder: (context, remote, _) => DocumentMenu(
+                                  session: widget.session!,
+                                  picker: widget.picker,
+                                  remote: remote,
+                                  recheck: SaveState.recheckOf(
+                                    widget.session!,
+                                    widget.remote,
+                                  ),
                                 ),
                               ),
-                            ),
-                      undo: switch (_history) {
-                        final h? => UndoButtons(
-                          history: h,
-                          onUndo: _undo,
-                          onRedo: _redo,
-                        ),
-                        null => null,
-                      },
-                    ),
-                    Expanded(
-                      child: IndexedStack(
-                        index: _view.index,
-                        sizing: StackFit.expand,
-                        children: [
-                          for (final v in AppView.values) _viewFor(v, layout),
-                        ],
+                        undo: switch (_history) {
+                          final h? => UndoButtons(
+                            history: h,
+                            onUndo: _undo,
+                            onRedo: _redo,
+                          ),
+                          null => null,
+                        },
                       ),
-                    ),
-                    // The picked items' tools, above the timer, only
-                    // while something is picked (유저 2026-11-29, as the
-                    // file apps' bottom bars).
-                    ListenableBuilder(
-                      listenable: _selection,
-                      builder: (context, _) => _selection.isEmpty
-                          ? const SizedBox.shrink()
-                          : _PickBar(child: selectionBar),
-                    ),
-                    _timerBar(),
-                  ],
+                      Expanded(
+                        child: IndexedStack(
+                          index: _view.index,
+                          sizing: StackFit.expand,
+                          children: [
+                            for (final v in AppView.values) _viewFor(v, layout),
+                          ],
+                        ),
+                      ),
+                      // The picked items' tools, above the timer, only
+                      // while something is picked (유저 2026-11-29, as the
+                      // file apps' bottom bars).
+                      ListenableBuilder(
+                        listenable: _selection,
+                        builder: (context, _) => _selection.isEmpty
+                            ? const SizedBox.shrink()
+                            : _PickBar(child: selectionBar),
+                      ),
+                      _timerBar(),
+                    ],
+                  ),
                 ),
-              ),
-              bottomNavigationBar: _BottomBar(
-                child: ViewSwitcher(
-                  key: const Key('view-switch'),
-                  current: _view,
-                  onSelect: _select,
+                bottomNavigationBar: _BottomBar(
+                  child: ViewSwitcher(
+                    key: const Key('view-switch'),
+                    current: _view,
+                    onSelect: _select,
+                  ),
                 ),
               ),
             ),
