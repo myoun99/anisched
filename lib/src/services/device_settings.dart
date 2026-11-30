@@ -98,6 +98,7 @@ class DeviceSettings {
     this._shortcuts,
     this._ruler,
     this._statsDetail,
+    this._pastMonthsOpen,
   );
 
   /// Settings read from [json] (null, unreadable or partial gives the
@@ -134,6 +135,7 @@ class DeviceSettings {
               },
       },
       m['statsDetail'] == true,
+      m['pastMonthsOpen'] == true,
     );
   }
 
@@ -144,6 +146,15 @@ class DeviceSettings {
   final Map<String, List<String>> _shortcuts;
   final Map<RulerTab, Map<RulerRow, bool>> _ruler;
   bool _statsDetail;
+  bool _pastMonthsOpen;
+
+  /// The month view shows the past months unfolded. Default: off.
+  bool get pastMonthsOpen => _pastMonthsOpen;
+
+  set pastMonthsOpen(bool on) {
+    _pastMonthsOpen = on;
+    _save();
+  }
 
   /// The statistics show the per-cut drill-down. Default: off.
   bool get statsDetail => _statsDetail;
@@ -219,6 +230,7 @@ class DeviceSettings {
       if (_monthView) 'monthView': true,
       if (_shortcuts.isNotEmpty) 'shortcuts': _shortcuts,
       if (_statsDetail) 'statsDetail': true,
+      if (_pastMonthsOpen) 'pastMonthsOpen': true,
       if (_ruler.isNotEmpty)
         'rulerRows': {
           for (final MapEntry(key: tab, value: rows) in _ruler.entries)
