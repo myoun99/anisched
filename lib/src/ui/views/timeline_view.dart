@@ -169,9 +169,9 @@ class _TimelineViewState extends State<TimelineView> {
     ...?widget.toolbar,
     if (!band) ...[
       const TodayButton(),
-      ValueListenableBuilder<ChartWindow>(
-        valueListenable: _window,
-        builder: (context, w, _) => ZoomDrag(days: w.shown),
+      ValueListenableBuilder<int>(
+        valueListenable: _window.shown,
+        builder: (context, shown, _) => ZoomDrag(days: shown),
       ),
     ],
     const ChartPeriodPicker(),
@@ -217,11 +217,11 @@ class _TimelineViewState extends State<TimelineView> {
                         band: span,
                       ),
                     )
-                  : ValueListenableBuilder<ChartWindow>(
-                      valueListenable: _window,
+                  : ValueListenableBuilder<int>(
+                      valueListenable: _window.shown,
                       // The viewport only needs the day count (a zoom).
-                      builder: (context, w, board) => ChartViewport(
-                        days: w.shown,
+                      builder: (context, shown, board) => ChartViewport(
+                        days: shown,
                         labelWidth: _labelWidth,
                         child: board!,
                       ),

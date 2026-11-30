@@ -171,10 +171,10 @@ class _WorkViewState extends State<WorkView> {
                                 if (_laneIn(lanes, r, w)) r,
                             ], band: span),
                       )
-                    : ValueListenableBuilder<ChartWindow>(
-                        valueListenable: _window,
-                        builder: (context, w, board) => ChartViewport(
-                          days: w.shown,
+                    : ValueListenableBuilder<int>(
+                        valueListenable: _window.shown,
+                        builder: (context, shown, board) => ChartViewport(
+                          days: shown,
                           labelWidth: _labelWidth,
                           child: board!,
                         ),
@@ -470,9 +470,9 @@ class _WorkViewState extends State<WorkView> {
       ),
     if (!band) ...[
       const TodayButton(),
-      ValueListenableBuilder<ChartWindow>(
-        valueListenable: _window,
-        builder: (context, w, _) => ZoomDrag(days: w.shown),
+      ValueListenableBuilder<int>(
+        valueListenable: _window.shown,
+        builder: (context, shown, _) => ZoomDrag(days: shown),
       ),
     ],
     const ChartPeriodPicker(),
