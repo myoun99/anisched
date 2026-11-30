@@ -74,4 +74,29 @@ void main() {
     expect(spanLengthText(a, DateTime(2027, 12, 12)), '1년 1개월 1주 5일');
     expect(spanLengthText(a, DateTime(2026, 12, 15)), '1개월 2주 1일');
   });
+
+  // Time worked reads the same way everywhere (유저 2026-11-30): hours
+  // and minutes, a unit that is 0 left out; tight in Japanese and
+  // Chinese.
+  test('time worked in hours and minutes, in every language', () {
+    addTearDown(() => appLang.value = Lang.ko);
+    const d = Duration(hours: 3, minutes: 20, seconds: 59);
+    const want = {
+      Lang.ko: ('3시간 20분', '3시간', '40분', '0분'),
+      Lang.ja: ('3時間20分', '3時間', '40分', '0分'),
+      Lang.en: ('3h 20m', '3h', '40m', '0m'),
+      Lang.fr: ('3 h 20 min', '3 h', '40 min', '0 min'),
+      Lang.zhHans: ('3小时20分', '3小时', '40分', '0分'),
+    };
+    for (final MapEntry(key: lang, value: (both, hours, minutes, none))
+        in want.entries) {
+      appLang.value = lang;
+      expect(formatWorked(d), both, reason: lang.name);
+      expect(formatWorked(const Duration(hours: 3)), hours);
+      expect(formatWorked(const Duration(minutes: 40)), minutes);
+      expect(formatWorked(Duration.zero), none);
+    }
+    appLang.value = Lang.ko;
+    expect(formatWorked(const Duration(hours: 118, minutes: 5)), '118시간 5분');
+  });
 }
