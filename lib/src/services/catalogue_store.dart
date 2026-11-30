@@ -1601,7 +1601,12 @@ LEFT JOIN clients c ON c.id = w.client_id;'''))
   /// The timer stretches that touch `[from, to)` (instants), oldest
   /// first, clipped to it, with what each was on. A running timer counts
   /// to now.
-  List<WorkStretch> _stretches(DateTime from, DateTime to) {
+  List<WorkStretch> _stretches(
+    DateTime from,
+    DateTime to, {
+    int? clientId,
+    int? workId,
+  }) {
     final now = clock().toUtc();
     final cutStyle = settings.cutStyle;
     final episodeStyle = settings.episodeStyle;
@@ -1609,7 +1614,8 @@ LEFT JOIN clients c ON c.id = w.client_id;'''))
       '''
 SELECT i.started_at, i.stopped_at, i.task_id, t.stage_id, s.name AS stage,
        w.id AS work_id, w.title, w.color AS work_color,
-       cl.id AS client_id, cl.name AS client, cl.color, e.id AS episode_id, e.number AS episode, c.part_id,
+       cl.id AS client_id, cl.name AS client, cl.color,
+       e.id AS episode_id, e.number AS episode, c.part_id,
        c.number AS cut, c.scene, it.id AS item_id, it.label AS item
 FROM work_intervals i
 LEFT JOIN tasks t ON t.id = i.task_id
@@ -1619,9 +1625,17 @@ LEFT JOIN clients cl ON cl.id = w.client_id
 LEFT JOIN cuts c ON c.id = t.cut_id
 LEFT JOIN items it ON it.id = t.item_id
 LEFT JOIN episodes e ON e.id = COALESCE(c.episode_id, it.episode_id)
-WHERE i.started_at < ? AND (i.stopped_at IS NULL OR i.stopped_at > ?)
+WHERE i.started_at < ?1 AND (i.stopped_at IS NULL OR i.stopped_at > ?2)
+  AND (?3 IS NULL OR w.client_id = ?3) AND (?4 IS NULL OR w.id = ?4)
+  AND (?5 = 0 OR t.id IN (SELECT id FROM live_tasks))
 ORDER BY i.started_at, i.id;''',
-      [_ms(to), _ms(from)],
+      [
+        _ms(to),
+        _ms(from),
+        clientId,
+        workId,
+        if (clientId != null || workId != null) 1 else 0,
+      ],
     );
     final a = from.toUtc();
     final b = to.toUtc();
@@ -1668,7 +1682,16 @@ ORDER BY i.started_at, i.id;''',
   /// statistics tab's 「작업 시간」 card (유저 2026-11-30). Days turn at the
   /// day-start setting, as the dashboard's today does; a stretch across
   /// that hour is split between its days.
-  WorkTime workTime({required DateTime from, required DateTime to}) {
+  ///
+  /// Narrowed by [clientId] and [workId] like [stats]: only the time on
+  /// that client's or work's live tasks — none of the task-less time.
+  /// [workDay] narrows the same way.
+  WorkTime workTime({
+    required DateTime from,
+    required DateTime to,
+    int? clientId,
+    int? workId,
+  }) {
     from = DateTime(from.year, from.month, from.day);
     to = DateTime(to.year, to.month, to.day);
     final dayStart = settings.dayStartMinutes;
@@ -1722,7 +1745,12 @@ ORDER BY i.started_at, i.id;''',
       );
     }
 
-    for (final s in _stretches(from.add(shift), to.add(shift))) {
+    for (final s in _stretches(
+      from.add(shift),
+      to.add(shift),
+      clientId: clientId,
+      workId: workId,
+    )) {
       for (final piece in splitByWorkDay(s.start, s.end, dayStart)) {
         final day = days[piece.day];
         if (day == null) continue;
@@ -1779,9 +1807,14 @@ ORDER BY i.started_at, i.id;''',
 
   /// The work day holding [day] (today when null) in full: its stretches
   /// and the time per card ([WorkDayDetail]).
-  WorkDayDetail workDay({DateTime? day}) {
+  WorkDayDetail workDay({DateTime? day, int? clientId, int? workId}) {
     final range = dayRange(day ?? clock(), settings.dayStartMinutes);
-    final stretches = _stretches(range.start, range.end);
+    final stretches = _stretches(
+      range.start,
+      range.end,
+      clientId: clientId,
+      workId: workId,
+    );
     final cards =
         <String?, ({String? card, Duration worked, WorkStretch first})>{};
     for (final s in stretches) {
