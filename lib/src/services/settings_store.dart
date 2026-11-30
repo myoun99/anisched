@@ -16,6 +16,7 @@ class SettingsStore {
 
   static const _secondsRounding = 'seconds_rounding';
   static const _dayStartMinutes = 'day_start_minutes';
+  static const _dailyGoalMinutes = 'daily_goal_minutes';
   static const _restWeekdays = 'rest_weekdays';
   static const _paceEnd = 'pace_end';
   static const _recentPaceDays = 'recent_pace_days';
@@ -44,6 +45,20 @@ class SettingsStore {
   set dayStartMinutes(int minutes) {
     RangeError.checkValueInInterval(minutes, 0, 24 * 60 - 1, 'minutes');
     _set(_dayStartMinutes, '$minutes');
+  }
+
+  /// How long the user means to work a day (유저 2026-11-30: the 「작업
+  /// 시간」 card's goal line), in minutes; null (the default) for none.
+  /// Kept with the day start: a rule of the work, in the document.
+  int? get dailyGoalMinutes => int.tryParse(_get(_dailyGoalMinutes) ?? '');
+
+  set dailyGoalMinutes(int? minutes) {
+    if (minutes == null) {
+      db.execute('DELETE FROM settings WHERE key = ?;', [_dailyGoalMinutes]);
+      return;
+    }
+    RangeError.checkValueInInterval(minutes, 1, 24 * 60, 'minutes');
+    _set(_dailyGoalMinutes, '$minutes');
   }
 
   /// Weekdays not worked (1 = Monday … 7 = Sunday), skipped when

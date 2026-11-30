@@ -13,6 +13,7 @@ import '../models/number_style.dart';
 import '../models/progress.dart';
 import '../models/stats.dart';
 import '../models/work_interval.dart';
+import '../models/work_time.dart';
 import 'catalogue_reader.dart';
 import 'catalogue_store.dart';
 
@@ -343,6 +344,17 @@ class BackgroundCatalogueReader implements CatalogueReader {
   @override
   Future<({NumberStyle cut, NumberStyle episode})> numberStyles() =>
       _ask((s) => s.numberStyles());
+
+  @override
+  Future<WorkTime> workTime({required DateTime from, required DateTime to}) =>
+      _kept(
+        'workTime:${from.toIso8601String()}:${to.toIso8601String()}',
+        (s) => s.workTime(from: from, to: to),
+      );
+
+  @override
+  Future<WorkDayDetail> workDay({DateTime? day}) =>
+      _kept('workDay:${day?.toIso8601String()}', (s) => s.workDay(day: day));
 
   @override
   Future<ScheduleBoard> board({

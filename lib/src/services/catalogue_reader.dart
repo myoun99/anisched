@@ -8,6 +8,7 @@ import '../models/number_style.dart';
 import '../models/progress.dart';
 import '../models/stats.dart';
 import '../models/work_interval.dart';
+import '../models/work_time.dart';
 import 'catalogue_store.dart';
 
 // The background reader needs isolates and a native SQLite connection;
@@ -102,6 +103,12 @@ abstract interface class CatalogueReader {
   Future<List<PartRow>> parts(int episodeId);
   Future<List<CutRow>> cuts(int episodeId, {bool includeArchived = false});
   Future<List<ClientRow>> clients();
+
+  /// See [CatalogueStore.workTime].
+  Future<WorkTime> workTime({required DateTime from, required DateTime to});
+
+  /// See [CatalogueStore.workDay].
+  Future<WorkDayDetail> workDay({DateTime? day});
 
   /// See [CatalogueStore.board]: the cards, signals, lanes and paces in
   /// one round trip and one read.
@@ -455,6 +462,17 @@ class SyncCatalogueReader implements CatalogueReader {
     required DateTime from,
     required DateTime to,
   }) => _run(() => store.cardEvents(from: from, to: to));
+
+  @override
+  Future<WorkTime> workTime({required DateTime from, required DateTime to}) =>
+      _kept(
+        'workTime:${from.toIso8601String()}:${to.toIso8601String()}',
+        () => store.workTime(from: from, to: to),
+      );
+
+  @override
+  Future<WorkDayDetail> workDay({DateTime? day}) =>
+      _kept('workDay:${day?.toIso8601String()}', () => store.workDay(day: day));
 
   @override
   Future<ScheduleBoard> board({
