@@ -167,8 +167,7 @@ class _AppShellState extends State<AppShell> {
   void _onDocument(DocumentChange change) {
     if (!mounted) return;
     if (change == DocumentChange.content) {
-      setState(() => _refresh++);
-      unawaited(_loadGroups());
+      _reloadAll();
     } else {
       setState(() {});
     }
@@ -180,8 +179,7 @@ class _AppShellState extends State<AppShell> {
     if (store == null || _selection.isEmpty) return;
     store.setStatusMany(_selection.ids, status);
     _selection.clear();
-    setState(() => _refresh++);
-    unawaited(_loadGroups());
+    _reloadAll();
   }
 
   @override
@@ -249,11 +247,14 @@ class _AppShellState extends State<AppShell> {
         identical(board, _board) &&
         revision != null &&
         revision == _revision) {
+      _stale = false;
       return;
     }
     _board = board;
     _revision = revision;
     setState(() {
+      if (_stale) _refresh++;
+      _stale = false;
       _loaded = true;
       _events = events;
       _cardEvents = cards;
@@ -531,21 +532,34 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// Runs one write on the store, then reloads every view.
-  void _write(void Function(CatalogueStore store) body) {
+  void _write(void Function(CatalogueStore store) body, {bool drawn = false}) {
     final store = widget.store;
     if (store == null) return;
     // All or nothing, and one undo step.
     store.batch(() => body(store));
-    _reloadAll();
+    _reloadAll(drawn: drawn);
   }
 
   /// Every view reads the document again.
-  void _reloadAll() {
+  ///
+  /// The screen is built again once, when the document answers — and
+  /// once more right now only when something was [drawn] ahead of the
+  /// answer (a row's new place, a setting's switch).
+  void _reloadAll({bool drawn = false}) {
     final store = widget.store;
     if (store != null) episodeStyle.value = store.settings.episodeStyle;
-    setState(() => _refresh++);
+    if (widget.reader == null) {
+      setState(() => _refresh++);
+      return;
+    }
+    _stale = true;
+    if (drawn) setState(() {});
     unawaited(_loadGroups());
   }
+
+  /// A write is waiting for its answer: the views that read for
+  /// themselves ([_refresh]) read again when it comes.
+  bool _stale = false;
 
   /// The document's undo history (every write is a step), if recorded.
   UndoHistory? get _history =>
@@ -608,7 +622,7 @@ class _AppShellState extends State<AppShell> {
     ];
     final byKey = {for (final g in _groups) g.key: g};
     _groups = [for (final k in order) ?byKey[k]];
-    _write((store) => store.setGroupOrder(order));
+    _write((store) => store.setGroupOrder(order), drawn: true);
   }
 
   /// A card's bar dropped on [lane] of the work chart: drawn there at
@@ -624,7 +638,7 @@ class _AppShellState extends State<AppShell> {
         overlapping: l.overlapping,
       );
     }
-    _write((s) => s.pinLane(key, lane));
+    _write((s) => s.pinLane(key, lane), drawn: true);
   }
 
   /// The shared filter: the list, the timeline and the statistics.
@@ -1221,10 +1235,7 @@ class _AppShellState extends State<AppShell> {
         reader: widget.reader,
         paces: _paces,
         refresh: _refresh,
-        onChanged: () {
-          setState(() => _refresh++);
-          unawaited(_loadGroups());
-        },
+        onChanged: () => _reloadAll(drawn: true),
       ),
     };
   }
