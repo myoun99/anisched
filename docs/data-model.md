@@ -399,6 +399,19 @@
 - 읽기: `roles()` → `RoleRow`(id · name · seedKey · stages), `presets()` → `PresetRow`(id · name · seedKey · isDefault).
 - 이행: v24 가 심은 이름과 같은 행에 키를 붙임(유저가 같은 이름으로 만든 행도 키를 받음 — 파일로는 구별 불가, 보이는 뜻은 같음).
 
+## 작업 시간 카드 (유저 2026-11-30)
+
+- `workTime(from:, to:)` → `WorkTime`: 작업일 `[from, to)` 의 **모든 날**(빈 날 포함) × 나눔 기준 셋(`WorkTimeBy.stage · work · client`)을 한 번에 —
+  보기 전환은 다시 읽지 않음. `days[i].total` · `days[i].split(by)`(키 → Duration) · `keys(by)`(`WorkTimeKey`: id · label · color · total, 시간 많은 순) · `total` · `goal`.
+  키 id: `stage:<공정 이름>` · `work:<id>` · `client:<id>` · `none`(작업 없는 타이머 시간, 거래처 기준에선 거래처 없는 작품도).
+- 하루 경계 = 설정 「하루 시작」(`dayRange` — 대시보드 「오늘」과 같은 함수). 그 시각을 넘는 구간은 `splitByWorkDay` 로 날짜마다 쪼갬.
+  작업일의 이름 = **시작한 날짜**(토 02:00 은 금요일 작업일) — 쉬는 날 · 공휴일의 날짜와 같은 달력 날짜라 그대로 맞춰 씀.
+  합 = `stats(from, to).total.worked`(테스트). 도는 타이머는 지금까지.
+- `workDay(day:)` → `WorkDayDetail`: 그 작업일의 `start`·`end`(하루 시작부터 24시간), `stretches`(잘린 구간 — 시작·끝·running · 카드 key · 컷/항목 이름 ·
+  공정 · 작품 · 화 · 거래처·색), `cards`(카드별 합, 많은 순 · 작업 없는 시간은 맨 뒤 `card: null`), `total`.
+- 하루 목표: 문서 설정 `daily_goal_minutes`(`settings.dailyGoalMinutes`, 분 · 기본 없음 · null 로 지움) — 「하루 시작」과 같은 곳(일의 규칙 = 문서). undo 는 다른 쓰기와 같이.
+- 리더: `reader.workTime` · `reader.workDay` — 답 기억(`ReadMemo`) 대상. 12개월 · 구간 5천 = 98ms(벤치), 하루 = 1ms.
+
 ## 신 (v26, 유저 2026-11-29)
 
 - 신마다 컷 번호가 1부터인 작품만 켬: `works.scenes`(작품 설정 — 한 번 켜면 그 작품의 모든 화) · `workUsesScenes` / `setWorkUsesScenes`.
