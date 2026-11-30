@@ -127,6 +127,19 @@ void main() {
     final a = works['작품A']!;
     expect((a.clientColor, a.children.single.workColor), (blue, green));
     expect(root.children.map((c) => c.workColor).toSet(), {null});
+
+    // The statistics' own rows per work and per client.
+    final stats = store.stats(from: DateTime(2026, 11), to: DateTime(2026, 12));
+    expect(
+      {for (final w in stats.works) w.label: (w.workColor, w.clientColor)},
+      {'작품A': (green, blue), '작품B': (null, blue), '작품C': (null, null)},
+    );
+    expect(
+      {for (final c in stats.clients) c.label: (c.workColor, c.clientColor)},
+      {'회사': (null, blue), null: (null, null)},
+    );
+    expect(stats.total.workColor, isNull);
+    expect(stats.stages.map((s) => s.workColor).toSet(), {null});
   });
 
   test('work time: a work is its colour, else its client\'s, else none', () {
