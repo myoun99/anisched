@@ -47,6 +47,8 @@ Future<(CatalogueStore, PartGroup, PartGroup)> pumpCard(
   WidgetTester t,
   Size size, {
   int? goalMinutes,
+  int? clientId,
+  int? workId,
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -67,8 +69,9 @@ Future<(CatalogueStore, PartGroup, PartGroup)> pumpCard(
               padding: const EdgeInsets.all(12),
               child: WorkTimeCard(
                 now: now,
-                time: (from, to) => reader.workTime(from: from, to: to),
-                day: (day) => reader.workDay(day: day),
+                reader: reader,
+                clientId: clientId,
+                workId: workId,
               ),
             ),
           ),
@@ -179,6 +182,19 @@ void main() {
     await pumpCard(t, const Size(390, 844), goalMinutes: 360);
     expect(find.text('목표'), findsOneWidget);
     expect(find.text('6시간'), findsOneWidget);
+  });
+
+  // The tab's filter is the card's too (관제 2026-11-30): another work's
+  // time is not counted.
+  testWidgets('the tab\'s work filter narrows the card', (t) async {
+    final (store, a, _) = await pumpCard(t, const Size(390, 844));
+    expect(find.text('16시간 30분'), findsOneWidget);
+    final other = store.works().firstWhere((w) => w.id != a.workId);
+    await pumpCard(t, const Size(390, 844), workId: other.id);
+    expect(find.text('16시간 30분'), findsNothing);
+    expect(find.text('0분'), findsOneWidget);
+    await pumpCard(t, const Size(390, 844), workId: a.workId);
+    expect(find.text('16시간 30분'), findsOneWidget);
   });
 
   // The colours' names stay shut until asked for; a mouse resting on a

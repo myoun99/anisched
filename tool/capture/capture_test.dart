@@ -200,6 +200,27 @@ final scenarios = <String, (AppView, Scenario)>{
     },
   ),
   'settings': (AppView.settings, (t, size) async {}),
+  // The work-time card in the statistics tab, on the example's timer
+  // records: a day of the week pressed, the card brought into sight.
+  'stats-time': (
+    AppView.stats,
+    (t, size) async {
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const Key('wt-bars')));
+      await t.pumpAndSettle();
+      final bars = t.getRect(find.byKey(const Key('wt-bars')));
+      // Wednesday: the week's third column.
+      await t.tapAt(
+        Offset(bars.left + 26 + (bars.width - 26) / 7 * 2.5, bars.center.dy),
+      );
+      await t.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        t.element(find.byKey(const Key('work-time'))),
+        alignment: 0.02,
+      );
+      await t.pumpAndSettle();
+    },
+  ),
   // 표기: digit counts typed in a pill, like the register's cut fields.
   'notation': (
     AppView.settings,
@@ -829,7 +850,11 @@ void main() {
           t.view.physicalSize = size * 2;
           t.view.devicePixelRatio = 2;
           addTearDown(t.view.reset);
-          final store = sampleCatalogue(now);
+          // The example's timer records where time is what is shown.
+          final store = sampleCatalogue(
+            now,
+            timer: base.startsWith('stats') || base == 'dashboard',
+          );
           // As the app runs: every write can be undone (↶ ↷ shown).
           UndoHistory.attach(store.db);
           if (base == 'holds') prepareHolds(store);

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/work_time.dart';
+import '../../services/catalogue_reader.dart';
 
 import '../format.dart';
 import '../palette.dart';
@@ -123,19 +124,22 @@ class WorkTimeCard extends StatefulWidget {
   const WorkTimeCard({
     super.key,
     required this.now,
-    required this.time,
-    required this.day,
+    required this.reader,
+    this.clientId,
+    this.workId,
     this.refresh = 0,
   });
 
   final DateTime now;
 
-  /// The time of the work days from [from] up to (not with) [to]
-  /// (`CatalogueReader.workTime`).
-  final Future<WorkTime> Function(DateTime from, DateTime to) time;
+  /// Where the time is read: `workTime` for the days, `workDay` for one
+  /// opened.
+  final CatalogueReader reader;
 
-  /// One work day in full (`CatalogueReader.workDay`).
-  final Future<WorkDayDetail> Function(DateTime day) day;
+  /// The statistics tab's filter: only this client's, this work's time
+  /// (time with no card then falls out, as in the tab's figures).
+  final int? clientId;
+  final int? workId;
 
   /// Bumped when the document changed: the card reads again.
   final int refresh;
@@ -192,18 +196,32 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
   @override
   void didUpdateWidget(WorkTimeCard old) {
     super.didUpdateWidget(old);
-    if (old.refresh != widget.refresh) unawaited(_load());
+    if (old.refresh != widget.refresh ||
+        old.reader != widget.reader ||
+        old.clientId != widget.clientId ||
+        old.workId != widget.workId) {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load() async {
     final ask = ++_asked;
     final (from, to) = _range;
-    final time = await widget.time(from, to);
+    final time = await widget.reader.workTime(
+      from: from,
+      to: to,
+      clientId: widget.clientId,
+      workId: widget.workId,
+    );
     final picked = _picked;
     // Noon: inside the work day whatever hour it starts at.
     final detail = picked == null
         ? null
-        : await widget.day(DateTime(picked.year, picked.month, picked.day, 12));
+        : await widget.reader.workDay(
+            day: DateTime(picked.year, picked.month, picked.day, 12),
+            clientId: widget.clientId,
+            workId: widget.workId,
+          );
     if (!mounted || ask != _asked) return;
     setState(() {
       _time = time;

@@ -305,8 +305,9 @@ class _StatsViewState extends State<StatsView> {
         if (widget.reader case final r?)
           WorkTimeCard(
             now: widget.now,
-            time: (from, to) => r.workTime(from: from, to: to),
-            day: (day) => r.workDay(day: day),
+            reader: r,
+            clientId: widget.clientId,
+            workId: widget.workId,
             refresh: widget.refresh,
           ),
         Wrap(

@@ -86,8 +86,9 @@ void main() {
     });
     bench('reload: board (one read)', () => store.board());
     bench('dashboard', () => store.dashboard());
-    final stretches =
-        db.select('SELECT COUNT(*) AS n FROM work_intervals').first['n'];
+    final stretches = db
+        .select('SELECT COUNT(*) AS n FROM work_intervals')
+        .first['n'];
     bench(
       'workTime (year, $stretches stretches)',
       () => store.workTime(from: DateTime(2026), to: DateTime(2027)),
