@@ -484,6 +484,8 @@ enum S {
     '新建“{name}”',
   ),
   cancel('Cancel', 'キャンセル', '취소', 'Annuler', '取消'),
+  colorCustom('Custom colour', 'カスタム色', '직접 고르기', 'Couleur perso', '自定义颜色'),
+  colorNone('No colour', '色なし', '색 없음', 'Sans couleur', '无颜色'),
   ok('OK', 'OK', '확인', 'OK', '确定'),
 
   // Statistics.

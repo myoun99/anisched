@@ -1180,6 +1180,9 @@ class _AppShellState extends State<AppShell> {
         onClientColor: writable
             ? (id, argb) => _write((s) => s.setClientColor(id, argb))
             : null,
+        onWorkColor: writable
+            ? (id, argb) => _write((s) => s.setWorkColor(id, argb))
+            : null,
         onWrite: writable ? _write : null,
         onUndo: _undo,
         onRegister: writable
