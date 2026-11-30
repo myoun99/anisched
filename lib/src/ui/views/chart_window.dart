@@ -117,7 +117,12 @@ class RunningWindow extends ChangeNotifier
     chartView.addListener(_moved);
     _value = _compute();
     slide.value = chartView.value.slide;
+    shown.value = _value.shown;
   }
+
+  /// The columns across the width: changes with a zoom only (what the
+  /// viewport and the zoom control follow).
+  final shown = ValueNotifier<int>(0);
 
   /// The part of a day scrolled past the window's start, 0 ≤ slide < 1.
   final slide = ValueNotifier<double>(0);
@@ -136,6 +141,7 @@ class RunningWindow extends ChangeNotifier
     final next = _compute();
     if (next == _value) return;
     _value = next;
+    shown.value = next.shown;
     notifyListeners();
   }
 
@@ -150,11 +156,13 @@ class RunningWindow extends ChangeNotifier
   void dispose() {
     chartView.removeListener(_moved);
     slide.dispose();
+    shown.dispose();
     super.dispose();
   }
 }
 
 /// A window that never moves: one month of the month view.
+@immutable
 class FixedWindow implements ValueListenable<ChartWindow> {
   const FixedWindow(this.value);
 
@@ -166,4 +174,11 @@ class FixedWindow implements ValueListenable<ChartWindow> {
 
   @override
   void removeListener(VoidCallback listener) {}
+
+  @override
+  bool operator ==(Object other) =>
+      other is FixedWindow && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
 }

@@ -8,6 +8,7 @@ import '../controllers/registration.dart';
 import '../controllers/unit_actions.dart';
 import '../core/clock.dart';
 import '../core/size_class.dart';
+import '../models/dashboard.dart';
 import '../models/lanes.dart';
 import '../models/number_style.dart';
 import '../models/progress.dart';
@@ -138,6 +139,10 @@ class _AppShellState extends State<AppShell> {
 
   /// The first read has come back (an empty document is then truly empty).
   bool _loaded = false;
+
+  /// The last board read and the document's stamp then ([_loadGroups]).
+  ScheduleBoard? _board;
+  int? _revision;
   Map<String, GroupSignals> _signals = const {};
   Map<String, StagePace> _paces = const {};
   LaneLayout? _lanes;
@@ -214,26 +219,15 @@ class _AppShellState extends State<AppShell> {
       from: today.subtract(const Duration(days: 120)),
       to: today.add(const Duration(days: 240)),
     );
-    final (
-      groups,
-      signals,
-      paces,
-      lanes,
-      works,
-      clients,
-      roles,
-      events,
-      holidays,
-    ) = await (
-      reader.partGroups(
+    // The cards, signals, lanes and paces in one read ([ScheduleBoard]);
+    // the reader hands back the same answer while nothing was written.
+    final (board, works, clients, roles, events, holidays) = await (
+      reader.board(
         // Archived work is often handed in: listed then too.
         includeDone: done || _filter.showArchived,
         includeHandedOff: _filter.showHandedOff,
         includeArchived: _filter.showArchived,
       ),
-      reader.signals(includeDone: done),
-      reader.stagePaces(),
-      reader.calendarLayout(basis: CalendarBasis.work),
       reader.works(),
       reader.clients(),
       reader.roles(),
@@ -249,6 +243,16 @@ class _AppShellState extends State<AppShell> {
     ).wait;
     final cards = await cardsLoading;
     if (!mounted) return;
+    // Nothing written since the last load: the screen already shows it.
+    final revision = widget.store?.revision;
+    if (_loaded &&
+        identical(board, _board) &&
+        revision != null &&
+        revision == _revision) {
+      return;
+    }
+    _board = board;
+    _revision = revision;
     setState(() {
       _loaded = true;
       _events = events;
@@ -275,10 +279,10 @@ class _AppShellState extends State<AppShell> {
           c.id: (name: c.name, color: clientColorOf(c.id, c.color)),
       };
       _roles = roles;
-      _groups = groups;
-      _signals = signals;
-      _paces = {for (final p in paces) p.stageName: p};
-      _lanes = lanes.layout;
+      _groups = board.groups;
+      _signals = board.signals;
+      _paces = {for (final p in board.paces) p.stageName: p};
+      _lanes = board.layout;
     });
   }
 

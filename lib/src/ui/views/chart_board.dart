@@ -241,7 +241,7 @@ class _ChartBoardState extends State<ChartBoard> {
                   // its own stretch of the ground.
                   if (widget.shrinkWrap)
                     _DayLayers(
-                      window: widget.window.value,
+                      window: widget.window,
                       today: widget.today,
                       days: widget.days,
                       columns: true,
@@ -290,19 +290,17 @@ class _ChartBoardState extends State<ChartBoard> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final reorder = widget.onReorder;
+    // The ground follows the window by paint alone.
     final layers = Padding(
       padding: EdgeInsets.only(left: widget.labelWidth),
-      child: ValueListenableBuilder<ChartWindow>(
-        valueListenable: widget.window,
-        builder: (context, window, _) => DaySlide(
+      child: DaySlide(
+        window: widget.window,
+        slide: _slide,
+        child: _DayLayers(
           window: widget.window,
-          slide: _slide,
-          child: _DayLayers(
-            window: window,
-            today: widget.today,
-            days: widget.days,
-            columns: true,
-          ),
+          today: widget.today,
+          days: widget.days,
+          columns: true,
         ),
       ),
     );

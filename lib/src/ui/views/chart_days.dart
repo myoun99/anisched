@@ -250,9 +250,10 @@ class _BackgroundPainter extends CustomPainter {
     required this.stripe,
     required this.wash,
     required this.numberWidth,
-  });
+  }) : super(repaint: window);
 
-  final ChartWindow window;
+  /// Followed by paint alone: a scroll of the days rebuilds nothing.
+  final ValueListenable<ChartWindow> window;
   final ChartDays days;
 
   /// Every other numbered stretch (Excel-like bands).
@@ -265,6 +266,7 @@ class _BackgroundPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     ChartPaints.background++;
+    final window = this.window.value;
     final dw = size.width / window.days;
     final labels = DayLabels(window, dw, numberWidth);
     final band = Paint()..color = stripe;
@@ -291,16 +293,17 @@ class _BackgroundPainter extends CustomPainter {
 
 /// The body's grid columns: a line at every day's edge.
 class _ColumnsPainter extends CustomPainter {
-  _ColumnsPainter({required this.window, required this.grid});
+  _ColumnsPainter({required this.window, required this.grid})
+    : super(repaint: window);
 
-  final ChartWindow window;
+  final ValueListenable<ChartWindow> window;
   final Color grid;
 
   @override
   void paint(Canvas canvas, Size size) => paintDayLines(
     canvas,
-    window,
-    size.width / window.days,
+    window.value,
+    size.width / window.value.days,
     0,
     size.height,
     grid,
@@ -314,19 +317,18 @@ class _ColumnsPainter extends CustomPainter {
 /// The today layer: today's whole column, washed, on the same day grid
 /// as the bars.
 class _TodayPainter extends CustomPainter {
-  _TodayPainter({
-    required this.window,
-    required this.today,
-    required this.wash,
-  });
+  _TodayPainter({required this.window, required this.today, required this.wash})
+    : super(repaint: window);
 
-  final ChartWindow window;
-  final int today;
+  final ValueListenable<ChartWindow> window;
+  final DateTime today;
   final Color wash;
 
   @override
   void paint(Canvas canvas, Size size) {
     ChartPaints.today++;
+    final window = this.window.value;
+    final today = window.indexOf(this.today);
     if (today < 0 || today >= window.days) return;
     final dw = size.width / window.days;
     canvas.drawRect(
@@ -354,7 +356,7 @@ class _DayLayers extends StatelessWidget {
   /// body; the ruler draws its own).
   final bool columns;
 
-  final ChartWindow window;
+  final ValueListenable<ChartWindow> window;
   final DateTime today;
   final ChartDays days;
 
@@ -378,7 +380,7 @@ class _DayLayers extends StatelessWidget {
           child: CustomPaint(
             painter: _TodayPainter(
               window: window,
-              today: window.indexOf(today),
+              today: today,
               wash: chartTodayWash(context),
             ),
           ),
@@ -492,7 +494,7 @@ class ChartHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _DayLayers(window: window, today: today, days: days),
+          _DayLayers(window: FixedWindow(window), today: today, days: days),
           RepaintBoundary(
             child: CustomPaint(
               painter: _HeaderPainter(
