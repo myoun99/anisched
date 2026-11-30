@@ -94,6 +94,27 @@ class PlanSpan {
 
   /// The key of its bar on the work tab ([Span.key]).
   String get key => 'span:$id';
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanSpan &&
+      other.id == id &&
+      other.start == start &&
+      other.end == end &&
+      other.lane == lane;
+
+  @override
+  int get hashCode => Object.hash(id, start, end, lane);
+}
+
+/// Whether [a] and [b] hold equal elements in the same order.
+bool sameList<T>(List<T> a, List<T> b, [bool Function(T, T)? same]) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!(same == null ? a[i] == b[i] : same(a[i], b[i]))) return false;
+  }
+  return true;
 }
 
 class TaskRow {
@@ -315,6 +336,62 @@ class TaskRow {
   /// True when a cut in a part carries its own deadline.
   bool get dueOverridden => partId != null && ownDueAt != null;
 
+  /// Every field equal (a test holds the list to the fields): the row
+  /// shows the same in every view.
+  bool sameAs(TaskRow o) =>
+      identical(this, o) ||
+      archived == o.archived &&
+          handedOffAt == o.handedOffAt &&
+          handedOffNote == o.handedOffNote &&
+          id == o.id &&
+          status == o.status &&
+          take == o.take &&
+          workId == o.workId &&
+          workTitle == o.workTitle &&
+          clientName == o.clientName &&
+          clientColor == o.clientColor &&
+          currency == o.currency &&
+          episodeId == o.episodeId &&
+          episodeNumber == o.episodeNumber &&
+          stageId == o.stageId &&
+          stageName == o.stageName &&
+          stagePosition == o.stagePosition &&
+          cutId == o.cutId &&
+          cutNumber == o.cutNumber &&
+          lengthMs == o.lengthMs &&
+          note == o.note &&
+          scene == o.scene &&
+          itemId == o.itemId &&
+          itemLabel == o.itemLabel &&
+          partId == o.partId &&
+          partLabel == o.partLabel &&
+          plannedCutCount == o.plannedCutCount &&
+          receivedAt == o.receivedAt &&
+          ownDueAt == o.ownDueAt &&
+          partDueAt == o.partDueAt &&
+          ownPlanStartAt == o.ownPlanStartAt &&
+          ownPlanEndAt == o.ownPlanEndAt &&
+          partPlanStartAt == o.partPlanStartAt &&
+          partPlanEndAt == o.partPlanEndAt &&
+          ownKickoffAt == o.ownKickoffAt &&
+          partKickoffAt == o.partKickoffAt &&
+          sharedHeadCutId == o.sharedHeadCutId &&
+          sharedLabel == o.sharedLabel &&
+          pay == o.pay &&
+          worked == o.worked &&
+          ownDueRevisions == o.ownDueRevisions &&
+          partDueRevisions == o.partDueRevisions &&
+          ownFirstDueAt == o.ownFirstDueAt &&
+          partFirstDueAt == o.partFirstDueAt &&
+          ownWaitState == o.ownWaitState &&
+          ownWaitReason == o.ownWaitReason &&
+          ownWaitUntil == o.ownWaitUntil &&
+          partWaiting == o.partWaiting &&
+          partWaitReason == o.partWaitReason &&
+          partWaitUntil == o.partWaitUntil &&
+          sameList(ownPlans, o.ownPlans) &&
+          sameList(cardPlans, o.cardPlans);
+
   /// The cut number, or the item's label.
   String get unitLabel => cutNumber ?? itemLabel ?? '';
 
@@ -423,6 +500,10 @@ class PartGroup {
 
   TaskRow get _first => tasks.first;
   String get key => _first.groupKey;
+
+  /// The same tasks, each [TaskRow.sameAs]: the card shows the same.
+  bool sameAs(PartGroup o) =>
+      identical(this, o) || sameList(tasks, o.tasks, (a, b) => a.sameAs(b));
 
   /// Every task of the unit is put away (보관).
   bool get archived => tasks.every((t) => t.archived);
@@ -1093,4 +1174,32 @@ class GroupSignals {
   final DueSignal due;
   final PlanSignal plan;
   final Pace? pace;
+
+  /// The same signals and pace.
+  bool sameAs(GroupSignals o) =>
+      identical(this, o) ||
+      _sameDue(due, o.due) &&
+          _samePlan(plan, o.plan) &&
+          _samePace(pace, o.pace);
+
+  static bool _sameDue(DueSignal a, DueSignal b) => switch ((a, b)) {
+    (DueLate(days: final x), DueLate(days: final y)) => x == y,
+    (DueDaysLeft(days: final x), DueDaysLeft(days: final y)) => x == y,
+    _ => a.runtimeType == b.runtimeType,
+  };
+
+  static bool _samePlan(PlanSignal a, PlanSignal b) => switch ((a, b)) {
+    (PlanNotStarted(startAt: final x), PlanNotStarted(startAt: final y)) =>
+      x == y,
+    _ => a.runtimeType == b.runtimeType,
+  };
+
+  static bool _samePace(Pace? a, Pace? b) => a == null || b == null
+      ? a == b
+      : a.remaining == b.remaining &&
+            a.workDays == b.workDays &&
+            a.startsLater == b.startsLater &&
+            a.end == b.end &&
+            a.restToday == b.restToday &&
+            a.outsidePlan == b.outsidePlan;
 }
