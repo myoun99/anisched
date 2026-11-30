@@ -27,6 +27,7 @@ import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/views/chart.dart';
 import 'package:anisched/src/ui/views/stats_view.dart';
 import 'package:anisched/src/ui/theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -205,6 +206,27 @@ final scenarios = <String, (AppView, Scenario)>{
   // given a colour beside its name — in the list and the schedule chart.
   'bands-list': (AppView.list, (t, size) async {}),
   'bands-timeline': (AppView.timeline, (t, size) async {}),
+  // The bands under a picked line and under a mouse: neither wash hides
+  // them.
+  'bands-picked': (
+    AppView.list,
+    (t, size) async {
+      await t.longPress(byKeyPrefix('line-').at(3));
+      await t.pump();
+      await t.tap(byKeyPrefix('line-').at(5));
+      await t.pump();
+    },
+  ),
+  'bands-hover': (
+    AppView.list,
+    (t, size) async {
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(byKeyPrefix('line-').at(3)));
+      await t.pumpAndSettle();
+    },
+  ),
   // The work-time card in the statistics tab, on the example's timer
   // records: a day of the week pressed, the card brought into sight.
   'stats-time': (
