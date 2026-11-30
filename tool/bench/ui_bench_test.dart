@@ -71,7 +71,7 @@ Future<CatalogueStore> pumpApp(
       theme: AppTheme.light(),
       home: AppShell(
         initialView: view,
-        reader: SyncCatalogueReader(store),
+        reader: SyncCatalogueReader(store, remember: true),
         store: store,
         timer: WorkTimerStore(store.db, clock: () => now),
         clock: () => now,

@@ -120,6 +120,7 @@ class ChartBoard extends StatefulWidget {
     required this.label,
     required this.bars,
     this.rowKey,
+    this.rowMadeOf,
     this.rowWrap,
     this.rowTint,
     this.onReorder,
@@ -181,6 +182,10 @@ class ChartBoard extends StatefulWidget {
   )
   bars;
 
+  /// Everything a row shows, for [Kept]: the row is built again only
+  /// when one of these is not what it was. Null: built every time.
+  final List<Object?> Function(int row)? rowMadeOf;
+
   /// Keeps a row's identity (needed with [onReorder]).
   final Key Function(int row)? rowKey;
 
@@ -213,7 +218,26 @@ class _ChartBoardState extends State<ChartBoard> {
     _ => null,
   };
 
+  /// Row [i], kept while what it is made of stays the same.
   Widget _row(BuildContext context, int i) {
+    final madeOf = widget.rowMadeOf;
+    if (madeOf == null) return _build(context, i);
+    return Kept(
+      key: widget.rowKey?.call(i),
+      of: [
+        ...madeOf(i),
+        widget.window,
+        widget.labelWidth,
+        widget.shrinkWrap,
+        chartDay(widget.today),
+        // Only a band's rows paint the ground themselves.
+        if (widget.shrinkWrap) widget.days,
+      ],
+      builder: (context) => _build(context, i),
+    );
+  }
+
+  Widget _build(BuildContext context, int i) {
     final c = AppColors.of(context);
     final tint = widget.rowTint?.call(i);
     // The grid's row line, as the columns' (a sheet's grid).

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import '../instant.dart';
 
 import '../../controllers/unit_bundles.dart';
+import '../format.dart';
+import '../kept.dart';
+import '../palette.dart';
 import '../../core/size_class.dart';
 import '../../models/progress.dart';
 import '../theme.dart';
@@ -136,6 +139,33 @@ class _SheetViewState extends State<SheetView> {
 
   void _toggle(String key) => _lines.toggle(key);
 
+  /// Everything [b]'s line shows ([Kept]): its cards as the document
+  /// handed them back, their signals and clients, whether it is tapped
+  /// or picked, the minute and the screen's language. An open line also
+  /// shows its details, which read more: built every time.
+  List<Object?> _madeOf(UnitBundle b) {
+    final sel = widget.wiring.selection;
+    final keys = [b.key, for (final g in b.stages) g.key];
+    final now = widget.now;
+    return [
+      if (keys.any(_lines.expanded.contains)) Kept.always(),
+      for (final g in b.stages) ...[
+        g,
+        stageColor(g.stageName),
+        widget.wiring.signals[g.key],
+        widget.wiring.clientOf?.call(g),
+      ],
+      keys.contains(_lines.selected),
+      sel?.of(b.together),
+      sel == null,
+      widget.wiring.onDue == null,
+      DateTime(now.year, now.month, now.day, now.hour, now.minute),
+      widget.dayStartMinutes,
+      appLang.value,
+      episodeStyle.value,
+    ];
+  }
+
   /// One unit's line, and its details when open.
   Widget _unit(PartGroup p, {UnitBundle? bundle}) {
     final sel = widget.wiring.selection;
@@ -204,8 +234,11 @@ class _SheetViewState extends State<SheetView> {
                   key: ValueKey(b.key),
                   lines: _lines,
                   keys: {b.key, for (final g in b.stages) g.key},
-                  build: () =>
-                      b.single ? _unit(b.lead) : _unit(b.lead, bundle: b),
+                  build: () => Kept(
+                    of: _madeOf(b),
+                    builder: (_) =>
+                        b.single ? _unit(b.lead) : _unit(b.lead, bundle: b),
+                  ),
                 );
                 if (widget.onReorder == null) return body;
                 return Row(

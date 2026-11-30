@@ -12,6 +12,7 @@ import '../format.dart';
 import '../selection.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../kept.dart';
 import 'chart.dart';
 import '../event_editor.dart';
 import '../palette.dart';
@@ -262,6 +263,34 @@ class _TimelineViewState extends State<TimelineView> {
     labelWidth: _labelWidth,
     rowCount: rows.length,
     rowKey: (i) => ValueKey(rows[i].key),
+    // A row shows its cards (as the document handed them back), their
+    // events, whether it is open, and the minute; an opened row's
+    // details read more, so it is built every time.
+    rowMadeOf: (i) {
+      final r = rows[i];
+      final now = widget.now;
+      return [
+        if (r.bundle == null && _open == r.key) Kept.always(),
+        for (final g in r.bundle?.stages ?? [r.group]) ...[
+          g,
+          stageColor(g.stageName),
+          widget.events[g.episodeId],
+          widget.cardEvents[g.key],
+        ],
+        r.inner,
+        r.bundle != null && _expanded.contains(r.key),
+        if (band == null && widget.onReorder != null && !r.inner) i,
+        widget.selection,
+        widget.onSchedule == null,
+        widget.onNewEvent == null,
+        widget.onEvent == null,
+        widget.onDue == null,
+        widget.details == null,
+        DateTime(now.year, now.month, now.day, now.hour, now.minute),
+        appLang.value,
+        episodeStyle.value,
+      ];
+    },
     onReorder: band != null || widget.onReorder == null
         ? null
         : (from, to) {
