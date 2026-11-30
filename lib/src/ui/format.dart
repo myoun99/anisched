@@ -59,9 +59,28 @@ String formatLength(int? ms) {
   return '${frames ~/ 24}+${(frames % 24).toString().padLeft(2, '0')}';
 }
 
-/// 「4:30」 style hours and minutes.
-String formatWorked(Duration d) =>
-    '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')}';
+/// Time worked, in hours and minutes: 「3시간 20분」 · 「3時間20分」 · 「3h 20m」;
+/// nothing worked is 「0분」. The app's one way to say a time worked (유저
+/// 2026-11-30) — but for a running clock and a cell too narrow for words.
+String formatWorked(Duration d) {
+  final m = d.inMinutes;
+  if (m <= 0) return S.lenMinutes.f({'n': 0});
+  return unitsText([(m ~/ 60, S.lenHours), (m % 60, S.lenMinutes)]);
+}
+
+/// Counted units side by side, the ones that are 0 left out: 「3시간 20분」 ·
+/// 「2주 2일」. The one way a length — of days or of time — is put
+/// together. Hours and minutes sit tight in Japanese and Chinese
+/// (3時間20分); everything else keeps a space.
+String unitsText(List<(int, S)> units) {
+  final tight =
+      (appLang.value == Lang.ja || appLang.value == Lang.zhHans) &&
+      units.any((u) => u.$2 == S.lenHours);
+  return [
+    for (final (n, unit) in units)
+      if (n > 0) unit.f({'n': n}),
+  ].join(tight ? '' : ' ');
+}
 
 /// Money with its currency sign and thousands separators: ¥4,500, ₩900,000.
 String formatMoney(String currency, int amount) {
@@ -256,12 +275,12 @@ String? spanLengthText(DateTime? start, DateTime? end) {
   if (start == null || end == null) return null;
   final l = spanLength(start.toLocal(), end.toLocal());
   if (l == null) return null;
-  return [
-    if (l.years > 0) S.lenYears.f({'n': l.years}),
-    if (l.months > 0) S.lenMonths.f({'n': l.months}),
-    if (l.weeks > 0) S.lenWeeks.f({'n': l.weeks}),
-    if (l.days > 0) S.lenDays.f({'n': l.days}),
-  ].join(' ');
+  return unitsText([
+    (l.years, S.lenYears),
+    (l.months, S.lenMonths),
+    (l.weeks, S.lenWeeks),
+    (l.days, S.lenDays),
+  ]);
 }
 
 /// A bar's whole words for a mouse resting on it: its stage, card, count,
