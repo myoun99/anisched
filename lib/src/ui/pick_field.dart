@@ -37,7 +37,8 @@ class PresetTools<T> {
   final bool Function(T value) inUse;
 
   /// The line's colour, and setting it; null: a kind without colours.
-  final Color Function(T value)? colorOf;
+  /// Null for a line with none set (it shows an empty square).
+  final Color? Function(T value)? colorOf;
   final void Function(T value, Color color)? recolor;
 
   /// Takes the line's own colour away (a work may have none: it then
@@ -492,7 +493,7 @@ class _PresetLineState<T> extends State<PresetLine<T>> {
                     style: TextStyle(color: c.muted),
                   ),
                 ),
-              if (edits && colour != null && tools.recolor != null)
+              if (edits && tools.colorOf != null && tools.recolor != null)
                 ColorPickButton(
                   menuKey: Key('preset-color-${o.value}'),
                   color: colour,

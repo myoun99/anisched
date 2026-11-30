@@ -93,6 +93,7 @@ class _SettingsViewState extends State<SettingsView> {
     final s = widget.store?.settings;
     final rest = s?.restWeekdays ?? {DateTime.saturday, DateTime.sunday};
     final dayStart = s?.dayStartMinutes ?? 0;
+    final goal = s?.dailyGoalMinutes;
     final rounding = s?.secondsRounding ?? SecondsRounding.nearest;
     final weekdays = weekdayNames();
     final display = _Group(
@@ -239,6 +240,49 @@ class _SettingsViewState extends State<SettingsView> {
                   label: '${m ~/ 60}:00',
                   selected: dayStart == m,
                   onTap: () => _set((st) => st.settings.dayStartMinutes = m),
+                ),
+            ],
+          ),
+        ),
+        // A day's goal (유저 2026-11-30): a line on the work-time card;
+        // none draws none. A few usual lengths, then half an hour at a
+        // time either way.
+        _Field(
+          icon: Icons.flag_outlined,
+          label: goal == null
+              ? S.dailyGoal.t
+              : '${S.dailyGoal.t}  ${formatWorked(Duration(minutes: goal))}',
+          child: _FillRow(
+            children: [
+              SegmentButton(
+                key: const Key('goal-none'),
+                label: '—',
+                selected: goal == null,
+                onTap: () => _set((st) => st.settings.dailyGoalMinutes = null),
+              ),
+              for (final h in const [4, 6, 8, 10])
+                SegmentButton(
+                  key: Key('goal-$h'),
+                  label: '$h',
+                  selected: goal == h * 60,
+                  onTap: () =>
+                      _set((st) => st.settings.dailyGoalMinutes = h * 60),
+                ),
+              for (final (key, icon, step) in const [
+                ('goal-less', Icons.remove, -30),
+                ('goal-more', Icons.add, 30),
+              ])
+                SegmentButton(
+                  key: Key(key),
+                  label: '',
+                  icon: icon,
+                  selected: false,
+                  onTap: () => _set((st) {
+                    final next = (goal ?? 0) + step;
+                    st.settings.dailyGoalMinutes = next < 30
+                        ? null
+                        : (next > 1440 ? 1440 : next);
+                  }),
                 ),
             ],
           ),

@@ -193,7 +193,7 @@ class FilterButton extends StatelessWidget {
           if (icon != null) Icon(icon, size: 14, color: c.muted),
           Flexible(
             child: client != null
-                ? ClientChip(client, fitName: false)
+                ? ColorChip.of(client, fitName: false)
                 : Text(
                     text,
                     maxLines: 1,

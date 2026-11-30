@@ -47,6 +47,8 @@ Future<(CatalogueStore, PartGroup, PartGroup)> pumpCard(
   WidgetTester t,
   Size size, {
   int? goalMinutes,
+  int? clientId,
+  int? workId,
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -67,8 +69,9 @@ Future<(CatalogueStore, PartGroup, PartGroup)> pumpCard(
               padding: const EdgeInsets.all(12),
               child: WorkTimeCard(
                 now: now,
-                time: (from, to) => reader.workTime(from: from, to: to),
-                day: (day) => reader.workDay(day: day),
+                reader: reader,
+                clientId: clientId,
+                workId: workId,
               ),
             ),
           ),
@@ -181,6 +184,19 @@ void main() {
     expect(find.text('6시간'), findsOneWidget);
   });
 
+  // The tab's filter is the card's too (관제 2026-11-30): another work's
+  // time is not counted.
+  testWidgets('the tab\'s work filter narrows the card', (t) async {
+    final (store, a, _) = await pumpCard(t, const Size(390, 844));
+    expect(find.text('16시간 30분'), findsOneWidget);
+    final other = store.works().firstWhere((w) => w.id != a.workId);
+    await pumpCard(t, const Size(390, 844), workId: other.id);
+    expect(find.text('16시간 30분'), findsNothing);
+    expect(find.text('0분'), findsOneWidget);
+    await pumpCard(t, const Size(390, 844), workId: a.workId);
+    expect(find.text('16시간 30분'), findsOneWidget);
+  });
+
   // The colours' names stay shut until asked for; a mouse resting on a
   // day says it whole (a calendar's cell holds digits at most).
   testWidgets('the legend opens on its button; a hovered day is said whole', (
@@ -248,6 +264,47 @@ void main() {
       '4시간 30분',
     );
     expect(workTimeDay.value, isNull, reason: 'taken');
+  });
+
+  // The goal is set in the settings, by 「하루 시작」: a few usual
+  // lengths, half an hour either way, or none.
+  testWidgets('the day\'s goal is set in the settings', (t) async {
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final (store, _, _) = timed();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.settings,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(store.settings.dailyGoalMinutes, isNull);
+    Future<void> press(String key) async {
+      await t.ensureVisible(find.byKey(Key(key)));
+      await t.tap(find.byKey(Key(key)));
+      await t.pumpAndSettle();
+    }
+
+    await press('goal-6');
+    expect(store.settings.dailyGoalMinutes, 360);
+    expect(find.text('하루 목표  6시간'), findsOneWidget);
+    await press('goal-more');
+    expect(store.settings.dailyGoalMinutes, 390);
+    expect(find.text('하루 목표  6시간 30분'), findsOneWidget);
+    await press('goal-less');
+    await press('goal-less');
+    expect(store.settings.dailyGoalMinutes, 330);
+    await press('goal-none');
+    expect(store.settings.dailyGoalMinutes, isNull);
+    expect(find.text('하루 목표'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   // Every language, the narrowest phone to a desktop: nothing overflows.

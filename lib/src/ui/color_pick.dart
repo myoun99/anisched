@@ -25,9 +25,10 @@ Color? parseColorHex(String text) {
 
 enum _Other { custom, none }
 
-/// A square of [color] that opens the colours to pick from: the
-/// [colorPresets], a cell for any other colour ([showColorWheel]), and —
-/// with [onCleared] — one for none at all.
+/// A square of [color] — nothing on it (유저 2026-11-30), an empty
+/// outlined one for no colour — that opens the colours to pick from: the
+/// [colorPresets], a 「+」 for any other colour ([showColorWheel]), and —
+/// with [onCleared] — a cell for none at all.
 class ColorPickButton extends StatelessWidget {
   const ColorPickButton({
     super.key,
@@ -41,7 +42,8 @@ class ColorPickButton extends StatelessWidget {
   /// The menu's key (each pick-list line keys its own).
   final Key menuKey;
 
-  final Color color;
+  /// Null: none set (a work may have none).
+  final Color? color;
   final ValueChanged<Color> onPicked;
 
   /// Takes the colour away (a work may have none); null: no such cell.
@@ -65,7 +67,8 @@ class ColorPickButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final custom = !colorPresets.contains(color);
+    final color = this.color;
+    final custom = color != null && !colorPresets.contains(color);
     return PopupMenuButton<Object>(
       key: menuKey,
       tooltip: tooltip ?? '',
@@ -76,7 +79,10 @@ class ColorPickButton extends StatelessWidget {
           case _Other.none:
             onCleared?.call();
           case _Other.custom:
-            final col = await showColorWheel(context, color);
+            final col = await showColorWheel(
+              context,
+              color ?? colorPresets.first,
+            );
             if (col != null) onPicked(col);
         }
       },
@@ -95,7 +101,7 @@ class ColorPickButton extends StatelessWidget {
                     onTap: () => Navigator.of(context).pop(s),
                     child: _square(s, c.muted, on: s == color),
                   ),
-                // Any other colour: the one in use, or a 「+」.
+                // Any other colour: the one in use (ringed), or a 「+」.
                 Tooltip(
                   message: S.colorCustom.t,
                   child: InkWell(
@@ -105,11 +111,9 @@ class ColorPickButton extends StatelessWidget {
                       custom ? color : c.panelAlt,
                       c.muted,
                       on: custom,
-                      child: Icon(
-                        custom ? Icons.colorize : Icons.add,
-                        size: 16,
-                        color: custom ? Colors.white : c.muted,
-                      ),
+                      child: custom
+                          ? null
+                          : Icon(Icons.add, size: 16, color: c.muted),
                     ),
                   ),
                 ),
@@ -137,15 +141,16 @@ class ColorPickButton extends StatelessWidget {
       ],
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: _square(
-          color,
-          c.muted,
-          child: const Icon(
-            Icons.palette_outlined,
-            size: 15,
-            color: Colors.white,
-          ),
-        ),
+        child: color == null
+            ? DecoratedBox(
+                key: const Key('color-empty'),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: c.line, width: 1.5),
+                ),
+                child: const SizedBox.square(dimension: 26),
+              )
+            : _square(color, c.muted),
       ),
     );
   }

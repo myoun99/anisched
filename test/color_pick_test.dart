@@ -17,7 +17,7 @@ final now = DateTime(2026, 11, 27, 14);
 
 Future<void> pumpButton(
   WidgetTester t, {
-  required Color color,
+  required Color? color,
   required ValueChanged<Color> onPicked,
   VoidCallback? onCleared,
 }) => t.pumpWidget(
@@ -89,6 +89,30 @@ void main() {
       expect(picked, colorPresets[6]);
     },
   );
+
+  // The button is its colour and nothing on it (유저 2026-11-30); with no
+  // colour, an empty outlined square.
+  testWidgets('the button is a plain square of its colour, empty for none', (
+    t,
+  ) async {
+    await pumpButton(t, color: colorPresets[2], onPicked: (_) {});
+    final button = find.byKey(const Key('color-pick'));
+    expect(
+      find.descendant(of: button, matching: find.byType(Icon)),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('color-empty')), findsNothing);
+    await pumpButton(t, color: null, onPicked: (_) {}, onCleared: () {});
+    expect(find.byKey(const Key('color-empty')), findsOneWidget);
+    expect(
+      find.descendant(of: button, matching: find.byType(Icon)),
+      findsNothing,
+    );
+    // Still opens the colours.
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('color-preset-0')), findsOneWidget);
+  });
 
   testWidgets('any other colour from the wheel: the ring turns the hue, the '
       'triangle sets how light and strong; HEX may be typed', (t) async {

@@ -214,7 +214,7 @@ class PartLine extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: client == null
                           ? null
-                          : ClientChip(
+                          : ColorChip.of(
                               client!,
                               key: Key('client-${b?.key ?? g.key}'),
                             ),
@@ -254,6 +254,21 @@ class PartLine extends StatelessWidget {
   /// Work and episode with the stage (a bundle's stages, the one whose D
   /// shows darker); under them, the part and cut range.
   Widget _title(AppColors c, UnitBundle? b) {
+    final g = group;
+    // A work with a colour wears it as a band beside its name (유저
+    // 2026-11-30); one without has none — the band's room is kept either
+    // way, so the names line up down the list.
+    return ColorBand(
+      color: switch (g.workColor) {
+        final argb? => Color(argb),
+        null => null,
+      },
+      gap: 4,
+      child: _titleWords(c, b),
+    );
+  }
+
+  Widget _titleWords(AppColors c, UnitBundle? b) {
     final g = group;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -939,7 +954,7 @@ extension on PartDetails {
             label: Text(allWaiting ? S.unhold.t : S.hold.t),
           ),
         if (client case final tag?)
-          ClientChip(tag, key: Key('details-client-${g.key}')),
+          ColorChip.of(tag, key: Key('details-client-${g.key}')),
       ],
     );
   }

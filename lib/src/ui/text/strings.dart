@@ -364,6 +364,7 @@ enum S {
   remove('Remove', '削除', '지우기', 'Supprimer', '删除'),
   add('Add', '追加', '추가', 'Ajouter', '添加'),
   dayStart('Day starts at', '1日の始まり', '하루 시작', 'Début de journée', '一天开始于'),
+  dailyGoal('Daily goal', '1日の目標', '하루 목표', 'Objectif du jour', '每日目标'),
   rounding(
     'Per-second rate rounding',
     '秒単価の端数',
