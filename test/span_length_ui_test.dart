@@ -3,6 +3,7 @@
 import 'package:anisched/src/ui/format.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/views/chart.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,5 +52,37 @@ void main() {
       find.descendant(of: row, matching: find.text(want!)),
       findsOneWidget,
     );
+  });
+
+  // A mouse resting on a bar always shows its whole words — cut or not
+  // (유저 2026-11-30).
+  testWidgets('hovering a bar shows its whole words', (t) async {
+    chartView.value = const ChartView();
+    await pumpStats(t, const Size(1440, 900), view: AppView.timeline);
+    await t.pumpAndSettle();
+    final own = find.byWidgetPredicate(
+      (w) => w is ChartBar && '${w.key}'.startsWith("[<'tl-bar-"),
+    );
+    final bar = t.widget<ChartBar>(own.first);
+    final hint = bar.hint ?? fail('no hint');
+    expect(hint, contains(bar.stage ?? fail('no stage')));
+    expect(hint, contains(formatDate(bar.start)));
+    expect(hint, contains(' → '));
+    final length = spanLengthText(bar.start, bar.end);
+    if (length != null) expect(hint, endsWith(length));
+    expect(find.text(hint), findsNothing);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(
+      t.getCenter(
+        find.descendant(
+          of: own.first,
+          matching: find.byKey(const Key('bar-face')),
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text(hint), findsOneWidget);
   });
 }

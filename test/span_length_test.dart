@@ -23,11 +23,13 @@ void main() {
     expect(of(30), (years: 0, months: 1, weeks: 0, days: 0));
     expect(of(31), (years: 0, months: 1, weeks: 0, days: 1));
   });
-  test('45 = 1 month 2 weeks (two units only)', () {
-    expect(of(45), (years: 0, months: 1, weeks: 2, days: 0));
+  // No unit left out (유저 2026-11-30).
+  test('45 = 1 month 2 weeks 1 day', () {
+    expect(of(45), (years: 0, months: 1, weeks: 2, days: 1));
   });
-  test('400 days = 1 year 1 month', () {
-    expect(of(400), (years: 1, months: 1, weeks: 0, days: 0));
+  test('400 days = 1 year 1 month 5 days', () {
+    // 2026-11-01 .. 2027-12-05: a year and a month to 12-01, 5 days on.
+    expect(of(400), (years: 1, months: 1, weeks: 0, days: 5));
   });
   test(
     'a month by the calendar: all of February is one; a day short is not',
@@ -49,17 +51,16 @@ void main() {
   test('an end before the start: nothing', () {
     expect(spanLength(DateTime(2026, 11, 5), DateTime(2026, 11, 1)), isNull);
   });
-
-  test('said short in every language; one day says nothing', () {
+  test('said a unit each in every language; one day says nothing', () {
     addTearDown(() => appLang.value = Lang.ko);
     final a = DateTime(2026, 11, 1);
     final b = DateTime(2026, 11, 16);
     const want = {
-      Lang.ko: '2주2일',
-      Lang.ja: '2週2日',
+      Lang.ko: '2주 2일',
+      Lang.ja: '2週 2日',
       Lang.en: '2w 2d',
       Lang.fr: '2 sem 2 j',
-      Lang.zhHans: '2周2天',
+      Lang.zhHans: '2周 2天',
     };
     for (final MapEntry(key: lang, value: text) in want.entries) {
       appLang.value = lang;
@@ -69,5 +70,8 @@ void main() {
     expect(spanLengthText(a, a), isNull);
     expect(spanLengthText(a, null), isNull);
     expect(spanLengthText(a, DateTime(2026, 11, 14)), '2주');
+    // Every unit that is not zero.
+    expect(spanLengthText(a, DateTime(2027, 12, 12)), '1년 1개월 1주 5일');
+    expect(spanLengthText(a, DateTime(2026, 12, 15)), '1개월 2주 1일');
   });
 }

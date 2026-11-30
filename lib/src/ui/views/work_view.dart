@@ -141,26 +141,26 @@ class _WorkViewState extends State<WorkView> {
           // The tools in one row at the right, wrapped onto a second
           // when they do not fit — in both views, on every screen
           // (유저 2026-11-29); the card tray opens right under them.
-          ValueListenableBuilder<ChartSpan>(
-            valueListenable: chartSpan,
+          ValueListenableBuilder<ChartPeriod>(
+            valueListenable: chartPeriod,
             builder: (context, span, _) => ViewToolbar(
               basis: _basis,
-              children: _tools(lanes, band: span != ChartSpan.running),
+              children: _tools(lanes, band: span != ChartPeriod.running),
             ),
           ),
           if (_trayShown) _trayBar(),
           Expanded(
             child: _withSide(
               context,
-              ValueListenableBuilder<ChartSpan>(
-                valueListenable: chartSpan,
+              ValueListenableBuilder<ChartPeriod>(
+                valueListenable: chartPeriod,
                 builder: (context, span, _) => lanes == null
                     ? const SizedBox.shrink()
-                    : span != ChartSpan.running
+                    : span != ChartPeriod.running
                     ? PeriodStack(
                         span: span,
                         current: widget.now,
-                        first: span == ChartSpan.year
+                        first: span == ChartPeriod.year
                             ? DateTime(widget.now.year - 1)
                             : DateTime(widget.now.year, widget.now.month - 1),
                         last: _lastMonth(lanes),
@@ -277,7 +277,7 @@ class _WorkViewState extends State<WorkView> {
     ValueListenable<ChartWindow> window,
     LaneLayout lanes,
     List<int> rows, {
-    ChartSpan? band,
+    ChartPeriod? band,
   }) {
     final month = band != null;
     final c = AppColors.of(context);
@@ -474,7 +474,7 @@ class _WorkViewState extends State<WorkView> {
         builder: (context, w, _) => ZoomDrag(days: w.shown),
       ),
     ],
-    const ChartSpanPicker(),
+    const ChartPeriodPicker(),
     const RulerRowsButton(tab: RulerTab.work),
   ];
 
@@ -587,6 +587,7 @@ class _WorkViewState extends State<WorkView> {
       textColor: barInk,
       outline: over ? red : null,
       stage: g == null ? null : stageText(g.stageName),
+      hint: g == null ? null : barHint(g, s.start, s.end),
       track: track?.track ?? 0,
       tracks: track?.of ?? 1,
       label: label,

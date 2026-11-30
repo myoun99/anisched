@@ -255,14 +255,14 @@ final scenarios = <String, (AppView, Scenario)>{
   'year-view': (
     AppView.timeline,
     (t, size) async {
-      chartSpan.value = ChartSpan.year;
+      chartPeriod.value = ChartPeriod.year;
       await t.pump();
     },
   ),
   'year-work': (
     AppView.work,
     (t, size) async {
-      chartSpan.value = ChartSpan.year;
+      chartPeriod.value = ChartPeriod.year;
       await t.pump();
     },
   ),
@@ -411,7 +411,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r10-month-timeline': (
     AppView.timeline,
     (t, size) async {
-      chartSpan.value = ChartSpan.month;
+      chartPeriod.value = ChartPeriod.month;
       await t.pump();
       await t.pump();
     },
@@ -419,7 +419,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r10-month-work': (
     AppView.work,
     (t, size) async {
-      chartSpan.value = ChartSpan.month;
+      chartPeriod.value = ChartPeriod.month;
       await t.pump();
       await t.pump();
     },
@@ -611,7 +611,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'month-corner': (
     AppView.timeline,
     (t, size) async {
-      chartSpan.value = ChartSpan.month;
+      chartPeriod.value = ChartPeriod.month;
       await t.pump();
     },
   ),
@@ -811,14 +811,14 @@ void main() {
       for (final MapEntry(key: label, value: size) in sizes.entries) {
         testWidgets('$name $label', (t) async {
           Folds.cutsInDetails.value = false;
-          chartSpan.value = ChartSpan.running;
+          chartPeriod.value = ChartPeriod.running;
           statsAsTable.value = false;
           for (final r in rulerRows.values) {
             r.value = defaultRulerRows;
           }
           Folds.dueRounds.value = false;
           chartView.value = const ChartView();
-          chartSpan.value = ChartSpan.running;
+          chartPeriod.value = ChartPeriod.running;
           appLang.value = Lang.ko;
           addTearDown(() => appLang.value = Lang.ko);
           // A scenario that only switches the language does so up front.

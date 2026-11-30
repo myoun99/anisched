@@ -53,10 +53,8 @@ Future<Widget> _start() async {
   }
   // The charts' span (running, months, years), as this device last left
   // it.
-  chartSpan.value = ChartSpan.values.byName(device.chartPeriod.name);
-  chartSpan.addListener(
-    () => device.chartPeriod = ChartPeriod.values.byName(chartSpan.value.name),
-  );
+  chartPeriod.value = device.chartPeriod;
+  chartPeriod.addListener(() => device.chartPeriod = chartPeriod.value);
   // Their past bands open or shut, likewise.
   chartPastOpen.value = device.pastPeriodsOpen;
   chartPastOpen.addListener(() => device.pastPeriodsOpen = chartPastOpen.value);
