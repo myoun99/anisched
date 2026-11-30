@@ -7,7 +7,8 @@ part of 'chart.dart';
 final chartMonthView = ValueNotifier<bool>(false);
 
 /// The month view's past months (before this one) shown: shut at first,
-/// under one 「지난 달 n」 line (유저 2026-11-29). A device choice.
+/// under one 「지난 달 n」 line (유저 2026-11-29). A device choice; main
+/// keeps it in the device settings.
 final chartPastMonthsOpen = ValueNotifier<bool>(false);
 
 /// The toolbar's switch between the running view and the month view.
