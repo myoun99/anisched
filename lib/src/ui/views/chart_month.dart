@@ -83,8 +83,12 @@ class PeriodStack extends StatelessWidget {
     required this.first,
     required this.last,
     required this.band,
+    required this.labelWidth,
     this.current,
   });
+
+  /// The bands' label column (the drag preview keeps off it).
+  final double labelWidth;
 
   final ChartPeriod span;
   final DateTime first;
@@ -123,58 +127,58 @@ class PeriodStack extends StatelessWidget {
     final bands = _between(from, last) + 1;
     final head = past > 0 ? 1 : 0;
     final count = head + (bands < 1 ? 1 : bands);
-    return OwnScroll(
-      builder: (controller) => Scrollbar(
-        controller: controller,
-        child: ListView.builder(
-          key: Key(_years ? 'year-stack' : 'month-stack'),
+    final pastLine = InkWell(
+      key: const Key('period-past'),
+      onTap: () => chartPastOpen.value = !open,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: line)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            spacing: 6,
+            children: [
+              Icon(
+                open ? Icons.expand_less : Icons.history,
+                size: 16,
+                color: c.muted,
+              ),
+              Text(
+                S.pastN.f({'x': span.noun, 'n': past}),
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return _DragLayer(
+      labelWidth: labelWidth,
+      child: OwnScroll(
+        builder: (controller) => Scrollbar(
           controller: controller,
-          itemCount: count,
-          itemBuilder: (context, i) {
-            if (i < head) {
-              return InkWell(
-                key: const Key('period-past'),
-                onTap: () => chartPastOpen.value = !open,
-                child: DecoratedBox(
+          // Every band a sliver: only the rows in sight are built.
+          child: CustomScrollView(
+            key: Key(_years ? 'year-stack' : 'month-stack'),
+            controller: controller,
+            slivers: [
+              if (head > 0) SliverToBoxAdapter(child: pastLine),
+              for (var i = 0; i < count - head; i++)
+                // No gap between bands: one line where one ends.
+                DecoratedSliver(
+                  key: Key(switch (_plus(from, i)) {
+                    final d when _years => 'year-${d.year}',
+                    final d => 'month-${d.year}-${d.month}',
+                  }),
+                  position: DecorationPosition.foreground,
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: line)),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      spacing: 6,
-                      children: [
-                        Icon(
-                          open ? Icons.expand_less : Icons.history,
-                          size: 16,
-                          color: c.muted,
-                        ),
-                        Text(
-                          S.pastN.f({'x': span.noun, 'n': past}),
-                          style: TextStyle(fontSize: 12, color: c.muted),
-                        ),
-                      ],
-                    ),
-                  ),
+                  sliver: band(context, bandWindow(span, _plus(from, i))),
                 ),
-              );
-            }
-            final d = _plus(from, i - head);
-            // No gap between bands: one line where one ends.
-            return DecoratedBox(
-              key: Key(
-                _years ? 'year-${d.year}' : 'month-${d.year}-${d.month}',
-              ),
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: line)),
-              ),
-              child: band(context, bandWindow(span, d)),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );

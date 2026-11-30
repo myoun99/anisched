@@ -5,6 +5,7 @@ import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/band.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -143,7 +144,7 @@ void main() {
       final y27 = find.byKey(const Key('year-2027'));
       expect(y26, findsOneWidget);
       expect(y27, findsOneWidget, reason: 'work runs on into January');
-      expect(t.getTopLeft(y27).dy, t.getBottomLeft(y26).dy, reason: 'below');
+      expect(bandEdges(t, y27).top, bandEdges(t, y26).bottom, reason: 'below');
       // The band is the whole year, named in its corner; its ruler names
       // the months, no year row.
       expect(find.byKey(const Key('year-corner-2026')), findsOneWidget);
