@@ -35,7 +35,7 @@ Color workKeyColor(WorkTimeKey k, WorkTimeBy by) {
   if (k.id == WorkTimeKey.none) return const Color(0xFFB8BCC6);
   if (by == WorkTimeBy.stage) return stageColor(k.label);
   final id = int.tryParse(k.id.substring(k.id.indexOf(':') + 1)) ?? 0;
-  return clientSwatches[id % clientSwatches.length];
+  return by == WorkTimeBy.work ? workColorOf(id) : clientColorOf(id);
 }
 
 /// The key a stretch falls under when the time is split [by].
@@ -1130,7 +1130,11 @@ class WorkDayOpened extends StatelessWidget {
           WorkTimeBy.client => s.clientName,
         } ??
         '',
-    color: by == WorkTimeBy.stage ? null : s.clientColor,
+    color: switch (by) {
+      WorkTimeBy.stage => null,
+      WorkTimeBy.work => s.workColor ?? s.clientColor,
+      WorkTimeBy.client => s.clientColor,
+    },
   );
 
   @override

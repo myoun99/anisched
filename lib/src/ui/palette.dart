@@ -20,6 +20,25 @@ const stageTones = [
   Color(0xFFE5DAC4), // sand
 ];
 
+/// The colours offered to pick from (유저 2026-11-30): twelve around
+/// the wheel — the eight [clientSwatches] as they are, so a colour given
+/// by id stays what it was, and four between them. Anything else is
+/// picked from the colour wheel.
+const colorPresets = [
+  Color(0xFFD94B4B), // red
+  Color(0xFFE0843B), // orange
+  Color(0xFFD9A514), // yellow
+  Color(0xFF7FB03A), // lime
+  Color(0xFF2E9E6B), // green
+  Color(0xFF2B9BB0), // teal
+  Color(0xFF4FA3E0), // sky
+  Color(0xFF3B6FE0), // blue
+  Color(0xFF7A5BD6), // violet
+  Color(0xFFB0459B), // magenta
+  Color(0xFFE0689D), // pink
+  Color(0xFF8C7A3A), // olive brown
+];
+
 /// The ink on a cream bar (light and dark mode alike).
 const barInk = Color(0xFF2E2A24);
 
@@ -48,3 +67,9 @@ Color stageColor(String stageName) => switch (stageColorOf(stageName)) {
 Color clientColorOf(int clientId, [int? argb]) => argb != null
     ? Color(argb)
     : clientSwatches[clientId % clientSwatches.length];
+
+/// A work's colour: its own, else its client's ([client]), else a swatch
+/// by its id — the same every time.
+Color workColorOf(int workId, [int? argb, Color? client]) => argb != null
+    ? Color(argb)
+    : client ?? clientSwatches[workId % clientSwatches.length];

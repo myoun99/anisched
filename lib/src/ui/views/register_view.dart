@@ -50,6 +50,7 @@ class RegisterView extends StatefulWidget {
     this.stageKind,
     this.usesScenes,
     this.onClientColor,
+    this.onWorkColor,
     this.onWrite,
     this.onUndo,
   });
@@ -70,6 +71,9 @@ class RegisterView extends StatefulWidget {
   /// Role presets: name and the stages it takes on.
   /// Sets a client's colour (ARGB); null hides the swatch button.
   final void Function(int clientId, int argb)? onClientColor;
+
+  /// Sets a work's own colour, or takes it away (null).
+  final void Function(int workId, int? argb)? onWorkColor;
 
   final List<RoleRow> roles;
 
@@ -113,6 +117,22 @@ class _RegisterViewState extends State<RegisterView> {
 
   /// Colours of the clients the picker has shown (its search answers).
   final _clientColors = <int, int?>{};
+
+  /// Each listed work's own colour and client.
+  final _workColors = <int, ({int? color, int? clientId})>{};
+
+  /// A work's colour on screen: its own, else its client's, else one by
+  /// its id ([workColorOf]).
+  Color _workColor(int id) {
+    final w = _workColors[id];
+    final client = w?.clientId;
+    return workColorOf(
+      id,
+      w?.color,
+      client == null ? null : clientColorOf(client, _clientColors[client]),
+    );
+  }
+
   PickOption<int>? _work;
   PickOption<int>? _episode;
   String? _part;
@@ -163,6 +183,7 @@ class _RegisterViewState extends State<RegisterView> {
     required void Function(T value, String? name) after,
     Color Function(T value)? colorOf,
     void Function(T value, Color color)? recolor,
+    void Function(T value)? uncolor,
     bool Function(T value)? editable,
   }) {
     final write = widget.onWrite;
@@ -179,6 +200,7 @@ class _RegisterViewState extends State<RegisterView> {
       },
       colorOf: colorOf,
       recolor: recolor,
+      uncolor: uncolor,
       editable: editable,
       onUndo: widget.onUndo,
     );
@@ -851,6 +873,7 @@ class _RegisterViewState extends State<RegisterView> {
                 final rows = await r.searchWorks(q, clientId: _client?.value);
                 for (final x in rows) {
                   _used[(CatalogueKind.work, x.id)] = x.inUse;
+                  _workColors[x.id] = (color: x.color, clientId: x.clientId);
                 }
                 return [
                   for (final x in rows)
@@ -871,6 +894,29 @@ class _RegisterViewState extends State<RegisterView> {
                     _work = (value: id, title: name, note: null);
                   }
                 },
+                // A work's own colour (유저 2026-11-30), or none: it then
+                // shows its client's.
+                colorOf: _workColor,
+                recolor: widget.onWorkColor == null
+                    ? null
+                    : (id, col) {
+                        _workColors[id] = (
+                          color: col.toARGB32(),
+                          clientId: _workColors[id]?.clientId,
+                        );
+                        widget.onWorkColor!(id, col.toARGB32());
+                        setState(() {});
+                      },
+                uncolor: widget.onWorkColor == null
+                    ? null
+                    : (id) {
+                        _workColors[id] = (
+                          color: null,
+                          clientId: _workColors[id]?.clientId,
+                        );
+                        widget.onWorkColor!(id, null);
+                        setState(() {});
+                      },
               ),
               onCreate: widget.onCreateWork == null
                   ? null
