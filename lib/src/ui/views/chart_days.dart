@@ -422,7 +422,7 @@ class ChartHeader extends StatelessWidget {
     required this.today,
     this.days = const ChartDays(),
     this.rows = defaultRulerRows,
-    this.onDayLongPress,
+    this.onDayTap,
     this.onEvent,
   });
 
@@ -431,9 +431,9 @@ class ChartHeader extends StatelessWidget {
   final ChartDays days;
   final RulerRows rows;
 
-  /// A long press on a day of the ruler: a new event of no episode there
+  /// A tap on a day of the ruler: a new event of no episode there
   /// (a day off, a note); null leaves the ruler read-only.
-  final ValueChanged<DateTime>? onDayLongPress;
+  final ValueChanged<DateTime>? onDayTap;
 
   /// A ruler event tapped: edit or remove it.
   final ValueChanged<EventRow>? onEvent;
@@ -531,27 +531,28 @@ class ChartHeader extends StatelessWidget {
                 ),
               ),
             ),
-          // The ruler's long press, and its names: a holiday's, the
+          // The ruler's tap, and its names: a holiday's, the
           // events' titles — small, on the last line.
           LayoutBuilder(
             builder: (context, box) {
               final dw = box.maxWidth / window.days;
               return Stack(
                 children: [
-                  if (onDayLongPress case final press?)
+                  if (onDayTap case final press?)
                     Positioned.fill(
                       child: GestureDetector(
                         key: const Key('ruler-press'),
                         behavior: HitTestBehavior.translucent,
-                        onLongPressStart: (d) {
+                        // A tap: the ruler has no other (유저 2026-11-30).
+                        onTapUp: (d) {
                           final i = (d.localPosition.dx / dw).floor();
                           press(window.dayAt(i.clamp(0, window.days - 1)));
                         },
                       ),
                     ),
                   // A note where the one before it has room to end:
-                  // zoomed far out, the rest give way (a long press
-                  // still finds them).
+                  // zoomed far out, the rest give way (a tap on
+                  // the day still finds them).
                   for (final i in _noteDays(window, days, dw))
                     if (_RulerNote.of(days, window.dayAt(i)) case final n?)
                       Positioned(

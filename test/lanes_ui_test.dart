@@ -10,7 +10,9 @@ final now = DateTime(2026, 11, 27, 14);
 
 void main() {
   // The lane rules themselves (pins move, the last stays): lanes_test.
-  testWidgets('the work header adds a lane; a long press names one', (t) async {
+  testWidgets('the work header adds a lane; a tap on its name edits it', (
+    t,
+  ) async {
     t.view.physicalSize = const Size(1280, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -32,7 +34,7 @@ void main() {
     await t.pump();
     await t.pump();
     expect(store.settings.parallelLanes, lanes + 1);
-    await t.longPress(find.byKey(const Key('lane-label-0')));
+    await t.tap(find.byKey(const Key('lane-label-0')));
     await t.pump();
     await t.enterText(find.byKey(const Key('lane-name')), '原画');
     await t.tap(find.byKey(const Key('lane-ok')));

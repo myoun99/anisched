@@ -126,7 +126,7 @@ class ChartBoard extends StatefulWidget {
     this.corner,
     this.below,
     this.shrinkWrap = false,
-    this.onDayLongPress,
+    this.onDayTap,
     this.onDayEvent,
     this.ruler,
   });
@@ -149,9 +149,9 @@ class ChartBoard extends StatefulWidget {
   /// Rest weekdays, days off and holidays, marked on the background.
   final ChartDays days;
 
-  /// The ruler's long press (a new event of no episode) and its events'
+  /// The ruler's tap (a new event of no episode) and its events'
   /// taps; see [ChartHeader].
-  final ValueChanged<DateTime>? onDayLongPress;
+  final ValueChanged<DateTime>? onDayTap;
   final ValueChanged<EventRow>? onDayEvent;
 
   /// A band of an outer scroll ([PeriodStack]): the board is a sliver —
@@ -360,7 +360,7 @@ class _ChartBoardState extends State<ChartBoard> {
                     today: widget.today,
                     days: widget.days,
                     rows: rows,
-                    onDayLongPress: widget.onDayLongPress,
+                    onDayTap: widget.onDayTap,
                     onEvent: widget.onDayEvent,
                   ),
                 ),
