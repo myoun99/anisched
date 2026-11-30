@@ -14,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/size_class.dart';
+import '../kept.dart';
 import '../../models/progress.dart';
 import '../../services/device_settings.dart';
 import '../theme.dart';
