@@ -162,4 +162,19 @@ void main() {
       greaterThanOrEqualTo(painted.getMaxIntrinsicWidth(double.infinity)),
     );
   });
+
+  // A dropped bar is drawn at its new dates at once, before the document
+  // answers; a write that changes nothing lets it fall back.
+  testWidgets('a dragged end stays where it was dropped', (t) async {
+    (DateTime, DateTime)? asked;
+    await pumpBar(t, days: 3, onDates: (a, b) => asked = (a, b));
+    final face = find.byKey(const Key('bar-face'));
+    expect(t.getSize(face).width, 150);
+    await t.drag(find.byKey(const Key('bar-end')), const Offset(100, 0));
+    await t.pump();
+    expect(asked?.$2.day, 25);
+    expect(t.getSize(face).width, 250, reason: 'drawn there at once');
+    await t.pump(const Duration(seconds: 3));
+    expect(t.getSize(face).width, 150, reason: 'the document never moved');
+  });
 }

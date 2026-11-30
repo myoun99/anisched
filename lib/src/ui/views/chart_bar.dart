@@ -165,6 +165,36 @@ class _ChartBarState extends State<ChartBar> {
   /// The row's width at the last layout ([_BarPlace]).
   double _rowWidth = 0;
 
+  /// Where a drag just put the bar: drawn there at once, until the
+  /// document answers with its new dates (or, the write refused, a
+  /// moment passes).
+  (DateTime, DateTime)? _landed;
+  Timer? _landedFor;
+
+  DateTime get _start => _landed?.$1 ?? widget.start;
+  DateTime get _end => _landed?.$2 ?? widget.end;
+
+  void _land(DateTime s, DateTime e) {
+    _landed = (s, e);
+    _landedFor?.cancel();
+    _landedFor = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(_unland);
+    });
+  }
+
+  void _unland() {
+    _landedFor?.cancel();
+    _landedFor = null;
+    _landed = null;
+    _forget();
+  }
+
+  @override
+  void dispose() {
+    _landedFor?.cancel();
+    super.dispose();
+  }
+
   ValueListenable<double>? get _slide =>
       context.getInheritedWidgetOfExactType<_SlideScope>()?.slide;
 
@@ -177,8 +207,8 @@ class _ChartBarState extends State<ChartBar> {
     final window = widget.window.value;
     final row = rowWidth ?? _rowWidth;
     final dw = row / window.days;
-    final s = chartDay(widget.start);
-    final e = chartDay(widget.end);
+    final s = chartDay(_start);
+    final e = chartDay(_end);
     final left = window.indexOf(s) * dw;
     final width = (e.difference(s).inDays + 1) * dw;
     // The edges in sight move with the part-day slide.
@@ -255,7 +285,11 @@ class _ChartBarState extends State<ChartBar> {
     onEnd: (_) {
       final (s, e) = _dates();
       _endPreview();
-      setState(() => _edge = null);
+      setState(() {
+        _edge = null;
+        _forget();
+        _land(s, e);
+      });
       widget.onDates?.call(s, e);
     },
     onCancel: () {
@@ -323,7 +357,7 @@ class _ChartBarState extends State<ChartBar> {
     // bottom right corner of a whole-row bar, at the right end of a thin
     // track, and beside the bar on its right when the bar is shorter
     // than the words.
-    final length = spanLengthText(widget.start, widget.end);
+    final length = spanLengthText(_start, _end);
     const lengthStyle = TextStyle(fontSize: 9, height: 1);
     final lengthWidth = length == null
         ? 0.0
@@ -515,6 +549,7 @@ class _ChartBarState extends State<ChartBar> {
   void didUpdateWidget(ChartBar old) {
     super.didUpdateWidget(old);
     _forget();
+    if (old.start != widget.start || old.end != widget.end) _unland();
   }
 
   @override
@@ -533,8 +568,8 @@ class _ChartBarState extends State<ChartBar> {
     return CustomSingleChildLayout(
       delegate: _BarPlace(
         this,
-        widget.start,
-        widget.end,
+        _start,
+        _end,
         widget.track,
         widget.tracks,
         slide == null

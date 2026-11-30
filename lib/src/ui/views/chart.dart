@@ -5,6 +5,8 @@
 /// (chart_month) and the part-day slide (chart_slide).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
