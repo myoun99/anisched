@@ -504,8 +504,6 @@ enum S {
   perDayAvg('{v}/day', '1日 {v}', '하루 {v}', '{v}/jour', '每天 {v}'),
   vsPrev('vs prev.', '前期比', '지난 기간', 'vs préc.', '较上期'),
   lateN('{n} late', '遅れ {n}', '지연 {n}', '{n} en retard', '逾期 {n}'),
-  hours('{n}h', '{n}時間', '{n}시간', '{n} h', '{n}小时'),
-  minutes('{n} min', '{n}分', '{n}분', '{n} min', '{n}分钟'),
   extendedN('{n} extended', '延長 {n}', '연장 {n}', '{n} prolongés', '延期 {n}'),
   cHandedCuts('Done cuts', '完了 cut', '완료 cut', 'Cuts terminés', '完成 cut'),
   cAvgLine(
