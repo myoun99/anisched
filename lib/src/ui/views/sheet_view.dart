@@ -117,19 +117,22 @@ class _SheetViewState extends State<SheetView> {
     });
   }
 
-  List<PartGroup> get _visible =>
-      widget.onReorder != null
-            ? widget.parts
-            : [
-                for (final p in widget.parts)
-                  if ((_showDone || !p.status.isHanded) &&
-                      (_work == null || p.workId == _work))
-                    p,
-              ]
-        ..sort(
-          (a, b) =>
-              (a.dueAt ?? DateTime(9999)).compareTo(b.dueAt ?? DateTime(9999)),
-        );
+  /// The units to list: as given when they can be reordered (the stored
+  /// order, never sorted — a cascade on the whole choice once sorted
+  /// them by deadline in place, so a dragged row fell back); else this
+  /// view's own filter, by deadline.
+  List<PartGroup> get _visible {
+    if (widget.onReorder != null) return widget.parts;
+    return [
+      for (final p in widget.parts)
+        if ((_showDone || !p.status.isHanded) &&
+            (_work == null || p.workId == _work))
+          p,
+    ]..sort(
+      (a, b) =>
+          (a.dueAt ?? DateTime(9999)).compareTo(b.dueAt ?? DateTime(9999)),
+    );
+  }
 
   void _toggle(String key) => _lines.toggle(key);
 

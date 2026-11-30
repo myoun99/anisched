@@ -232,6 +232,18 @@ void main() {
       await t.tap(byPrefix('line-').first);
       await t.pump();
     });
+    // A row dragged two places down and dropped (유저 2026-11-30): the
+    // drop draws the new order once; the document's answer moves nothing.
+    final grip = await t.startGesture(t.getCenter(byPrefix('grip-').first));
+    await t.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 6; i++) {
+      await grip.moveBy(const Offset(0, 14));
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await grip.up();
+    await measure(t, 'list: reorder (drop and settle)', 8, (i) async {
+      await t.pump(const Duration(milliseconds: 60));
+    });
   });
 
   testWidgets('month view', (t) async {
