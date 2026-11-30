@@ -18,7 +18,7 @@ Future<void> pumpBar(
         width: width,
         height: ChartBoard.rowExtent,
         child: ChartBar(
-          window: ChartWindow(DateTime(2026, 11, 20), 10),
+          window: FixedWindow(ChartWindow(DateTime(2026, 11, 20), 10)),
           start: DateTime(2026, 11, 21),
           end: DateTime(2026, 11, 20 + days),
           color: Colors.blue,

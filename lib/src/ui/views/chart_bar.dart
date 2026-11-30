@@ -110,7 +110,10 @@ class ChartBar extends StatefulWidget {
   /// A border round the bar (e.g. red for work past the lanes).
   final Color? outline;
 
-  final ChartWindow window;
+  /// The days the row shows. The bar follows it by layout alone: a
+  /// scroll of the dates moves it and rebuilds nothing (only a bar
+  /// crossing an edge in sight rebuilds its face, cut there).
+  final ValueListenable<ChartWindow> window;
   final DateTime start;
   final DateTime end;
   final Color color;
@@ -159,6 +162,40 @@ class _ChartBarState extends State<ChartBar> {
   double _from = 0;
   double _dayWidth = 1;
 
+  /// The row's width at the last layout ([_BarPlace]).
+  double _rowWidth = 0;
+
+  ValueListenable<double>? get _slide =>
+      context.getInheritedWidgetOfExactType<_SlideScope>()?.slide;
+
+  /// Where the bar lies now on a row [rowWidth] wide: its part in sight
+  /// ([from]..[to]; an end past the days in sight is cut — the bar goes
+  /// on in the next days or band) and the day's width.
+  ({double from, double to, bool cutStart, bool cutEnd, double dw}) _lie([
+    double? rowWidth,
+  ]) {
+    final window = widget.window.value;
+    final row = rowWidth ?? _rowWidth;
+    final dw = row / window.days;
+    final s = chartDay(widget.start);
+    final e = chartDay(widget.end);
+    final left = window.indexOf(s) * dw;
+    final width = (e.difference(s).inDays + 1) * dw;
+    // The edges in sight move with the part-day slide.
+    final slide = _slide;
+    final lo = slide == null ? 0.0 : slide.value * dw;
+    final hi = slide == null ? row : window.shown * dw + lo;
+    final from = left < lo ? lo : left;
+    final to = left + width > hi ? hi : left + width;
+    return (
+      from: from,
+      to: to,
+      cutStart: left < lo - 0.5,
+      cutEnd: left + width > hi + 0.5,
+      dw: dw,
+    );
+  }
+
   (DateTime, DateTime) _dates() {
     final s = chartDay(widget.start);
     final e = chartDay(widget.end);
@@ -177,7 +214,7 @@ class _ChartBarState extends State<ChartBar> {
     final box = context.findRenderObject() as RenderBox?;
     if (scope == null || box == null) return;
     final (s, e) = _dates();
-    final left = widget.window.indexOf(s) * _dayWidth;
+    final left = widget.window.value.indexOf(s) * _dayWidth;
     final width = (e.difference(s).inDays + 1) * _dayWidth;
     final origin = box.localToGlobal(Offset.zero);
     scope.drag.value = ChartDrag(
@@ -267,42 +304,20 @@ class _ChartBarState extends State<ChartBar> {
     return widget.wrapBody?.call(face) ?? face;
   }
 
-  /// The bar over the days in sight, [lo]..[hi] (an end past them is cut:
-  /// the bar goes on past the edge, in the next days or month), drawn
-  /// from [left], [width] wide, days [dw] wide.
-  Widget _place(double lo, double hi, double left, double width, double dw) {
-    // The part in sight, lo..hi; an end past it is cut (the bar
-    // goes on past the edge, in the next days or month).
-    final from = left < lo ? lo : left;
-    final to = left + width > hi ? hi : left + width;
-    if (to <= from) return const SizedBox.shrink();
-    final cutStart = left < lo - 0.5;
-    final cutEnd = left + width > hi + 0.5;
+  /// The bar's part in sight, [span] wide, an end past the days in
+  /// sight cut.
+  Widget _inner(double span, bool cutStart, bool cutEnd) {
+    if (span <= 0) return const SizedBox.shrink();
     final grips = widget.onDates != null;
-    final span = to - from;
     // A grip is a corner of the bar, inside it whatever its length
     // (Anicel's run edges), in its top or bottom third: the start at
     // the bottom left, the end at the top right, the move at the top
     // left. The label has the middle third, end to end, so no grip
     // ever covers it.
     final grip = span < BarGrip.maxWidth ? span : BarGrip.maxWidth;
-    Widget? endOf(BarEdge edge, bool cut) => cut
-        ? CutMark(edge: edge, width: grip, ink: _ink(context))
-        : grips
-        ? _handle(edge, grip)
-        : null;
-    final startEnd = endOf(BarEdge.start, cutStart);
-    final endEnd = endOf(BarEdge.end, cutEnd);
     // The move grip: only with both ends in sight (a cut bar moves
     // from the window where it starts).
-    final move = grips && !cutStart && !cutEnd && span >= 2 * grip
-        ? _handle(BarEdge.whole, grip)
-        : null;
-    // A thin track's grips take its top and bottom halves (a third
-    // would be too small to catch); its words start after them.
-    final h = widget.height;
-    final third = widget.tracks > 1 ? h / 2 : BarGrip.height;
-    const r = Radius.circular(4);
+    final moves = grips && !cutStart && !cutEnd && span >= 2 * grip;
     // Its length (「2주 2일」; none for one day) always shows (유저
     // 2026-11-30: after the stage, before the other words): in the
     // bottom right corner of a whole-row bar, at the right end of a thin
@@ -312,12 +327,42 @@ class _ChartBarState extends State<ChartBar> {
     const lengthStyle = TextStyle(fontSize: 9, height: 1);
     final lengthWidth = length == null
         ? 0.0
-        : widestText(context, [length], lengthStyle) + 6;
+        : _lengthWidth ??= widestText(context, [length], lengthStyle) + 6;
     final thin = widget.tracks > 1;
     final lengthIn =
         length != null &&
-        lengthWidth <= span - (thin ? 2 * grip : (startEnd == null ? 0 : grip));
+        lengthWidth <=
+            span - (thin ? 2 * grip : (cutStart || grips ? grip : 0));
     final lengthOut = length != null && !lengthIn && !cutEnd;
+    final labelled = span >= BarGrip.minLabel;
+    // The face is built once a shape: a scroll that only widens or
+    // narrows the part in sight lays the same widgets out again.
+    final shape = (
+      grip,
+      cutStart,
+      cutEnd,
+      moves,
+      labelled,
+      lengthIn,
+      lengthOut,
+      _edge,
+    );
+    if (_built case (final Object of, final Widget face) when of == shape) {
+      return face;
+    }
+    Widget? endOf(BarEdge edge, bool cut) => cut
+        ? CutMark(edge: edge, width: grip, ink: _ink(context))
+        : grips
+        ? _handle(edge, grip)
+        : null;
+    final startEnd = endOf(BarEdge.start, cutStart);
+    final endEnd = endOf(BarEdge.end, cutEnd);
+    final move = moves ? _handle(BarEdge.whole, grip) : null;
+    // A thin track's grips take its top and bottom halves (a third
+    // would be too small to catch); its words start after them.
+    final h = widget.height;
+    final third = widget.tracks > 1 ? h / 2 : BarGrip.height;
+    const r = Radius.circular(4);
     final coloured = DecoratedBox(
       key: const Key('bar-face'),
       decoration: BoxDecoration(
@@ -342,7 +387,7 @@ class _ChartBarState extends State<ChartBar> {
               // stop before it.
               right: thin && lengthIn ? lengthWidth : 0,
             ),
-            child: _face(label: span >= BarGrip.minLabel),
+            child: _face(label: labelled),
           ),
           if (lengthIn)
             Positioned(
@@ -400,18 +445,11 @@ class _ChartBarState extends State<ChartBar> {
             waitDuration: const Duration(milliseconds: 350),
             child: face,
           );
-    final x0 = from;
     final press = widget.onLongPressDay;
-    return Stack(
-      clipBehavior: Clip.hardEdge,
+    final built = Stack(
+      clipBehavior: Clip.none,
       children: [
-        Positioned(
-          left: x0,
-          width: span,
-          top:
-              ChartBoard.barTop +
-              widget.track * (widget.height + ChartBar.trackGap),
-          height: widget.height,
+        Positioned.fill(
           child: widget.onTap == null && press == null
               ? bar
               : GestureDetector(
@@ -420,72 +458,139 @@ class _ChartBarState extends State<ChartBar> {
                   onTap: widget.onTap,
                   onLongPressStart: press == null
                       ? null
-                      : (d) => press(
-                          widget.window.dayAt(
-                            ((x0 + d.localPosition.dx) / dw).floor(),
-                          ),
-                        ),
+                      : (d) {
+                          final lie = _lie();
+                          press(
+                            widget.window.value.dayAt(
+                              ((lie.from + d.localPosition.dx) / lie.dw)
+                                  .floor(),
+                            ),
+                          );
+                        },
                   child: bar,
                 ),
         ),
         if (lengthOut)
-          Positioned(
-            left: x0 + span + 3,
-            top:
-                ChartBoard.barTop +
-                widget.track * (widget.height + ChartBar.trackGap),
-            height: widget.height,
+          // Just past the bar's right end, whatever its width.
+          Positioned.fill(
             child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                length,
-                key: const Key('bar-length'),
-                maxLines: 1,
-                softWrap: false,
-                style: lengthStyle.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
+              alignment: Alignment.centerRight,
+              child: FractionalTranslation(
+                translation: const Offset(1, 0),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: Text(
+                    length,
+                    key: const Key('bar-length'),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: lengthStyle.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
       ],
     );
+    _built = (shape, built);
+    return built;
+  }
+
+  /// The last face built and the shape it was built for; the length's
+  /// measured width. Dropped when the bar or its surroundings change.
+  (Object, Widget)? _built;
+  double? _lengthWidth;
+
+  void _forget() {
+    _built = null;
+    _lengthWidth = null;
+  }
+
+  @override
+  void didUpdateWidget(ChartBar old) {
+    super.didUpdateWidget(old);
+    _forget();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _forget();
   }
 
   @override
   Widget build(BuildContext context) {
     ChartPaints.barBuilds++;
-    return LayoutBuilder(
-      builder: (context, box) {
-        _dayWidth = box.maxWidth / widget.window.days;
-        final dw = _dayWidth;
-        final s = chartDay(widget.start);
-        final e = chartDay(widget.end);
-        final left = widget.window.indexOf(s) * dw;
-        final width = (e.difference(s).inDays + 1) * dw;
-        // The edges in sight move with the part-day slide: a bar that
-        // reaches either one follows it frame by frame, the rest never.
-        final slide = context
-            .getInheritedWidgetOfExactType<_SlideScope>()
-            ?.slide;
-        final shown = widget.window.shown * dw;
-        if (slide == null || (left >= dw && left + width <= shown)) {
-          return _place(
-            0,
-            slide == null ? box.maxWidth : shown + dw,
-            left,
-            width,
-            dw,
-          );
-        }
-        return ValueListenableBuilder<double>(
-          valueListenable: slide,
-          builder: (context, f, _) =>
-              _place(f * dw, shown + f * dw, left, width, dw),
-        );
-      },
+    final slide = _slide;
+    // Placed by layout from the window and the part-day slide: a scroll
+    // lays the bar out again where it now lies; its face rebuilds only
+    // when its width in sight changes (an edge crossing it).
+    return CustomSingleChildLayout(
+      delegate: _BarPlace(
+        this,
+        widget.start,
+        widget.end,
+        widget.track,
+        widget.tracks,
+        slide == null
+            ? widget.window
+            : Listenable.merge([widget.window, slide]),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final lie = _lie();
+          return _inner(box.maxWidth, lie.cutStart, lie.cutEnd);
+        },
+      ),
     );
   }
+}
+
+/// Places a bar's part in sight on its row, again whenever the days
+/// move ([relayout]) — no rebuild.
+class _BarPlace extends SingleChildLayoutDelegate {
+  _BarPlace(
+    this.bar,
+    this.start,
+    this.end,
+    this.track,
+    this.tracks,
+    Listenable relayout,
+  ) : super(relayout: relayout);
+
+  final _ChartBarState bar;
+  final DateTime start;
+  final DateTime end;
+  final int track;
+  final int tracks;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    bar
+      .._rowWidth = constraints.maxWidth
+      .._dayWidth = constraints.maxWidth / bar.widget.window.value.days;
+    final lie = bar._lie();
+    final span = lie.to - lie.from;
+    return BoxConstraints.tightFor(
+      width: span > 0 ? span : 0,
+      height: bar.widget.height,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    bar._lie(size.width).from,
+    ChartBoard.barTop + track * (bar.widget.height + ChartBar.trackGap),
+  );
+
+  @override
+  bool shouldRelayout(_BarPlace old) =>
+      old.start != start ||
+      old.end != end ||
+      old.track != track ||
+      old.tracks != tracks;
 }
 
 /// Where a bar is cut by its window's edge (it goes on in the next
@@ -528,7 +633,8 @@ class ChartDayBox extends StatelessWidget {
     this.onLongPressDay,
   });
 
-  final ChartWindow window;
+  /// The row's days, followed by layout alone (as [ChartBar]).
+  final ValueListenable<ChartWindow> window;
   final DateTime day;
   final Widget child;
 
@@ -541,38 +647,60 @@ class ChartDayBox extends StatelessWidget {
   final double minWidth;
 
   @override
-  Widget build(BuildContext context) {
-    final i = window.indexOf(day);
-    if (i < 0 || i >= window.days) return const SizedBox.shrink();
-    return LayoutBuilder(
-      builder: (context, box) {
-        final dw = box.maxWidth / window.days;
-        final left = i * dw;
-        final width = (dw > minWidth ? dw : minWidth).clamp(
-          0.0,
-          box.maxWidth - left,
-        );
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: left,
-              width: width,
-              top: ChartBoard.barTop,
-              height: ChartBoard.barHeight,
-              child: switch (onLongPressDay) {
-                null => child,
-                final press => GestureDetector(
-                  onLongPressStart: (d) => press(
-                    window.dayAt(i + (d.localPosition.dx / dw).floor()),
-                  ),
-                  child: child,
-                ),
-              },
-            ),
-          ],
-        );
-      },
+  Widget build(BuildContext context) => CustomSingleChildLayout(
+    delegate: _DayPlace(window, day, minWidth),
+    child: switch (onLongPressDay) {
+      null => child,
+      final press => Builder(
+        builder: (context) => GestureDetector(
+          onLongPressStart: (d) {
+            // The row's own box: its width over the days is a day's.
+            final row = context
+                .findAncestorRenderObjectOfType<
+                  RenderCustomSingleChildLayoutBox
+                >();
+            if (row == null) return;
+            final w = window.value;
+            final dw = row.size.width / w.days;
+            press(w.dayAt(w.indexOf(day) + (d.localPosition.dx / dw).floor()));
+          },
+          child: child,
+        ),
+      ),
+    },
+  );
+}
+
+/// Places a day's box on its row, again whenever the days move.
+class _DayPlace extends SingleChildLayoutDelegate {
+  _DayPlace(this.window, this.day, this.minWidth) : super(relayout: window);
+
+  final ValueListenable<ChartWindow> window;
+  final DateTime day;
+  final double minWidth;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final w = window.value;
+    final i = w.indexOf(day);
+    if (i < 0 || i >= w.days) return BoxConstraints.tight(Size.zero);
+    final dw = constraints.maxWidth / w.days;
+    return BoxConstraints.tightFor(
+      width: (dw > minWidth ? dw : minWidth).clamp(
+        0.0,
+        constraints.maxWidth - i * dw,
+      ),
+      height: ChartBoard.barHeight,
     );
   }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final w = window.value;
+    return Offset(w.indexOf(day) * size.width / w.days, ChartBoard.barTop);
+  }
+
+  @override
+  bool shouldRelayout(_DayPlace old) =>
+      old.window != window || old.day != day || old.minWidth != minWidth;
 }

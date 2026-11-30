@@ -300,6 +300,10 @@ enum S {
   // the production schedule, and the user's own plan of work.
   plannedDates('Schedule', 'スケジュール', '스케줄', 'Planning', '日程'),
   myPlan('My plan', '作業予定', '작업 예정', 'Mon plan', '工作计划'),
+  // The two chart tabs' names (유저 2026-11-30): 「표」 tells them from
+  // the details' rows above.
+  tabSchedule('Schedule chart', 'スケジュール表', '스케줄표', 'Tableau planning', '日程表'),
+  tabPlan('Plan chart', '作業予定表', '작업 예정표', 'Tableau plan', '工作计划表'),
   slack('Slack', '余裕', '여유', 'Marge', '余量'),
   perDay('Per day', '1日', '하루', 'Par jour', '每天'),
   rate('Rate', '単価', '단가', 'Tarif', '单价'),

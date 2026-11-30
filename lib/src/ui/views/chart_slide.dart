@@ -15,37 +15,52 @@ class DaySlide extends SingleChildRenderObjectWidget {
     required super.child,
   });
 
-  final ChartWindow window;
+  /// The days: a change of their count lays the child out again, by
+  /// this box alone.
+  final ValueListenable<ChartWindow> window;
 
   /// Null: no slide (a month's fixed window).
   final ValueListenable<double>? slide;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderDaySlide(window.days, window.shown, slide);
+      _RenderDaySlide(window, slide);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderDaySlide).update(
-        window.days,
-        window.shown,
-        slide,
-      );
+      (renderObject as _RenderDaySlide).update(window, slide);
 }
 
 class _RenderDaySlide extends RenderProxyBox {
-  _RenderDaySlide(this._days, this._shown, this._slide);
+  _RenderDaySlide(this._window, this._slide)
+    : _days = _window.value.days,
+      _shown = _window.value.shown;
 
+  ValueListenable<ChartWindow> _window;
   int _days;
   int _shown;
   ValueListenable<double>? _slide;
 
-  void update(int days, int shown, ValueListenable<double>? slide) {
-    if (days != _days || shown != _shown) {
-      _days = days;
-      _shown = shown;
-      markNeedsLayout();
+  void _windowMoved() {
+    final w = _window.value;
+    if (w.days == _days && w.shown == _shown) return;
+    _days = w.days;
+    _shown = w.shown;
+    markNeedsLayout();
+  }
+
+  void update(
+    ValueListenable<ChartWindow> window,
+    ValueListenable<double>? slide,
+  ) {
+    if (window != _window) {
+      if (attached) {
+        _window.removeListener(_windowMoved);
+        window.addListener(_windowMoved);
+      }
+      _window = window;
     }
+    _windowMoved();
     if (slide == _slide) return;
     if (attached) {
       _slide?.removeListener(markNeedsPaint);
@@ -65,11 +80,14 @@ class _RenderDaySlide extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    _window.addListener(_windowMoved);
+    _windowMoved();
     _slide?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
+    _window.removeListener(_windowMoved);
     _slide?.removeListener(markNeedsPaint);
     super.detach();
   }
