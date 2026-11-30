@@ -1317,7 +1317,15 @@ class _AppShellState extends State<AppShell> {
                           index: _view.index,
                           sizing: StackFit.expand,
                           children: [
-                            for (final v in AppView.values) _viewFor(v, layout),
+                            // Only the tab in sight is built again; the
+                            // others keep what they last showed until
+                            // they are shown.
+                            for (final v in AppView.values)
+                              _WhenShown(
+                                key: ValueKey(v),
+                                shown: v == _view,
+                                builder: () => _viewFor(v, layout),
+                              ),
                           ],
                         ),
                       ),
@@ -1558,4 +1566,25 @@ class _TabWord extends StatelessWidget {
       );
     },
   );
+}
+
+/// A tab of the shell's stack: built again only while [shown]. Hidden,
+/// it keeps the widgets it last built — a write rebuilds the tab in
+/// sight alone, and a hidden one catches up the moment it is shown.
+class _WhenShown extends StatefulWidget {
+  const _WhenShown({super.key, required this.shown, required this.builder});
+
+  final bool shown;
+  final Widget Function() builder;
+
+  @override
+  State<_WhenShown> createState() => _WhenShownState();
+}
+
+class _WhenShownState extends State<_WhenShown> {
+  Widget? _last;
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.shown ? _last = widget.builder() : _last ??= widget.builder();
 }

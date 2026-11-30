@@ -134,8 +134,11 @@ void main() {
       await g.moveBy(const Offset(6, 0));
       await t.pump();
     });
+    // The bar dropped: the write, then the document's answer.
     await g.up();
-    await t.pump();
+    await measure(t, 'timeline: drop a bar (write and answer)', 4, (i) async {
+      await t.pump(const Duration(milliseconds: 60));
+    });
     final list = find
         .descendant(
           of: find.byType(ChartBoard),
@@ -242,6 +245,14 @@ void main() {
     }
     await grip.up();
     await measure(t, 'list: reorder (drop and settle)', 8, (i) async {
+      await t.pump(const Duration(milliseconds: 60));
+    });
+    // A picked line moved to another status.
+    await t.longPress(byPrefix('line-').first);
+    await t.pump();
+    final apply = byPrefix('apply-').hitTestable().first;
+    await t.tap(apply);
+    await measure(t, 'list: change a status (write and answer)', 4, (i) async {
       await t.pump(const Duration(milliseconds: 60));
     });
   });
