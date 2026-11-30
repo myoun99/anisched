@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/catalogue_reader.dart';
-import 'client_chip.dart';
+import 'color_pick.dart';
 import 'palette.dart';
 import 'pick_field.dart';
 import 'text/strings.dart';
@@ -77,9 +77,9 @@ class ClientPick extends StatelessWidget {
             : (name) async => (value: onCreate!(name), title: name, note: null),
       ),
       if (picked case final cl? when onColor != null)
-        ClientColorButton(
+        ColorPickButton(
+          menuKey: const Key('client-color'),
           color: clientColorOf(cl.value, colors[cl.value]),
-          swatches: clientSwatches,
           tooltip: S.client.t,
           onPicked: (col) {
             colors[cl.value] = col.toARGB32();

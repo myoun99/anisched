@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'client_chip.dart';
+import 'color_pick.dart';
 import 'fit_text.dart';
 import 'instant.dart';
-import 'palette.dart';
 import 'theme.dart';
 import 'text/strings.dart';
 import 'notice.dart';
@@ -25,6 +24,7 @@ class PresetTools<T> {
     required this.inUse,
     this.colorOf,
     this.recolor,
+    this.uncolor,
     this.onUndo,
     this.editable,
   });
@@ -39,6 +39,10 @@ class PresetTools<T> {
   /// The line's colour, and setting it; null: a kind without colours.
   final Color Function(T value)? colorOf;
   final void Function(T value, Color color)? recolor;
+
+  /// Takes the line's own colour away (a work may have none: it then
+  /// shows its client's); null: a kind that always has one.
+  final void Function(T value)? uncolor;
 
   /// The app's undo, offered after a delete.
   final VoidCallback? onUndo;
@@ -489,15 +493,19 @@ class _PresetLineState<T> extends State<PresetLine<T>> {
                   ),
                 ),
               if (edits && colour != null && tools.recolor != null)
-                ClientColorButton(
+                ColorPickButton(
                   menuKey: Key('preset-color-${o.value}'),
                   color: colour,
-                  swatches: clientSwatches,
-                  tooltip: S.client.t,
                   onPicked: (col) {
                     tools.recolor!(o.value, col);
                     widget.onChanged();
                   },
+                  onCleared: tools.uncolor == null
+                      ? null
+                      : () {
+                          tools.uncolor!(o.value);
+                          widget.onChanged();
+                        },
                 ),
               if (edits) ...[
                 _icon(

@@ -37,10 +37,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('client-color')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('client-color-2')));
+    await t.tap(find.byKey(const Key('color-preset-2')));
     await t.pumpAndSettle();
     final row = store.clients().firstWhere((c) => c.id == id);
-    expect(row.color, clientSwatches[2].toARGB32());
+    expect(row.color, colorPresets[2].toARGB32());
   });
 
   // The same chip on every screen (유저 2026-11-29): a narrow line
