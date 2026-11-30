@@ -265,6 +265,10 @@
 - 스크롤 · 줌 · 끄는 **중**에는 스토어 · 리더 호출 0(셸은 `_write` 뒤와 필터 바꿀 때만 읽음) ⇒ 스크롤 자체의 무게는 데이터 쪽이 아님.
 - 데이터 쪽 몫 = 쓰기 뒤 전체 재조회가 세 벌이던 것 → `CatalogueStore.board` / `CatalogueReader.board`(`ScheduleBoard`: groups · signals · layout · unplaced · paces).
 - `store.revision`: 이 연결이 쓴 만큼 움직이는 판 번호(같으면 안 바뀜) — 읽은 것을 들고 있다가 번호가 바뀔 때만 다시 읽는 화면용.
+- **답 기억**(`ReadMemo`): 리더의 `board` · `dashboard` · `statsTree` 는 「쓴 것이 없고(쓰기 세대 같음) · 같은 질문(인자) · 같은 분」이면
+  지난 답을 그대로 줌(같은 객체) — 탭 전환 · 필터 되돌리기 0ms. 쓰기 · undo · 문서 열기는 세대를 올려 버리고, 마감 · 속도 · 도는 타이머는
+  시계를 따라가므로 분이 바뀌면 다시 읽음(날짜 넘어감 포함). 최근 8개만. 실패한 읽기는 기억 안 함. 기기 = `BackgroundCatalogueReader`(쓰기 세대),
+  웹 = `SyncCatalogueReader(store, remember: true)`(`store.revision`), 테스트용 리더는 기억 없음. 뮤턴트(세대 확인 빼기 · 분 확인 빼기) 둘 다 잡힘.
 - 카드 하나만 다시 읽기는 두지 않음: 날짜 하나가 다른 막대의 레인을 바꿀 수 있어 레인은 전체 계산이어야 함. 대신 화면이 끈 결과를 먼저 그리고(낙관적), 전체는 뒤에서.
 
 ## 웹 백엔드 테스트 (브라우저에서만)
