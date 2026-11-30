@@ -28,8 +28,9 @@ class WorkTimeKey {
   /// empty for [none] (the view names it).
   final String label;
 
-  /// The client's colour (ARGB) for a client, and for a work its
-  /// client's; null otherwise.
+  /// The client's colour (ARGB) for a client; for a work its own colour,
+  /// else its client's (유저 2026-11-30); null otherwise — the view assigns
+  /// one.
   final int? color;
 
   /// Its time over the whole range.
@@ -117,6 +118,7 @@ class WorkStretch {
     this.episodeNumber,
     this.clientId,
     this.clientName,
+    this.workColor,
     this.clientColor,
   });
 
@@ -140,6 +142,7 @@ class WorkStretch {
   final String? episodeNumber;
   final int? clientId;
   final String? clientName;
+  final int? workColor;
   final int? clientColor;
 
   Duration get length => end.difference(start);

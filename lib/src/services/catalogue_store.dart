@@ -33,11 +33,12 @@ class CatalogueStore {
     String currency = 'JPY',
     int? clientId,
     int? presetId,
+    int? color,
   }) => _transaction(() {
     db.execute(
-      'INSERT INTO works (client_id, title, currency, created_at) '
-      'VALUES (?, ?, ?, ?);',
-      [clientId, title, currency, _now()],
+      'INSERT INTO works (client_id, title, currency, color, created_at) '
+      'VALUES (?, ?, ?, ?, ?);',
+      [clientId, title, currency, _opaque(color), _now()],
     );
     final workId = db.lastInsertRowId;
     db.execute(
@@ -568,6 +569,21 @@ ORDER BY sort_key, id;''')) {
     [clientId, workId],
   );
 
+  /// Sets a work's own colour (유저 2026-11-30) — any opaque ARGB; null
+  /// clears it, and the work shows its client's colour again.
+  void setWorkColor(int workId, int? color) => db.execute(
+    'UPDATE works SET color = ? WHERE id = ?;',
+    [_opaque(color), workId],
+  );
+
+  /// [color] when it is an opaque 32-bit ARGB (or null); throws otherwise.
+  static int? _opaque(int? color) {
+    if (color != null && (color < 0xFF000000 || color > 0xFFFFFFFF)) {
+      throw ArgumentError.value(color, 'color', 'not an opaque ARGB');
+    }
+    return color;
+  }
+
   void setWorkCurrency(int workId, String currency) => db.execute(
     'UPDATE works SET currency = ? WHERE id = ?;',
     [currency, workId],
@@ -974,7 +990,7 @@ LIMIT ?;''',
   List<WorkRow> searchWorks(String query, {int? clientId, int limit = 50}) => [
     for (final r in db.select(
       '''
-SELECT w.id, w.title, w.currency, w.client_id,
+SELECT w.id, w.title, w.currency, w.client_id, w.color,
   COALESCE((SELECT MAX(MAX(COALESCE(t.submitted_at, 0),
                            COALESCE(t.received_at, 0)))
             FROM work_stages s JOIN tasks t ON t.stage_id = s.id
@@ -995,6 +1011,7 @@ LIMIT ?;''',
     title: r['title'] as String,
     currency: r['currency'] as String,
     clientId: r['client_id'] as int?,
+    color: r['color'] as int?,
     inUse: r['in_use'] == 1,
   );
 
@@ -1018,7 +1035,7 @@ LIMIT ?;''',
   /// Live works, newest first.
   List<WorkRow> works() => [
     for (final r in db.select(
-      'SELECT id, title, currency, client_id, '
+      'SELECT id, title, currency, client_id, color, '
       '${_inUseSql(CatalogueKind.work, 'works.id')} AS in_use FROM works '
       'WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC;',
     ))
@@ -1465,6 +1482,7 @@ LEFT JOIN clients c ON c.id = w.client_id;'''))
               clientId: x['client_id'] as int?,
               clientName: x['client'] as String?,
               clientColor: t.clientColor,
+              workColor: t.workColor,
               take: t.take,
               submittedAt: _utcOrNull(x['submitted_at']),
               dueAt: t.dueAt,
@@ -1588,8 +1606,8 @@ LEFT JOIN clients c ON c.id = w.client_id;'''))
     final rows = db.select(
       '''
 SELECT i.started_at, i.stopped_at, i.task_id, t.stage_id, s.name AS stage,
-       w.id AS work_id, w.title, cl.id AS client_id, cl.name AS client,
-       cl.color, e.id AS episode_id, e.number AS episode, c.part_id,
+       w.id AS work_id, w.title, w.color AS work_color,
+       cl.id AS client_id, cl.name AS client, cl.color, e.id AS episode_id, e.number AS episode, c.part_id,
        c.number AS cut, c.scene, it.id AS item_id, it.label AS item
 FROM work_intervals i
 LEFT JOIN tasks t ON t.id = i.task_id
@@ -1632,6 +1650,7 @@ ORDER BY i.started_at, i.id;''',
             stageName: r['stage'] as String?,
             workId: r['work_id'] as int?,
             workTitle: r['title'] as String?,
+            workColor: r['work_color'] as int?,
             episodeNumber: r['episode'] == null
                 ? null
                 : shownNumber(r['episode'] as String, episodeStyle),
@@ -1722,7 +1741,7 @@ ORDER BY i.started_at, i.id;''',
           WorkTimeBy.work,
           s.workId == null ? none : 'work:${s.workId}',
           s.workTitle ?? '',
-          s.clientColor,
+          s.workColor ?? s.clientColor,
           length,
         );
         add(
@@ -2680,6 +2699,7 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        ${_sharedHeadSql('c')} AS shared_head,
        s.id AS stage_id, s.name AS stage_name, s.position AS stage_position,
        w.id AS work_id, w.title, w.currency, w.seconds_rounding,
+       w.color AS work_color,
        cl.name AS client_name, cl.color AS client_color,
        e.id AS episode_id, e.number AS episode_number,
        c.id AS cut_id, c.number AS cut_number, c.scene, c.length_ms,
@@ -2768,6 +2788,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           take: r['take'] as int,
           workId: r['work_id'] as int,
           workTitle: r['title'] as String,
+          workColor: r['work_color'] as int?,
           clientName: r['client_name'] as String?,
           clientColor: r['client_color'] as int?,
           currency: r['currency'] as String,

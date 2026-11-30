@@ -119,6 +119,7 @@ void main() {
       title: '본제',
       currency: 'KRW',
       clientId: c,
+      color: null,
       inUse: false,
     ));
     final ep = store.addEpisode(w, '#1');

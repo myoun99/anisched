@@ -29,6 +29,9 @@ typedef WorkRow = ({
   String title,
   String currency,
   int? clientId,
+
+  /// The work's own ARGB colour, null when none is set.
+  int? color,
   bool inUse,
 });
 
@@ -125,6 +128,7 @@ class TaskRow {
     required this.workId,
     required this.workTitle,
     this.clientName,
+    this.workColor,
     this.clientColor,
     required this.currency,
     required this.episodeId,
@@ -192,6 +196,9 @@ class TaskRow {
 
   /// The work's client, if it has one, and the colour picked for it.
   final String? clientName;
+
+  /// The work's own colour (유저 2026-11-30), null when none is set.
+  final int? workColor;
   final int? clientColor;
   final String currency;
   final int episodeId;
@@ -349,6 +356,7 @@ class TaskRow {
           workId == o.workId &&
           workTitle == o.workTitle &&
           clientName == o.clientName &&
+          workColor == o.workColor &&
           clientColor == o.clientColor &&
           currency == o.currency &&
           episodeId == o.episodeId &&
@@ -522,6 +530,7 @@ class PartGroup {
   String get stageName => _first.stageName;
   int get stagePosition => _first.stagePosition;
   String? get clientName => _first.clientName;
+  int? get workColor => _first.workColor;
   int? get clientColor => _first.clientColor;
   int? get partId => _first.partId;
   int? get plannedCutCount => _first.plannedCutCount;
