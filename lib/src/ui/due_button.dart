@@ -2,6 +2,23 @@ import 'package:flutter/material.dart';
 
 import 'instant.dart';
 
+/// The app's clock for the widgets under it (the shell's: a test's fixed
+/// day, else the wall clock): the date picker's 「today」 among them, so
+/// it never reads the machine's own day behind the app's back.
+class ClockScope extends InheritedWidget {
+  const ClockScope({super.key, required this.clock, required super.child});
+
+  final DateTime Function() clock;
+
+  /// Now by the nearest scope, or the wall clock without one.
+  static DateTime nowOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<ClockScope>()?.clock() ??
+      DateTime.now();
+
+  @override
+  bool updateShouldNotify(ClockScope old) => old.clock != clock;
+}
+
 /// Makes a deadline tappable: a tap opens the date picker (at once, no
 /// transition) and hands back the picked day, at the end of that day.
 /// The one widget for every place a deadline shows (list, details, cut
@@ -16,7 +33,7 @@ Future<DateTime?> pickDay(
   DateTime? near,
   DateTime? today,
 }) {
-  final now = today ?? DateTime.now();
+  final now = (today ?? ClockScope.nowOf(context)).toLocal();
   final at = (value ?? near ?? now).toLocal();
   final open = DateTime(at.year, at.month, at.day);
   final low = open.isBefore(now) ? open : now;
