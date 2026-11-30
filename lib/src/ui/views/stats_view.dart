@@ -336,23 +336,21 @@ class _StatsViewState extends State<StatsView> {
       ),
       _Kpi(
         label: S.kWorked.t,
-        value: S.hours.f({'n': _hours(t.worked)}),
+        value: formatWorked(t.worked),
         note: Text(
           workDays == 0
               ? '—'
               : S.perDayAvg.f({
-                  'v': S.hours.f({
-                    'n': _hours(
-                      Duration(seconds: t.worked.inSeconds ~/ workDays),
-                    ),
-                  }),
+                  'v': formatWorked(
+                    Duration(seconds: t.worked.inSeconds ~/ workDays),
+                  ),
                 }),
           style: TextStyle(color: c.muted),
         ),
       ),
       _Kpi(
         label: S.kPerCut.t,
-        value: t.perCut == null ? '—' : S.minutes.f({'n': t.perCut!.inMinutes}),
+        value: t.perCut == null ? '—' : formatWorked(t.perCut!),
         note: _delta(
           context,
           t.perCut?.inMinutes,
@@ -434,11 +432,6 @@ class _StatsViewState extends State<StatsView> {
       '${diff > 0 ? '▲' : '▼'} ${diff.abs()}${points ? 'pt' : '%'} · ${S.vsPrev.t}',
       style: TextStyle(color: better ? c.good : c.retake),
     );
-  }
-
-  static String _hours(Duration d) {
-    final h = d.inMinutes / 60;
-    return h >= 10 ? '${h.round()}' : h.toStringAsFixed(1);
   }
 
   // Cards.

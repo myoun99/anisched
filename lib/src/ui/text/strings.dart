@@ -495,6 +495,13 @@ enum S {
   range12m('12 months', '12か月', '12달', '12 mois', '12个月'),
   kHanded('Done', '完了', '완료', 'Terminés', '完成'),
   kWorked('Work time', '作業時間', '작업 시간', 'Temps de travail', '工作时间'),
+  // The work-time card (유저 2026-11-30): time drawn a day.
+  wtBars('Bars', '棒グラフ', '막대', 'Barres', '柱状图'),
+  wtCalendar('Calendar', 'カレンダー', '달력', 'Calendrier', '日历'),
+  wtTotal('Total', '合計', '합계', 'Total', '合计'),
+  wtAvg('Daily average', '1日平均', '하루 평균', 'Moyenne par jour', '日均'),
+  wtGoal('Goal', '目標', '목표', 'Objectif', '目标'),
+  bYear('Year', '年', '년', 'Année', '年'),
   kPerCut('Time per cut', 'cut あたり', 'cut 당 시간', 'Temps par cut', '每 cut 用时'),
   kHourly('Hourly', '時給換算', '시급 환산', 'Taux horaire', '折合时薪'),
   kOnTime('On time', '締切遵守', '마감 준수', "À l'heure", '按时率'),
@@ -504,8 +511,6 @@ enum S {
   perDayAvg('{v}/day', '1日 {v}', '하루 {v}', '{v}/jour', '每天 {v}'),
   vsPrev('vs prev.', '前期比', '지난 기간', 'vs préc.', '较上期'),
   lateN('{n} late', '遅れ {n}', '지연 {n}', '{n} en retard', '逾期 {n}'),
-  hours('{n}h', '{n}時間', '{n}시간', '{n} h', '{n}小时'),
-  minutes('{n} min', '{n}分', '{n}분', '{n} min', '{n}分钟'),
   extendedN('{n} extended', '延長 {n}', '연장 {n}', '{n} prolongés', '延期 {n}'),
   cHandedCuts('Done cuts', '完了 cut', '완료 cut', 'Cuts terminés', '完成 cut'),
   cAvgLine(
