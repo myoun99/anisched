@@ -5,6 +5,7 @@ import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/band.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -13,7 +14,7 @@ Future<void> pumpView(WidgetTester t, AppView view) async {
   t.view.physicalSize = const Size(1280, 1600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  addTearDown(() => chartSpan.value = ChartSpan.running);
+  addTearDown(() => chartPeriod.value = ChartPeriod.running);
   chartView.value = const ChartView();
   final store = sampleCatalogue(now);
   await t.pumpWidget(
@@ -120,13 +121,8 @@ void main() {
     final last = y.dayAt(y.days - 1);
     expect((last.month, last.day), (12, 31));
     expect(yearWindow(DateTime(2028)).days, 366, reason: 'a leap year');
-    expect(bandWindow(ChartSpan.year, DateTime(2026, 5)).days, 365);
-    expect(bandWindow(ChartSpan.month, DateTime(2026, 5)).days, 31);
-  });
-
-  test('a device that had the month view on opens on months', () {
-    expect(spanOfMonthFlag(monthView: true), ChartSpan.month);
-    expect(spanOfMonthFlag(monthView: false), ChartSpan.running);
+    expect(bandWindow(ChartPeriod.year, DateTime(2026, 5)).days, 365);
+    expect(bandWindow(ChartPeriod.month, DateTime(2026, 5)).days, 31);
   });
 
   for (final view in [AppView.timeline, AppView.work]) {
@@ -134,12 +130,12 @@ void main() {
         'year, the next below, the past folded', (t) async {
       addTearDown(() => chartPastOpen.value = false);
       await pumpView(t, view);
-      for (final s in ChartSpan.values) {
+      for (final s in ChartPeriod.values) {
         expect(find.byKey(Key('chart-span-${s.name}')), findsOneWidget);
       }
       await t.tap(find.byKey(const Key('chart-span-year')));
       await t.pump();
-      expect(chartSpan.value, ChartSpan.year);
+      expect(chartPeriod.value, ChartPeriod.year);
       expect(find.byKey(const Key('year-stack')), findsOneWidget);
       expect(find.byKey(const Key('month-stack')), findsNothing);
       // No zoom or 「오늘」 in a banded view.
@@ -148,7 +144,7 @@ void main() {
       final y27 = find.byKey(const Key('year-2027'));
       expect(y26, findsOneWidget);
       expect(y27, findsOneWidget, reason: 'work runs on into January');
-      expect(t.getTopLeft(y27).dy, t.getBottomLeft(y26).dy, reason: 'below');
+      expect(bandEdges(t, y27).top, bandEdges(t, y26).bottom, reason: 'below');
       // The band is the whole year, named in its corner; its ruler names
       // the months, no year row.
       expect(find.byKey(const Key('year-corner-2026')), findsOneWidget);

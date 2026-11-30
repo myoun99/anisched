@@ -1,6 +1,7 @@
 import 'package:anisched/src/ui/fit_text.dart';
 import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A bar of [days] days from the 21st in a 10-day window [width] wide,
@@ -18,7 +19,7 @@ Future<void> pumpBar(
         width: width,
         height: ChartBoard.rowExtent,
         child: ChartBar(
-          window: ChartWindow(DateTime(2026, 11, 20), 10),
+          window: FixedWindow(ChartWindow(DateTime(2026, 11, 20), 10)),
           start: DateTime(2026, 11, 21),
           end: DateTime(2026, 11, 20 + days),
           color: Colors.blue,
@@ -141,5 +142,39 @@ void main() {
     final h = t.getSize(find.byKey(const Key('bar-face'))).height;
     expect(h, greaterThanOrEqualTo(ChartBoard.rowExtent - 4));
     expect(h, lessThan(ChartBoard.rowExtent), reason: 'the row shows a hair');
+  });
+
+  // A bar shorter than its length's words says them beside it, whole
+  // (유저 2026-11-30): not squeezed into the bar's own width.
+  testWidgets('a short bar says its whole length on its right', (t) async {
+    await pumpBar(t, days: 2, width: 100);
+    final length = find.byKey(const Key('bar-length'));
+    final face = t.getRect(find.byKey(const Key('bar-face')));
+    expect(face.width, 20);
+    final words = t.getRect(length);
+    expect(words.left, greaterThanOrEqualTo(face.right));
+    final painted = t.renderObject<RenderParagraph>(
+      find.descendant(of: length, matching: find.byType(RichText)),
+    );
+    expect(painted.didExceedMaxLines, isFalse);
+    expect(
+      words.width,
+      greaterThanOrEqualTo(painted.getMaxIntrinsicWidth(double.infinity)),
+    );
+  });
+
+  // A dropped bar is drawn at its new dates at once, before the document
+  // answers; a write that changes nothing lets it fall back.
+  testWidgets('a dragged end stays where it was dropped', (t) async {
+    (DateTime, DateTime)? asked;
+    await pumpBar(t, days: 3, onDates: (a, b) => asked = (a, b));
+    final face = find.byKey(const Key('bar-face'));
+    expect(t.getSize(face).width, 150);
+    await t.drag(find.byKey(const Key('bar-end')), const Offset(100, 0));
+    await t.pump();
+    expect(asked?.$2.day, 25);
+    expect(t.getSize(face).width, 250, reason: 'drawn there at once');
+    await t.pump(const Duration(seconds: 3));
+    expect(t.getSize(face).width, 150, reason: 'the document never moved');
   });
 }

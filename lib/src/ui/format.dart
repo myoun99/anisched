@@ -249,20 +249,28 @@ List<List<TaskRow>> cutUnits(Iterable<TaskRow> tasks) {
 /// A cut as shown: a shared group's numbers joined, 「C012/C013」.
 String unitText(List<TaskRow> unit) => unit.map(taskLabel).join('/');
 
-/// [start]..[end]'s length in its two largest units ([spanLength]), in
-/// the screen's language: 「2주2일」 · 「2週2日」 · 「2w 2d」. Null for one
-/// day or a missing date. The bars and the details' date rows alike.
+/// [start]..[end]'s length in every unit it fills ([spanLength]), in the
+/// screen's language: 「2주 2일」 · 「2週 2日」 · 「2w 2d」. Null for one day
+/// or a missing date. The bars and the details' date rows alike.
 String? spanLengthText(DateTime? start, DateTime? end) {
   if (start == null || end == null) return null;
   final l = spanLength(start.toLocal(), end.toLocal());
   if (l == null) return null;
-  final parts = [
+  return [
     if (l.years > 0) S.lenYears.f({'n': l.years}),
     if (l.months > 0) S.lenMonths.f({'n': l.months}),
     if (l.weeks > 0) S.lenWeeks.f({'n': l.weeks}),
     if (l.days > 0) S.lenDays.f({'n': l.days}),
-  ];
-  return parts.length == 1
-      ? parts.single
-      : S.lenTwo.f({'a': parts[0], 'b': parts[1]});
+  ].join(' ');
 }
+
+/// A bar's whole words for a mouse resting on it: its stage, card, count,
+/// dates and length — 「원화 · 별빛 정류장 #07 · 4 cut · 11/27(금) → 12/3(목) ·
+/// 1주」. Every chart's bars say it the same way.
+String barHint(PartGroup g, DateTime start, DateTime end) => [
+  stageText(g.stageName),
+  '${g.workTitle} ${g.episodeNumber}',
+  groupCount(g),
+  '${formatDate(start)} → ${formatDate(end)}',
+  ?spanLengthText(start, end),
+].join(' · ');

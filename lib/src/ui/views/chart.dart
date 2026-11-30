@@ -5,6 +5,8 @@
 /// (chart_month) and the part-day slide (chart_slide).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +22,9 @@ import '../text/strings.dart';
 import '../fit_text.dart';
 import '../format.dart';
 import '../palette.dart';
+
+// The charts' span is the device's choice: its enum comes with the charts.
+export '../../services/device_settings.dart' show ChartPeriod;
 
 part 'chart_window.dart';
 part 'chart_controls.dart';

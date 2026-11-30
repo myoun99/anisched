@@ -107,9 +107,7 @@ void main() {
     expect(store.settings.restOnHolidays, !rest);
   });
 
-  testWidgets('a long press on the ruler makes a day off for everything', (
-    t,
-  ) async {
+  testWidgets('a tap on the ruler makes a day off for everything', (t) async {
     t.view.physicalSize = const Size(1280, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -133,7 +131,7 @@ void main() {
     final window = ChartWindow.of(now, SizeClass.wide, chartView.value);
     final dw = box.width / window.days;
     // The 3rd day of the window, on its ruler.
-    await t.longPressAt(Offset(box.left + dw * 2.5, box.top + 10));
+    await t.tapAt(Offset(box.left + dw * 2.5, box.top + 10));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('event-title')), '여행');
     await t.tap(find.byKey(const Key('event-rest')));

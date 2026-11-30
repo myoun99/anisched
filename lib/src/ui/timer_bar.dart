@@ -15,7 +15,7 @@ import 'theme.dart';
 /// title and episode each a button that opens the centred picker), the
 /// time recorded on it so far (all sessions added up), one start / pause
 /// toggle and the finish button — 완료, then 제출 (a long press steps back).
-/// A long press on the bar edits the recorded time by hand. Its space is
+/// A tap on the time edits the recorded time by hand. Its space is
 /// always there.
 class TimerBar extends StatefulWidget {
   const TimerBar({
@@ -161,9 +161,8 @@ class _TimerBarState extends State<TimerBar> {
     final worked = t == null
         ? Duration.zero
         : (widget.worked?.call() ?? Duration.zero);
-    return GestureDetector(
+    return KeyedSubtree(
       key: const Key('timer-bar'),
-      onLongPress: t == null ? null : widget.onEditTime,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: c.panel,
@@ -224,14 +223,27 @@ class _TimerBarState extends State<TimerBar> {
                     ],
                   ),
                 ),
-                Text(
-                  _clock(worked),
-                  key: const Key('timer-clock'),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: run ? scheme.onSurface : c.muted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                // A tap on the time opens its record, to fix by hand
+                // (유저 2026-11-30: a tap, not a long press).
+                InkWell(
+                  key: const Key('timer-time'),
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: t == null ? null : widget.onEditTime,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 8,
+                    ),
+                    child: Text(
+                      _clock(worked),
+                      key: const Key('timer-clock'),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: run ? scheme.onSurface : c.muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ),
                 SizedBox.square(

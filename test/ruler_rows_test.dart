@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/band.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -19,7 +20,7 @@ Future<void> pumpTimeline(WidgetTester t) async {
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
   addTearDown(() {
-    chartSpan.value = ChartSpan.running;
+    chartPeriod.value = ChartPeriod.running;
     for (final r in rulerRows.values) {
       r.value = defaultRulerRows;
     }
@@ -114,7 +115,7 @@ void main() {
 
   testWidgets('each month band names its month over its row names', (t) async {
     await pumpTimeline(t);
-    chartSpan.value = ChartSpan.month;
+    chartPeriod.value = ChartPeriod.month;
     await t.pump();
     expect(find.byKey(const Key('month-corner-2026-11')), findsOneWidget);
     expect(find.textContaining('11월'), findsWidgets);
@@ -126,12 +127,12 @@ void main() {
 
   testWidgets('months sit edge to edge, one line between', (t) async {
     await pumpTimeline(t);
-    chartSpan.value = ChartSpan.month;
+    chartPeriod.value = ChartPeriod.month;
     await t.pump();
     final nov = find.byKey(const Key('month-2026-11'));
     final dec = find.byKey(const Key('month-2026-12'));
-    expect(t.getBottomLeft(nov).dy, t.getTopLeft(dec).dy, reason: 'no gap');
-    final box = t.widget<DecoratedBox>(nov);
+    expect(bandEdges(t, nov).bottom, bandEdges(t, dec).top, reason: 'no gap');
+    final box = t.widget<DecoratedSliver>(nov);
     final border = (box.decoration as BoxDecoration).border! as Border;
     expect(border.bottom.width, 1);
     expect(border.top, BorderSide.none);
@@ -142,7 +143,7 @@ void main() {
   testWidgets('past months: shut under one line; opened above', (t) async {
     addTearDown(() => chartPastOpen.value = false);
     await pumpTimeline(t);
-    chartSpan.value = ChartSpan.month;
+    chartPeriod.value = ChartPeriod.month;
     await t.pump();
     expect(find.byKey(const Key('period-past')), findsOneWidget);
     expect(find.text('지난 달 1'), findsOneWidget);
@@ -154,13 +155,13 @@ void main() {
     final oct = find.byKey(const Key('month-2026-10'));
     expect(oct, findsOneWidget);
     expect(
-      t.getTopLeft(oct).dy,
-      lessThan(t.getTopLeft(find.byKey(const Key('month-2026-11'))).dy),
+      bandEdges(t, oct).top,
+      lessThan(bandEdges(t, find.byKey(const Key('month-2026-11'))).top),
     );
     // The line stays first, to shut them again.
     expect(
       t.getTopLeft(find.byKey(const Key('period-past'))).dy,
-      lessThan(t.getTopLeft(oct).dy),
+      lessThan(bandEdges(t, oct).top),
     );
   });
 }

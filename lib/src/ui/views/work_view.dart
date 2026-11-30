@@ -141,26 +141,27 @@ class _WorkViewState extends State<WorkView> {
           // The tools in one row at the right, wrapped onto a second
           // when they do not fit — in both views, on every screen
           // (유저 2026-11-29); the card tray opens right under them.
-          ValueListenableBuilder<ChartSpan>(
-            valueListenable: chartSpan,
+          ValueListenableBuilder<ChartPeriod>(
+            valueListenable: chartPeriod,
             builder: (context, span, _) => ViewToolbar(
               basis: _basis,
-              children: _tools(lanes, band: span != ChartSpan.running),
+              children: _tools(lanes, band: span != ChartPeriod.running),
             ),
           ),
           if (_trayShown) _trayBar(),
           Expanded(
             child: _withSide(
               context,
-              ValueListenableBuilder<ChartSpan>(
-                valueListenable: chartSpan,
+              ValueListenableBuilder<ChartPeriod>(
+                valueListenable: chartPeriod,
                 builder: (context, span, _) => lanes == null
                     ? const SizedBox.shrink()
-                    : span != ChartSpan.running
+                    : span != ChartPeriod.running
                     ? PeriodStack(
+                        labelWidth: _labelWidth,
                         span: span,
                         current: widget.now,
-                        first: span == ChartSpan.year
+                        first: span == ChartPeriod.year
                             ? DateTime(widget.now.year - 1)
                             : DateTime(widget.now.year, widget.now.month - 1),
                         last: _lastMonth(lanes),
@@ -170,10 +171,10 @@ class _WorkViewState extends State<WorkView> {
                                 if (_laneIn(lanes, r, w)) r,
                             ], band: span),
                       )
-                    : ValueListenableBuilder<ChartWindow>(
-                        valueListenable: _window,
-                        builder: (context, w, board) => ChartViewport(
-                          days: w.shown,
+                    : ValueListenableBuilder<int>(
+                        valueListenable: _window.shown,
+                        builder: (context, shown, board) => ChartViewport(
+                          days: shown,
                           labelWidth: _labelWidth,
                           child: board!,
                         ),
@@ -277,14 +278,14 @@ class _WorkViewState extends State<WorkView> {
     ValueListenable<ChartWindow> window,
     LaneLayout lanes,
     List<int> rows, {
-    ChartSpan? band,
+    ChartPeriod? band,
   }) {
     final month = band != null;
     final c = AppColors.of(context);
     final red = Theme.of(context).colorScheme.error;
     return ChartBoard(
       window: window,
-      onDayLongPress: widget.onRulerPress,
+      onDayTap: widget.onRulerPress,
       onDayEvent: widget.onRulerEvent,
       today: widget.now,
       days: widget.days,
@@ -469,12 +470,12 @@ class _WorkViewState extends State<WorkView> {
       ),
     if (!band) ...[
       const TodayButton(),
-      ValueListenableBuilder<ChartWindow>(
-        valueListenable: _window,
-        builder: (context, w, _) => ZoomDrag(days: w.shown),
+      ValueListenableBuilder<int>(
+        valueListenable: _window.shown,
+        builder: (context, shown, _) => ZoomDrag(days: shown),
       ),
     ],
-    const ChartSpanPicker(),
+    const ChartPeriodPicker(),
     const RulerRowsButton(tab: RulerTab.work),
   ];
 
@@ -501,10 +502,11 @@ class _WorkViewState extends State<WorkView> {
     );
     final edit = widget.onEditLane;
     if (over || edit == null) return label;
-    // A long press opens the lane's edit window.
+    // A tap opens the lane's edit window (유저 2026-11-30: nothing
+    // waits behind a long press where a tap does nothing).
     return InkWell(
       key: Key('lane-label-$r'),
-      onLongPress: () => _editLane(context, r, lanes.lanes, edit),
+      onTap: () => _editLane(context, r, lanes.lanes, edit),
       child: label,
     );
   }
@@ -562,7 +564,7 @@ class _WorkViewState extends State<WorkView> {
 
   Widget _bar(
     Span s,
-    ChartWindow window,
+    ValueListenable<ChartWindow> window,
     Set<String> overflow,
     Color red, [
     ({int track, int of})? track,
@@ -587,6 +589,7 @@ class _WorkViewState extends State<WorkView> {
       textColor: barInk,
       outline: over ? red : null,
       stage: g == null ? null : stageText(g.stageName),
+      hint: g == null ? null : barHint(g, s.start, s.end),
       track: track?.track ?? 0,
       tracks: track?.of ?? 1,
       label: label,

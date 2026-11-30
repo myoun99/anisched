@@ -8,6 +8,7 @@ import '../controllers/registration.dart';
 import '../controllers/unit_actions.dart';
 import '../core/clock.dart';
 import '../core/size_class.dart';
+import '../models/dashboard.dart';
 import '../models/lanes.dart';
 import '../models/number_style.dart';
 import '../models/progress.dart';
@@ -59,8 +60,8 @@ enum AppView {
   // First on the bar, as an icon (유저 2026-11-28).
   dashboard(S.viewDashboard, Icons.dashboard_outlined),
   list(S.viewList),
-  timeline(S.plannedDates),
-  work(S.myPlan),
+  timeline(S.tabSchedule),
+  work(S.tabPlan),
   register(S.viewRegister),
   stats(S.viewStats),
   settings(S.viewSettings);
@@ -138,6 +139,10 @@ class _AppShellState extends State<AppShell> {
 
   /// The first read has come back (an empty document is then truly empty).
   bool _loaded = false;
+
+  /// The last board read and the document's stamp then ([_loadGroups]).
+  ScheduleBoard? _board;
+  int? _revision;
   Map<String, GroupSignals> _signals = const {};
   Map<String, StagePace> _paces = const {};
   LaneLayout? _lanes;
@@ -214,26 +219,15 @@ class _AppShellState extends State<AppShell> {
       from: today.subtract(const Duration(days: 120)),
       to: today.add(const Duration(days: 240)),
     );
-    final (
-      groups,
-      signals,
-      paces,
-      lanes,
-      works,
-      clients,
-      roles,
-      events,
-      holidays,
-    ) = await (
-      reader.partGroups(
+    // The cards, signals, lanes and paces in one read ([ScheduleBoard]);
+    // the reader hands back the same answer while nothing was written.
+    final (board, works, clients, roles, events, holidays) = await (
+      reader.board(
         // Archived work is often handed in: listed then too.
         includeDone: done || _filter.showArchived,
         includeHandedOff: _filter.showHandedOff,
         includeArchived: _filter.showArchived,
       ),
-      reader.signals(includeDone: done),
-      reader.stagePaces(),
-      reader.calendarLayout(basis: CalendarBasis.work),
       reader.works(),
       reader.clients(),
       reader.roles(),
@@ -249,6 +243,16 @@ class _AppShellState extends State<AppShell> {
     ).wait;
     final cards = await cardsLoading;
     if (!mounted) return;
+    // Nothing written since the last load: the screen already shows it.
+    final revision = widget.store?.revision;
+    if (_loaded &&
+        identical(board, _board) &&
+        revision != null &&
+        revision == _revision) {
+      return;
+    }
+    _board = board;
+    _revision = revision;
     setState(() {
       _loaded = true;
       _events = events;
@@ -275,10 +279,10 @@ class _AppShellState extends State<AppShell> {
           c.id: (name: c.name, color: clientColorOf(c.id, c.color)),
       };
       _roles = roles;
-      _groups = groups;
-      _signals = signals;
-      _paces = {for (final p in paces) p.stageName: p};
-      _lanes = lanes.layout;
+      _groups = board.groups;
+      _signals = board.signals;
+      _paces = {for (final p in board.paces) p.stageName: p};
+      _lanes = board.layout;
     });
   }
 
@@ -299,7 +303,7 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// A new event of no episode on [day] (a long press on the date
+  /// A new event of no episode on [day] (a tap on the date
   /// ruler): a day off, or a dated note.
   Future<void> _newRulerEvent(DateTime day) async {
     final a = await showEventEditor(context, day: day, global: true);
@@ -592,15 +596,36 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// A drag in the list: [shownKeys] in their new order. Hidden units
-  /// keep their slots.
-  void _reorder(List<String> shownKeys) => _write((store) {
+  /// keep their slots. The rows are drawn in the new order at once — the
+  /// document's answer, the same order, then moves nothing (no row
+  /// drops back to where it was while the write is read again).
+  void _reorder(List<String> shownKeys) {
     final shown = shownKeys.toSet();
     final next = shownKeys.iterator;
-    store.setGroupOrder([
+    final order = [
       for (final g in _groups)
         if (shown.contains(g.key)) (next..moveNext()).current else g.key,
-    ]);
-  });
+    ];
+    final byKey = {for (final g in _groups) g.key: g};
+    _groups = [for (final k in order) ?byKey[k]];
+    _write((store) => store.setGroupOrder(order));
+  }
+
+  /// A card's bar dropped on [lane] of the work chart: drawn there at
+  /// once, as [_reorder] does.
+  void _pinLane(String key, int lane) {
+    if (_lanes case final l?) {
+      _lanes = LaneLayout(
+        spans: l.spans,
+        laneOf: {...l.laneOf, key: lane},
+        lanes: l.lanes,
+        busyDays: l.busyDays,
+        pinned: {...l.pinned, key},
+        overlapping: l.overlapping,
+      );
+    }
+    _write((s) => s.pinLane(key, lane));
+  }
 
   /// The shared filter: the list, the timeline and the statistics.
   Widget _filterButton() => FilterButton(
@@ -1083,9 +1108,7 @@ class _AppShellState extends State<AppShell> {
         days: _days,
         onRulerPress: writable ? _newRulerEvent : null,
         onRulerEvent: writable ? _editEvent : null,
-        onPin: writable
-            ? (key, lane) => _write((s) => s.pinLane(key, lane))
-            : null,
+        onPin: writable ? _pinLane : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
         onDropCard: writable
@@ -1294,7 +1317,15 @@ class _AppShellState extends State<AppShell> {
                           index: _view.index,
                           sizing: StackFit.expand,
                           children: [
-                            for (final v in AppView.values) _viewFor(v, layout),
+                            // Only the tab in sight is built again; the
+                            // others keep what they last showed until
+                            // they are shown.
+                            for (final v in AppView.values)
+                              _WhenShown(
+                                key: ValueKey(v),
+                                shown: v == _view,
+                                builder: () => _viewFor(v, layout),
+                              ),
                           ],
                         ),
                       ),
@@ -1535,4 +1566,25 @@ class _TabWord extends StatelessWidget {
       );
     },
   );
+}
+
+/// A tab of the shell's stack: built again only while [shown]. Hidden,
+/// it keeps the widgets it last built — a write rebuilds the tab in
+/// sight alone, and a hidden one catches up the moment it is shown.
+class _WhenShown extends StatefulWidget {
+  const _WhenShown({super.key, required this.shown, required this.builder});
+
+  final bool shown;
+  final Widget Function() builder;
+
+  @override
+  State<_WhenShown> createState() => _WhenShownState();
+}
+
+class _WhenShownState extends State<_WhenShown> {
+  Widget? _last;
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.shown ? _last = widget.builder() : _last ??= widget.builder();
 }

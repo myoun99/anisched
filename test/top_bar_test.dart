@@ -13,7 +13,7 @@ final now = DateTime(2026, 11, 27, 14);
 void main() {
   // Tab names (유저 2026-11-29): 스케줄 · 작업 예정, one word each with the
   // dates they show (the details' heads, the toolbar's basis).
-  testWidgets('a phone: 「작업 예정」 wraps to two lines, not cut', (t) async {
+  testWidgets('a phone: 「작업 예정표」 wraps to two lines, not cut', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -30,7 +30,7 @@ void main() {
     );
     await t.pump();
     final tabs = find.byKey(const Key('view-switch'));
-    for (final w in ['작업', '예정']) {
+    for (final w in ['작업', '예정표']) {
       expect(
         find.descendant(of: tabs, matching: find.text(w)),
         findsOneWidget,
@@ -43,16 +43,18 @@ void main() {
   test('the schedule and plan tabs, in every language', () {
     addTearDown(() => appLang.value = Lang.ko);
     const want = {
-      Lang.ko: ('스케줄', '작업 예정'),
-      Lang.ja: ('スケジュール', '作業予定'),
-      Lang.en: ('Schedule', 'My plan'),
-      Lang.fr: ('Planning', 'Mon plan'),
-      Lang.zhHans: ('日程', '工作计划'),
+      Lang.ko: ('스케줄표', '작업 예정표', '스케줄', '작업 예정'),
+      Lang.ja: ('スケジュール表', '作業予定表', 'スケジュール', '作業予定'),
+      Lang.en: ('Schedule chart', 'Plan chart', 'Schedule', 'My plan'),
+      Lang.fr: ('Tableau planning', 'Tableau plan', 'Planning', 'Mon plan'),
+      Lang.zhHans: ('日程表', '工作计划表', '日程', '工作计划'),
     };
-    for (final MapEntry(key: lang, value: (schedule, plan)) in want.entries) {
+    for (final MapEntry(key: lang, value: (tabA, tabB, schedule, plan))
+        in want.entries) {
       appLang.value = lang;
-      expect(AppView.timeline.label, schedule, reason: lang.name);
-      expect(AppView.work.label, plan, reason: lang.name);
+      expect(AppView.timeline.label, tabA, reason: lang.name);
+      expect(AppView.work.label, tabB, reason: lang.name);
+      // The details' rows keep their own, shorter words.
       expect(S.plannedDates.t, schedule);
       expect(S.myPlan.t, plan);
     }

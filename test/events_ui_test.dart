@@ -52,10 +52,10 @@ Finder chartOf(Finder tap) =>
   for (var i = 0; i < taps.evaluate().length; i++) {
     final bar = taps.at(i);
     final chart = t.widget<ChartBar>(chartOf(bar));
-    final dw = t.getRect(chartOf(bar)).width / chart.window.days;
+    final dw = t.getRect(chartOf(bar)).width / chart.window.value.days;
     final r = t.getRect(bar);
     if (r.width >= dw * 3 && r.left > 300) {
-      return (bar, chart.window, dw, r.left);
+      return (bar, chart.window.value, dw, r.left);
     }
   }
   throw StateError('no bar three days long');

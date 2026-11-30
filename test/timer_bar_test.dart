@@ -153,14 +153,14 @@ void main() {
       expect(row.status, TaskStatus.inProgress);
     });
 
-    testWidgets('a long press on the bar fixes the time by hand', (t) async {
+    testWidgets('a tap on the time fixes it by hand', (t) async {
       final (_, timer, id) = await pick(t);
       timer.addInterval(
         taskId: id,
         start: DateTime(2026, 11, 27, 9),
         stop: DateTime(2026, 11, 27, 13),
       );
-      await t.longPress(find.byKey(const Key('timer-bar')));
+      await t.tap(find.byKey(const Key('timer-time')));
       await t.pump();
       await t.pump();
       final stretch = find.byWidgetPredicate(

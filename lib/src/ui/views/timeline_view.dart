@@ -169,12 +169,12 @@ class _TimelineViewState extends State<TimelineView> {
     ...?widget.toolbar,
     if (!band) ...[
       const TodayButton(),
-      ValueListenableBuilder<ChartWindow>(
-        valueListenable: _window,
-        builder: (context, w, _) => ZoomDrag(days: w.shown),
+      ValueListenableBuilder<int>(
+        valueListenable: _window.shown,
+        builder: (context, shown, _) => ZoomDrag(days: shown),
       ),
     ],
-    const ChartSpanPicker(),
+    const ChartPeriodPicker(),
     const RulerRowsButton(tab: RulerTab.timeline),
   ];
 
@@ -190,18 +190,19 @@ class _TimelineViewState extends State<TimelineView> {
           // The tools in one row at the right, wrapped onto a second
           // when they do not fit — in both views, on every screen
           // (유저 2026-11-29).
-          ValueListenableBuilder<ChartSpan>(
-            valueListenable: chartSpan,
+          ValueListenableBuilder<ChartPeriod>(
+            valueListenable: chartPeriod,
             builder: (context, span, _) => ViewToolbar(
               basis: _basis,
-              children: _tools(band: span != ChartSpan.running),
+              children: _tools(band: span != ChartPeriod.running),
             ),
           ),
           Expanded(
-            child: ValueListenableBuilder<ChartSpan>(
-              valueListenable: chartSpan,
-              builder: (context, span, _) => span != ChartSpan.running
+            child: ValueListenableBuilder<ChartPeriod>(
+              valueListenable: chartPeriod,
+              builder: (context, span, _) => span != ChartPeriod.running
                   ? PeriodStack(
+                      labelWidth: _labelWidth,
                       span: span,
                       current: widget.now,
                       first: _first(span),
@@ -216,11 +217,11 @@ class _TimelineViewState extends State<TimelineView> {
                         band: span,
                       ),
                     )
-                  : ValueListenableBuilder<ChartWindow>(
-                      valueListenable: _window,
+                  : ValueListenableBuilder<int>(
+                      valueListenable: _window.shown,
                       // The viewport only needs the day count (a zoom).
-                      builder: (context, w, board) => ChartViewport(
-                        days: w.shown,
+                      builder: (context, shown, board) => ChartViewport(
+                        days: shown,
                         labelWidth: _labelWidth,
                         child: board!,
                       ),
@@ -239,7 +240,7 @@ class _TimelineViewState extends State<TimelineView> {
     BuildContext context,
     ValueListenable<ChartWindow> window,
     List<_Row> rows, {
-    ChartSpan? band,
+    ChartPeriod? band,
   }) => ChartBoard(
     window: window,
     // A band names its month or year in the corner, not in the ruler.
@@ -253,7 +254,7 @@ class _TimelineViewState extends State<TimelineView> {
             span: band,
             rows: rulerRows[RulerTab.timeline]!,
           ),
-    onDayLongPress: widget.onRulerPress,
+    onDayTap: widget.onRulerPress,
     onDayEvent: widget.onRulerEvent ?? widget.onEvent,
     shrinkWrap: band != null,
     today: widget.now,
@@ -336,7 +337,7 @@ class _TimelineViewState extends State<TimelineView> {
 
   /// The banded views run from last month (last year) to the last
   /// deadline's band (at least two months on).
-  DateTime _first(ChartSpan span) => span == ChartSpan.year
+  DateTime _first(ChartPeriod span) => span == ChartPeriod.year
       ? DateTime(widget.now.year - 1)
       : DateTime(widget.now.year, widget.now.month - 1);
 
@@ -354,7 +355,7 @@ class _TimelineViewState extends State<TimelineView> {
   List<Widget> _bars(
     BuildContext context,
     PartGroup g,
-    ChartWindow window, {
+    ValueListenable<ChartWindow> window, {
     bool stage = false,
     bool events = true,
     ({int track, int of})? track,
@@ -380,6 +381,7 @@ class _TimelineViewState extends State<TimelineView> {
           color: stageColor(g.stageName),
           textColor: barInk,
           stage: stageText(g.stageName),
+          hint: barHint(g, start, end),
           track: track?.track ?? 0,
           tracks: track?.of ?? 1,
           faded: handed || (g.waiting > 0 && g.inHand == 0),
@@ -460,23 +462,32 @@ class EventMark extends StatelessWidget {
                 ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 1,
-              children: [
-                Icon(Icons.flag, size: 10, color: ink),
-                Flexible(
-                  child: FitText(
-                    event.title,
-                    tooltip: false,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
+            // The flag, then the title in what is left; a cell narrower
+            // than the flag (a year's band) clips it, never overflows.
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Icon(Icons.flag, size: 10, color: ink),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 11),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FitText(
+                        event.title,
+                        tooltip: false,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: ink,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

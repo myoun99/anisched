@@ -2,39 +2,28 @@
 // board, the next one under it.
 part of 'chart.dart';
 
-/// How the charts lay their days out: running on from today, or in
-/// bands of a month or a year (유저 2026-11-30), each under the one
-/// before. A device choice; main keeps it.
-enum ChartSpan {
-  running(Icons.view_timeline_outlined),
-  month(Icons.calendar_view_month),
-  year(Icons.calendar_today_outlined);
-
-  const ChartSpan(this.icon);
-
-  final IconData icon;
+/// How the charts lay their days out ([ChartPeriod], the device's
+/// choice): running on from today, or in bands of a month or a year
+/// (유저 2026-11-30), each under the one before — here its icon and words.
+extension ChartPeriodLook on ChartPeriod {
+  IconData get icon => switch (this) {
+    ChartPeriod.running => Icons.view_timeline_outlined,
+    ChartPeriod.month => Icons.calendar_view_month,
+    ChartPeriod.year => Icons.calendar_today_outlined,
+  };
 
   String get label => switch (this) {
-    running => S.viewRunning.t,
-    month => S.viewMonths.t,
-    year => S.viewYears.t,
+    ChartPeriod.running => S.viewRunning.t,
+    ChartPeriod.month => S.viewMonths.t,
+    ChartPeriod.year => S.viewYears.t,
   };
 
   /// What a band is called in 「지난 {x} n」.
-  String get noun => switch (this) {
-    year => S.yearNoun.t,
-    _ => S.monthNoun.t,
-  };
+  String get noun => this == ChartPeriod.year ? S.yearNoun.t : S.monthNoun.t;
 }
 
-/// The span a device's old month-view flag stood for: months when on,
-/// running days when off (the settings held only that flag before the
-/// year view; a device that had the month view open still opens on it).
-ChartSpan spanOfMonthFlag({required bool monthView}) =>
-    monthView ? ChartSpan.month : ChartSpan.running;
-
 /// The charts' span. The month and year views are bands ([PeriodStack]).
-final chartSpan = ValueNotifier<ChartSpan>(ChartSpan.running);
+final chartPeriod = ValueNotifier<ChartPeriod>(ChartPeriod.running);
 
 /// The banded views' past bands (before this month or year) shown: shut
 /// at first, under one 「지난 달 n」 / 「지난 해 n」 line (유저 2026-11-29);
@@ -43,23 +32,23 @@ final chartPastOpen = ValueNotifier<bool>(false);
 
 /// The toolbar's pick of the span: three icons, the picked one filled,
 /// the words their tooltips.
-class ChartSpanPicker extends StatelessWidget {
-  const ChartSpanPicker({super.key});
+class ChartPeriodPicker extends StatelessWidget {
+  const ChartPeriodPicker({super.key});
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<ChartSpan>(
-    valueListenable: chartSpan,
+  Widget build(BuildContext context) => ValueListenableBuilder<ChartPeriod>(
+    valueListenable: chartPeriod,
     builder: (context, now, _) => Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 2,
       children: [
-        for (final s in ChartSpan.values)
+        for (final s in ChartPeriod.values)
           ToolbarButton(
             key: Key('chart-span-${s.name}'),
             label: s.label,
             icon: s.icon,
             selected: s == now,
-            onTap: () => chartSpan.value = s,
+            onTap: () => chartPeriod.value = s,
           ),
       ],
     ),
@@ -79,8 +68,8 @@ ChartWindow yearWindow(DateTime year) => ChartWindow(
 );
 
 /// The band of [span] holding [d]: its month's or its year's window.
-ChartWindow bandWindow(ChartSpan span, DateTime d) =>
-    span == ChartSpan.year ? yearWindow(d) : monthWindow(d);
+ChartWindow bandWindow(ChartPeriod span, DateTime d) =>
+    span == ChartPeriod.year ? yearWindow(d) : monthWindow(d);
 
 /// The bands of [span] from the one holding [first] to the one holding
 /// [last] (inclusive), each built by [band] as a shrink-wrapped
@@ -94,10 +83,14 @@ class PeriodStack extends StatelessWidget {
     required this.first,
     required this.last,
     required this.band,
+    required this.labelWidth,
     this.current,
   });
 
-  final ChartSpan span;
+  /// The bands' label column (the drag preview keeps off it).
+  final double labelWidth;
+
+  final ChartPeriod span;
   final DateTime first;
   final DateTime last;
 
@@ -106,7 +99,7 @@ class PeriodStack extends StatelessWidget {
   final DateTime? current;
   final Widget Function(BuildContext context, ChartWindow window) band;
 
-  bool get _years => span == ChartSpan.year;
+  bool get _years => span == ChartPeriod.year;
 
   /// Bands from [a]'s to [b]'s.
   int _between(DateTime a, DateTime b) =>
@@ -134,58 +127,58 @@ class PeriodStack extends StatelessWidget {
     final bands = _between(from, last) + 1;
     final head = past > 0 ? 1 : 0;
     final count = head + (bands < 1 ? 1 : bands);
-    return OwnScroll(
-      builder: (controller) => Scrollbar(
-        controller: controller,
-        child: ListView.builder(
-          key: Key(_years ? 'year-stack' : 'month-stack'),
+    final pastLine = InkWell(
+      key: const Key('period-past'),
+      onTap: () => chartPastOpen.value = !open,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: line)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            spacing: 6,
+            children: [
+              Icon(
+                open ? Icons.expand_less : Icons.history,
+                size: 16,
+                color: c.muted,
+              ),
+              Text(
+                S.pastN.f({'x': span.noun, 'n': past}),
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return _DragLayer(
+      labelWidth: labelWidth,
+      child: OwnScroll(
+        builder: (controller) => Scrollbar(
           controller: controller,
-          itemCount: count,
-          itemBuilder: (context, i) {
-            if (i < head) {
-              return InkWell(
-                key: const Key('period-past'),
-                onTap: () => chartPastOpen.value = !open,
-                child: DecoratedBox(
+          // Every band a sliver: only the rows in sight are built.
+          child: CustomScrollView(
+            key: Key(_years ? 'year-stack' : 'month-stack'),
+            controller: controller,
+            slivers: [
+              if (head > 0) SliverToBoxAdapter(child: pastLine),
+              for (var i = 0; i < count - head; i++)
+                // No gap between bands: one line where one ends.
+                DecoratedSliver(
+                  key: Key(switch (_plus(from, i)) {
+                    final d when _years => 'year-${d.year}',
+                    final d => 'month-${d.year}-${d.month}',
+                  }),
+                  position: DecorationPosition.foreground,
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: line)),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      spacing: 6,
-                      children: [
-                        Icon(
-                          open ? Icons.expand_less : Icons.history,
-                          size: 16,
-                          color: c.muted,
-                        ),
-                        Text(
-                          S.pastN.f({'x': span.noun, 'n': past}),
-                          style: TextStyle(fontSize: 12, color: c.muted),
-                        ),
-                      ],
-                    ),
-                  ),
+                  sliver: band(context, bandWindow(span, _plus(from, i))),
                 ),
-              );
-            }
-            final d = _plus(from, i - head);
-            // No gap between bands: one line where one ends.
-            return DecoratedBox(
-              key: Key(
-                _years ? 'year-${d.year}' : 'month-${d.year}-${d.month}',
-              ),
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: line)),
-              ),
-              child: band(context, bandWindow(span, d)),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );
@@ -199,11 +192,14 @@ class PeriodRuler implements ValueListenable<RulerRows> {
   const PeriodRuler(this.base, this.span);
 
   final ValueListenable<RulerRows> base;
-  final ChartSpan span;
+  final ChartPeriod span;
 
   @override
-  RulerRows get value =>
-      (year: false, month: span == ChartSpan.year, weekday: base.value.weekday);
+  RulerRows get value => (
+    year: false,
+    month: span == ChartPeriod.year,
+    weekday: base.value.weekday,
+  );
 
   @override
   void addListener(VoidCallback listener) => base.addListener(listener);
@@ -223,7 +219,7 @@ class PeriodCorner extends StatelessWidget {
   });
 
   final DateTime start;
-  final ChartSpan span;
+  final ChartPeriod span;
   final ValueListenable<RulerRows> rows;
 
   @override
@@ -234,11 +230,11 @@ class PeriodCorner extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         child: FitText(
-          span == ChartSpan.year
+          span == ChartPeriod.year
               ? '${start.year}'
               : [if (r.year) '${start.year}', monthName(start.month)].join(' '),
           key: Key(
-            span == ChartSpan.year
+            span == ChartPeriod.year
                 ? 'year-corner-${start.year}'
                 : 'month-corner-${start.year}-${start.month}',
           ),

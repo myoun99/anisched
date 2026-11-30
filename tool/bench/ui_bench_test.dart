@@ -63,7 +63,7 @@ Future<CatalogueStore> pumpApp(
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
-  chartSpan.value = ChartSpan.running;
+  chartPeriod.value = ChartPeriod.running;
   final store = bigCatalogue(copies);
   final sw = Stopwatch()..start();
   await t.pumpWidget(
@@ -134,8 +134,11 @@ void main() {
       await g.moveBy(const Offset(6, 0));
       await t.pump();
     });
+    // The bar dropped: the write, then the document's answer.
     await g.up();
-    await t.pump();
+    await measure(t, 'timeline: drop a bar (write and answer)', 4, (i) async {
+      await t.pump(const Duration(milliseconds: 60));
+    });
     final list = find
         .descendant(
           of: find.byType(ChartBoard),
@@ -232,13 +235,33 @@ void main() {
       await t.tap(byPrefix('line-').first);
       await t.pump();
     });
+    // A row dragged two places down and dropped (유저 2026-11-30): the
+    // drop draws the new order once; the document's answer moves nothing.
+    final grip = await t.startGesture(t.getCenter(byPrefix('grip-').first));
+    await t.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 6; i++) {
+      await grip.moveBy(const Offset(0, 14));
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await grip.up();
+    await measure(t, 'list: reorder (drop and settle)', 8, (i) async {
+      await t.pump(const Duration(milliseconds: 60));
+    });
+    // A picked line moved to another status.
+    await t.longPress(byPrefix('line-').first);
+    await t.pump();
+    final apply = byPrefix('apply-').hitTestable().first;
+    await t.tap(apply);
+    await measure(t, 'list: change a status (write and answer)', 4, (i) async {
+      await t.pump(const Duration(milliseconds: 60));
+    });
   });
 
   testWidgets('month view', (t) async {
-    chartSpan.value = ChartSpan.month;
-    addTearDown(() => chartSpan.value = ChartSpan.running);
+    chartPeriod.value = ChartPeriod.month;
+    addTearDown(() => chartPeriod.value = ChartPeriod.running);
     await pumpApp(t, AppView.timeline);
-    chartSpan.value = ChartSpan.month;
+    chartPeriod.value = ChartPeriod.month;
     await t.pump();
     final stack = find.byKey(const Key('month-stack'));
     expect(stack, findsOneWidget);
@@ -256,9 +279,9 @@ void main() {
   // The year view (유저 2026-11-30): a band a year, every row with work
   // in it — the heaviest band there is.
   testWidgets('year view', (t) async {
-    addTearDown(() => chartSpan.value = ChartSpan.running);
+    addTearDown(() => chartPeriod.value = ChartPeriod.running);
     await pumpApp(t, AppView.timeline);
-    chartSpan.value = ChartSpan.year;
+    chartPeriod.value = ChartPeriod.year;
     await t.pump();
     final stack = find.byKey(const Key('year-stack'));
     expect(stack, findsOneWidget);
@@ -267,7 +290,7 @@ void main() {
       await t.pump();
     });
     await measure(t, 'years: open and shut the span', 6, (i) async {
-      chartSpan.value = i.isEven ? ChartSpan.month : ChartSpan.year;
+      chartPeriod.value = i.isEven ? ChartPeriod.month : ChartPeriod.year;
       await t.pump();
     });
   });

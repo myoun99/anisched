@@ -55,7 +55,6 @@ class DueButton extends StatelessWidget {
     required this.child,
     required this.title,
     this.near,
-    this.longPress = false,
   });
 
   /// The date paired with this one (a deadline's start, a start's
@@ -69,10 +68,6 @@ class DueButton extends StatelessWidget {
   final ValueChanged<DateTime>? onPicked;
   final Widget child;
 
-  /// Open on a long press instead of a tap (where a tap already does
-  /// something else, e.g. a cut chip).
-  final bool longPress;
-
   Future<void> pick(BuildContext context) async {
     final cb = onPicked;
     if (cb == null) return;
@@ -83,9 +78,6 @@ class DueButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (onPicked == null) return child;
-    if (longPress) {
-      return GestureDetector(onLongPress: () => pick(context), child: child);
-    }
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: () => pick(context),

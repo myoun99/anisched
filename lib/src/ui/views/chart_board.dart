@@ -50,6 +50,60 @@ class _PreviewPainter extends CustomPainter {
   bool shouldRepaint(_PreviewPainter old) => old.ink != ink;
 }
 
+/// The drag-preview layer over [child] (rows of bars, their label column
+/// [labelWidth] wide): its bars publish where they would land
+/// ([_DragScope]) and only this layer redraws.
+class _DragLayer extends StatefulWidget {
+  const _DragLayer({required this.labelWidth, required this.child});
+
+  final double labelWidth;
+  final Widget child;
+
+  @override
+  State<_DragLayer> createState() => _DragLayerState();
+}
+
+class _DragLayerState extends State<_DragLayer> {
+  final _drag = ValueNotifier<ChartDrag?>(null);
+  final _previewKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _DragScope(
+    drag: _drag,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        Padding(
+          padding: EdgeInsets.only(left: widget.labelWidth),
+          child: IgnorePointer(
+            child: ClipRect(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  key: _previewKey,
+                  painter: _PreviewPainter(
+                    _drag,
+                    () =>
+                        _previewKey.currentContext?.findRenderObject()
+                            as RenderBox?,
+                    Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// The chart both date tabs use: a header, then rows of a label column
 /// and a date area, in layers — background (rest days, day lines), today's
 /// column, the rows with their bars, and the drag preview — each behind
@@ -72,7 +126,7 @@ class ChartBoard extends StatefulWidget {
     this.corner,
     this.below,
     this.shrinkWrap = false,
-    this.onDayLongPress,
+    this.onDayTap,
     this.onDayEvent,
     this.ruler,
   });
@@ -95,13 +149,14 @@ class ChartBoard extends StatefulWidget {
   /// Rest weekdays, days off and holidays, marked on the background.
   final ChartDays days;
 
-  /// The ruler's long press (a new event of no episode) and its events'
+  /// The ruler's tap (a new event of no episode) and its events'
   /// taps; see [ChartHeader].
-  final ValueChanged<DateTime>? onDayLongPress;
+  final ValueChanged<DateTime>? onDayTap;
   final ValueChanged<EventRow>? onDayEvent;
 
-  /// As tall as its rows, not scrolling them itself: one of several
-  /// boards stacked in an outer list (the month view's months).
+  /// A band of an outer scroll ([PeriodStack]): the board is a sliver —
+  /// its header, then only its rows in sight — and its bars preview on
+  /// the stack's drag layer.
   final bool shrinkWrap;
   final double labelWidth;
   final int rowCount;
@@ -119,7 +174,11 @@ class ChartBoard extends StatefulWidget {
   final Widget Function(BuildContext context, int row) label;
 
   /// The row's bars ([ChartBar]s) over the date area.
-  final List<Widget> Function(BuildContext context, int row, ChartWindow window)
+  final List<Widget> Function(
+    BuildContext context,
+    int row,
+    ValueListenable<ChartWindow> window,
+  )
   bars;
 
   /// Keeps a row's identity (needed with [onReorder]).
@@ -154,15 +213,6 @@ class _ChartBoardState extends State<ChartBoard> {
     _ => null,
   };
 
-  final _drag = ValueNotifier<ChartDrag?>(null);
-  final _previewKey = GlobalKey();
-
-  @override
-  void dispose() {
-    _drag.dispose();
-    super.dispose();
-  }
-
   Widget _row(BuildContext context, int i) {
     final c = AppColors.of(context);
     final tint = widget.rowTint?.call(i);
@@ -178,19 +228,38 @@ class _ChartBoardState extends State<ChartBoard> {
             width: widget.labelWidth,
             child: ColoredBox(color: c.panel, child: widget.label(context, i)),
           ),
+          // The bars follow the window by layout: a scroll of the dates
+          // rebuilds no row.
           Expanded(
-            child: ValueListenableBuilder<ChartWindow>(
-              valueListenable: widget.window,
-              builder: (context, window, _) => DaySlide(
-                window: window,
-                slide: _slide,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (tint != null) ColoredBox(color: tint),
-                    ...widget.bars(context, i, window),
-                  ],
-                ),
+            child: DaySlide(
+              window: widget.window,
+              slide: _slide,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // A band's rows come and go as it scrolls: each paints
+                  // its own stretch of the ground.
+                  if (widget.shrinkWrap)
+                    _DayLayers(
+                      window: widget.window,
+                      today: widget.today,
+                      days: widget.days,
+                      columns: true,
+                    ),
+                  if (tint != null) ColoredBox(color: tint),
+                  // The row's line over its own ground (the running
+                  // view's ground lies under the whole rows).
+                  if (widget.shrinkWrap)
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: SizedBox(
+                        height: 1,
+                        width: double.infinity,
+                        child: ColoredBox(color: chartGrid(context)),
+                      ),
+                    ),
+                  ...widget.bars(context, i, widget.window),
+                ],
               ),
             ),
           ),
@@ -221,19 +290,17 @@ class _ChartBoardState extends State<ChartBoard> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final reorder = widget.onReorder;
+    // The ground follows the window by paint alone.
     final layers = Padding(
       padding: EdgeInsets.only(left: widget.labelWidth),
-      child: ValueListenableBuilder<ChartWindow>(
-        valueListenable: widget.window,
-        builder: (context, window, _) => DaySlide(
-          window: window,
-          slide: _slide,
-          child: _DayLayers(
-            window: window,
-            today: widget.today,
-            days: widget.days,
-            columns: true,
-          ),
+      child: DaySlide(
+        window: widget.window,
+        slide: _slide,
+        child: _DayLayers(
+          window: widget.window,
+          today: widget.today,
+          days: widget.days,
+          columns: true,
         ),
       ),
     );
@@ -264,96 +331,71 @@ class _ChartBoardState extends State<ChartBoard> {
         ),
       ),
     );
-    final preview = Padding(
-      padding: EdgeInsets.only(left: widget.labelWidth),
-      child: IgnorePointer(
-        child: ClipRect(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              key: _previewKey,
-              painter: _PreviewPainter(
-                _drag,
-                () =>
-                    _previewKey.currentContext?.findRenderObject()
-                        as RenderBox?,
-                Theme.of(context).colorScheme.onSurface,
+    final header = DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: widget.labelWidth,
+            child: ValueListenableBuilder<RulerRows>(
+              valueListenable: widget.ruler ?? _defaultRows,
+              builder: (context, rows, _) => SizedBox(
+                height: ChartHeader.layout(rows).height,
+                child: widget.corner,
               ),
             ),
           ),
-        ),
-      ),
-    );
-    return _SlideScope(
-      slide: _slide,
-      child: _DragScope(
-        drag: _drag,
-        child: Column(
-          mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: c.line)),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: widget.labelWidth,
-                    child: ValueListenableBuilder<RulerRows>(
-                      valueListenable: widget.ruler ?? _defaultRows,
-                      builder: (context, rows, _) => SizedBox(
-                        height: ChartHeader.layout(rows).height,
-                        child: widget.corner,
-                      ),
-                    ),
+          Expanded(
+            child: ValueListenableBuilder<ChartWindow>(
+              valueListenable: widget.window,
+              builder: (context, window, _) => DaySlide(
+                window: widget.window,
+                slide: _slide,
+                child: ValueListenableBuilder<RulerRows>(
+                  valueListenable: widget.ruler ?? _defaultRows,
+                  builder: (context, rows, _) => ChartHeader(
+                    window: window,
+                    today: widget.today,
+                    days: widget.days,
+                    rows: rows,
+                    onDayTap: widget.onDayTap,
+                    onEvent: widget.onDayEvent,
                   ),
-                  Expanded(
-                    child: ValueListenableBuilder<ChartWindow>(
-                      valueListenable: widget.window,
-                      builder: (context, window, _) => DaySlide(
-                        window: window,
-                        slide: _slide,
-                        child: ValueListenableBuilder<RulerRows>(
-                          valueListenable: widget.ruler ?? _defaultRows,
-                          builder: (context, rows, _) => ChartHeader(
-                            window: window,
-                            today: widget.today,
-                            days: widget.days,
-                            rows: rows,
-                            onDayLongPress: widget.onDayLongPress,
-                            onEvent: widget.onDayEvent,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.shrinkWrap)
-              Stack(
-                children: [
-                  Positioned.fill(child: layers),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < widget.rowCount; i++)
-                        _row(context, i),
-                    ],
-                  ),
-                  Positioned.fill(child: preview),
-                ],
-              )
-            else
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [layers, rows, preview],
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (widget.shrinkWrap) {
+      // A band in an outer scroll: its header, then only the rows in
+      // sight (a sliver), under the stack's own drag layer.
+      return _SlideScope(
+        slide: _slide,
+        child: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(child: header),
+            SliverList.builder(itemCount: widget.rowCount, itemBuilder: _row),
           ],
         ),
+      );
+    }
+    return _SlideScope(
+      slide: _slide,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Expanded(
+            child: _DragLayer(
+              labelWidth: widget.labelWidth,
+              child: Stack(fit: StackFit.expand, children: [layers, rows]),
+            ),
+          ),
+        ],
       ),
     );
   }
