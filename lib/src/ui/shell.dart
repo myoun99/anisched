@@ -596,15 +596,36 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// A drag in the list: [shownKeys] in their new order. Hidden units
-  /// keep their slots.
-  void _reorder(List<String> shownKeys) => _write((store) {
+  /// keep their slots. The rows are drawn in the new order at once — the
+  /// document's answer, the same order, then moves nothing (no row
+  /// drops back to where it was while the write is read again).
+  void _reorder(List<String> shownKeys) {
     final shown = shownKeys.toSet();
     final next = shownKeys.iterator;
-    store.setGroupOrder([
+    final order = [
       for (final g in _groups)
         if (shown.contains(g.key)) (next..moveNext()).current else g.key,
-    ]);
-  });
+    ];
+    final byKey = {for (final g in _groups) g.key: g};
+    _groups = [for (final k in order) ?byKey[k]];
+    _write((store) => store.setGroupOrder(order));
+  }
+
+  /// A card's bar dropped on [lane] of the work chart: drawn there at
+  /// once, as [_reorder] does.
+  void _pinLane(String key, int lane) {
+    if (_lanes case final l?) {
+      _lanes = LaneLayout(
+        spans: l.spans,
+        laneOf: {...l.laneOf, key: lane},
+        lanes: l.lanes,
+        busyDays: l.busyDays,
+        pinned: {...l.pinned, key},
+        overlapping: l.overlapping,
+      );
+    }
+    _write((s) => s.pinLane(key, lane));
+  }
 
   /// The shared filter: the list, the timeline and the statistics.
   Widget _filterButton() => FilterButton(
@@ -1087,9 +1108,7 @@ class _AppShellState extends State<AppShell> {
         days: _days,
         onRulerPress: writable ? _newRulerEvent : null,
         onRulerEvent: writable ? _editEvent : null,
-        onPin: writable
-            ? (key, lane) => _write((s) => s.pinLane(key, lane))
-            : null,
+        onPin: writable ? _pinLane : null,
         onClearPins: writable ? () => _write((s) => s.clearLanePins()) : null,
         onPlan: writable ? _plan : null,
         onDropCard: writable
