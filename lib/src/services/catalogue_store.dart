@@ -577,6 +577,7 @@ ORDER BY sort_key, id;''')) {
   );
 
   /// [color] when it is an opaque 32-bit ARGB (or null); throws otherwise.
+  /// The one rule for every stored colour (works and clients).
   static int? _opaque(int? color) {
     if (color != null && (color < 0xFF000000 || color > 0xFFFFFFFF)) {
       throw ArgumentError.value(color, 'color', 'not an opaque ARGB');
@@ -934,15 +935,16 @@ ORDER BY sort_key, id;''')) {
   int addClient(String name, {int? closingDay, int? color}) {
     db.execute(
       'INSERT INTO clients (name, closing_day, color) VALUES (?, ?, ?);',
-      [name, closingDay, color],
+      [name, closingDay, _opaque(color)],
     );
     return db.lastInsertRowId;
   }
 
-  /// Sets a client's colour (ARGB); null goes back to the default grey.
+  /// Sets a client's colour (any opaque ARGB); null goes back to the
+  /// default grey.
   void setClientColor(int clientId, int? color) => db.execute(
     'UPDATE clients SET color = ? WHERE id = ?;',
-    [color, clientId],
+    [_opaque(color), clientId],
   );
 
   List<ClientRow> clients() => [
