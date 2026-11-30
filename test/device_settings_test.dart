@@ -25,14 +25,20 @@ void main() {
     expect(loadDeviceSettings(tmp.path).language, LanguageChoice.device);
   });
 
-  test('the month view and stats detail choices are kept, off by default', () {
+  test('the month view, past months and stats detail choices are kept, off '
+      'by default', () {
     final s = loadDeviceSettings(tmp.path);
-    expect((s.monthView, s.statsDetail), (false, false));
+    expect(
+      (s.monthView, s.statsDetail, s.pastMonthsOpen),
+      (false, false, false),
+    );
     s
       ..monthView = true
-      ..statsDetail = true;
+      ..statsDetail = true
+      ..pastMonthsOpen = true;
     expect(loadDeviceSettings(tmp.path).monthView, isTrue);
     expect(loadDeviceSettings(tmp.path).statsDetail, isTrue);
+    expect(loadDeviceSettings(tmp.path).pastMonthsOpen, isTrue);
     expect(loadDeviceSettings(tmp.path).themeMode, ThemeChoice.system);
   });
 
