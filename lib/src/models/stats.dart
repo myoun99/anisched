@@ -32,6 +32,7 @@ class StatsFact {
     this.clientId,
     this.clientName,
     this.clientColor,
+    this.workColor,
     this.take = 1,
     this.submittedAt,
     this.dueAt,
@@ -72,6 +73,10 @@ class StatsFact {
   final int? clientId;
   final String? clientName;
   final int? clientColor;
+
+  /// The work's own colour, null when none is set (and on the client
+  /// level).
+  final int? workColor;
 
   /// Highest take (1 = never retaken).
   final int take;
@@ -205,6 +210,7 @@ class StatsNode extends StatsSlice {
     super.label, {
     this.clientId,
     this.clientColor,
+    this.workColor,
     this.stageName,
   });
 
@@ -217,6 +223,10 @@ class StatsNode extends StatsSlice {
 
   final int? clientId;
   final int? clientColor;
+
+  /// The work's own colour, null when none is set (and on the client
+  /// level).
+  final int? workColor;
 
   /// The unit's and the cut's stage.
   final String? stageName;
@@ -575,6 +585,7 @@ class _StatsFold {
         f.workTitle,
         clientId: f.clientId,
         clientColor: f.clientColor,
+        workColor: f.workColor,
       ),
     );
     final episode = _child(
@@ -586,6 +597,7 @@ class _StatsFold {
         f.episodeLabel,
         clientId: f.clientId,
         clientColor: f.clientColor,
+        workColor: f.workColor,
       ),
     );
     final unit = _child(
@@ -597,6 +609,7 @@ class _StatsFold {
         f.partId == null && f.cutKey.startsWith('s') ? f.cutLabel : f.partLabel,
         clientId: f.clientId,
         clientColor: f.clientColor,
+        workColor: f.workColor,
         stageName: f.stageName,
       ),
     );
@@ -614,6 +627,7 @@ class _StatsFold {
         f.cutLabel,
         clientId: f.clientId,
         clientColor: f.clientColor,
+        workColor: f.workColor,
         stageName: f.stageName,
       ),
     );

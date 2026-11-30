@@ -62,6 +62,7 @@ CREATE TABLE work_intervals (
   const Migration(24, _v24SeedKeys),
   const Migration(25, _v25Items),
   const Migration(26, _v26Scenes),
+  const Migration(27, _v27WorkColor),
 ];
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
@@ -226,6 +227,13 @@ ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1;''');
 /// cuts' own plans, which the card showed as one bar from the earliest
 /// start to the latest end, become that one card span.
 /// `part_stage_plans` and the tasks' `plan_*` columns stay, unused.
+/// 유저 2026-11-30: a work may have its own colour — `works.color`, ARGB
+/// as `clients.color`; NULL = none (the work shows its client's colour, or
+/// the one the UI assigns).
+void _v27WorkColor(CommonDatabase db) {
+  db.execute('ALTER TABLE works ADD COLUMN color INTEGER;');
+}
+
 /// 유저 2026-11-29: scenes (신). A work that numbers its cuts by scene —
 /// `S1 C001`, `S2 C001`, every scene from 1 again — turns scenes on
 /// (`works.scenes`); its cuts carry their scene (`cuts.scene`, the value
