@@ -346,15 +346,23 @@ class BackgroundCatalogueReader implements CatalogueReader {
       _ask((s) => s.numberStyles());
 
   @override
-  Future<WorkTime> workTime({required DateTime from, required DateTime to}) =>
-      _kept(
-        'workTime:${from.toIso8601String()}:${to.toIso8601String()}',
-        (s) => s.workTime(from: from, to: to),
-      );
+  Future<WorkTime> workTime({
+    required DateTime from,
+    required DateTime to,
+    int? clientId,
+    int? workId,
+  }) => _kept(
+    'workTime:${from.toIso8601String()}:${to.toIso8601String()}:'
+    '$clientId:$workId',
+    (s) => s.workTime(from: from, to: to, clientId: clientId, workId: workId),
+  );
 
   @override
-  Future<WorkDayDetail> workDay({DateTime? day}) =>
-      _kept('workDay:${day?.toIso8601String()}', (s) => s.workDay(day: day));
+  Future<WorkDayDetail> workDay({DateTime? day, int? clientId, int? workId}) =>
+      _kept(
+        'workDay:${day?.toIso8601String()}:$clientId:$workId',
+        (s) => s.workDay(day: day, clientId: clientId, workId: workId),
+      );
 
   @override
   Future<ScheduleBoard> board({
