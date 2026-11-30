@@ -113,6 +113,13 @@ class BackgroundCatalogueReader implements CatalogueReader {
   /// The current write generation (for tests and diagnostics).
   int get generation => _generation;
 
+  /// The heavy reads' last answers, given again while no write came
+  /// between ([ReadMemo], stamped by the write generation).
+  final _memo = ReadMemo();
+
+  Future<T> _kept<T>(String key, _Query query) =>
+      _memo.remember(key, _generation, _clock(), () => _ask<T>(query));
+
   Future<T> _ask<T>(_Query query) async {
     for (var attempt = 0; ; attempt++) {
       final asked = _generation;
@@ -181,7 +188,8 @@ class BackgroundCatalogueReader implements CatalogueReader {
     int horizonDays = 4,
     int dueWithinDays = 7,
     int dueLimit = 8,
-  }) => _ask(
+  }) => _kept(
+    'dashboard:$horizonDays:$dueWithinDays:$dueLimit',
     (s) => s.dashboard(
       horizonDays: horizonDays,
       dueWithinDays: dueWithinDays,
@@ -311,7 +319,9 @@ class BackgroundCatalogueReader implements CatalogueReader {
     required DateTime to,
     int? clientId,
     int? workId,
-  }) => _ask(
+  }) => _kept(
+    'statsTree:${from.toIso8601String()}:${to.toIso8601String()}:'
+    '$clientId:$workId',
     (s) => s.statsTree(from: from, to: to, clientId: clientId, workId: workId),
   );
 
@@ -324,6 +334,22 @@ class BackgroundCatalogueReader implements CatalogueReader {
   @override
   Future<({NumberStyle cut, NumberStyle episode})> numberStyles() =>
       _ask((s) => s.numberStyles());
+
+  @override
+  Future<ScheduleBoard> board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  }) => _kept(
+    'board:$includeDone:$includeHandedOff:$includeArchived:${basis.name}',
+    (s) => s.board(
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+      basis: basis,
+    ),
+  );
 
   @override
   Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({

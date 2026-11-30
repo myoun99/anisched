@@ -103,6 +103,15 @@ abstract interface class CatalogueReader {
   Future<List<CutRow>> cuts(int episodeId, {bool includeArchived = false});
   Future<List<ClientRow>> clients();
 
+  /// See [CatalogueStore.board]: the cards, signals, lanes and paces in
+  /// one round trip and one read.
+  Future<ScheduleBoard> board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  });
+
   /// See [CatalogueStore.calendarLayout].
   Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
     CalendarBasis basis = CalendarBasis.work,
@@ -160,6 +169,53 @@ abstract interface class CatalogueReader {
   Future<void> close();
 }
 
+/// The last answers of the heavy reads (유저 2026-11-30: lighter — a tab
+/// shown again, a filter put back, asks what was just answered). An
+/// answer is given again while nothing was written ([stamp] the same),
+/// the question is the same ([key]: the read and its arguments) and the
+/// clock is in the same minute — deadlines, paces and a running timer's
+/// time move with the clock, so no answer outlives its minute (nor,
+/// then, its day). Answers are shared: treat them as read-only.
+class ReadMemo {
+  ReadMemo({this.capacity = 8});
+
+  /// How many answers are kept, the least recently asked dropped first.
+  final int capacity;
+
+  final _answers =
+      <String, ({int stamp, int minute, Future<Object?> answer})>{};
+
+  Future<T> remember<T>(
+    String key,
+    int stamp,
+    DateTime now,
+    Future<T> Function() read,
+  ) {
+    final minute = now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;
+    final kept = _answers.remove(key);
+    if (kept != null && kept.stamp == stamp && kept.minute == minute) {
+      _answers[key] = kept; // asked last
+      return kept.answer.then((v) => v as T);
+    }
+    final answer = read();
+    final entry = (stamp: stamp, minute: minute, answer: answer);
+    _answers[key] = entry;
+    if (_answers.length > capacity) _answers.remove(_answers.keys.first);
+    // A failed read is asked again next time.
+    unawaited(
+      answer.then<void>(
+        (_) {},
+        onError: (Object _) {
+          if (identical(_answers[key], entry)) _answers.remove(key);
+        },
+      ),
+    );
+    return answer;
+  }
+
+  void clear() => _answers.clear();
+}
+
 /// Thrown into a read's future when the query failed in the background.
 class CatalogueReadException implements Exception {
   CatalogueReadException(this.message, this.remoteStack);
@@ -173,13 +229,23 @@ class CatalogueReadException implements Exception {
   String toString() => 'CatalogueReadException: $message';
 }
 
-/// Runs reads directly on a [CatalogueStore]. For tests only — the app
-/// reads through [BackgroundCatalogueReader].
+/// Runs reads directly on a [CatalogueStore]: for tests, and the web
+/// build (no isolates there). The app on a device reads through
+/// [BackgroundCatalogueReader]. With [remember], the heavy reads go
+/// through a [ReadMemo] stamped by `CatalogueStore.revision`.
 class SyncCatalogueReader implements CatalogueReader {
-  SyncCatalogueReader(this.store);
+  SyncCatalogueReader(this.store, {bool remember = false})
+    : _memo = remember ? ReadMemo() : null;
 
   final CatalogueStore store;
+  final ReadMemo? _memo;
   bool _closed = false;
+
+  Future<T> _kept<T>(String key, T Function() read) {
+    final memo = _memo;
+    if (memo == null || _closed) return _run(read);
+    return memo.remember(key, store.revision, store.clock(), () => _run(read));
+  }
 
   Future<T> _run<T>(T Function() read) {
     if (_closed) return Future.error(StateError('The reader is closed.'));
@@ -210,7 +276,8 @@ class SyncCatalogueReader implements CatalogueReader {
     int horizonDays = 4,
     int dueWithinDays = 7,
     int dueLimit = 8,
-  }) => _run(
+  }) => _kept(
+    'dashboard:$horizonDays:$dueWithinDays:$dueLimit',
     () => store.dashboard(
       horizonDays: horizonDays,
       dueWithinDays: dueWithinDays,
@@ -345,7 +412,9 @@ class SyncCatalogueReader implements CatalogueReader {
     required DateTime to,
     int? clientId,
     int? workId,
-  }) => _run(
+  }) => _kept(
+    'statsTree:${from.toIso8601String()}:${to.toIso8601String()}:'
+    '$clientId:$workId',
     () =>
         store.statsTree(from: from, to: to, clientId: clientId, workId: workId),
   );
@@ -355,6 +424,22 @@ class SyncCatalogueReader implements CatalogueReader {
     required DateTime from,
     required DateTime to,
   }) => _run(() => store.cardEvents(from: from, to: to));
+
+  @override
+  Future<ScheduleBoard> board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  }) => _kept(
+    'board:$includeDone:$includeHandedOff:$includeArchived:${basis.name}',
+    () => store.board(
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+      basis: basis,
+    ),
+  );
 
   @override
   Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({

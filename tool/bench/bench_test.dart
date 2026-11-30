@@ -75,6 +75,16 @@ void main() {
       'statsTree (year, $cuts cuts)',
       () => store.statsTree(from: DateTime(2026), to: DateTime(2027)),
     );
+    // What a schedule tab loads again after every write: three reads of
+    // the tasks, or one.
+    bench('reload: partGroups + signals + calendarLayout + stagePaces', () {
+      store
+        ..partGroups()
+        ..signals()
+        ..calendarLayout()
+        ..stagePaces();
+    });
+    bench('reload: board (one read)', () => store.board());
     bench('dashboard', () => store.dashboard());
     bench(
       'events + holidays (a month)',

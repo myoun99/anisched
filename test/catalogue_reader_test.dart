@@ -6,6 +6,8 @@ import 'package:anisched/src/models/stats.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
+import 'package:anisched/src/services/document_codec.dart';
+import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -71,6 +73,21 @@ void main() {
       store.stagePaces().map((u) => u.stageName),
     );
     expect((await reader.signals()).keys, store.signals().keys);
+    // The board: the cards, signals, lanes and paces of the reads above,
+    // in one answer.
+    final board = await reader.board();
+    expect(describe(board.groups), describe(store.partGroups()));
+    expect(board.signals.keys, store.signals().keys);
+    expect(board.layout.laneOf, store.calendarLayout().layout.laneOf);
+    expect(board.unplaced, store.calendarLayout().unplaced);
+    expect(
+      board.paces.map((u) => u.stageName),
+      store.stagePaces().map((u) => u.stageName),
+    );
+    // With finished work listed, the calendar still lays out open cards.
+    final all = await reader.board(includeDone: true);
+    expect(describe(all.groups), describe(store.partGroups(includeDone: true)));
+    expect(all.layout.laneOf, store.calendarLayout().layout.laneOf);
     expect(await reader.works(), store.works());
     expect(await reader.episodes(1), store.episodes(1));
     expect(await reader.parts(ep), store.parts(ep));
@@ -234,5 +251,110 @@ void main() {
     expect(describe(await reader.partGroups()), describe(store.partGroups()));
     await reader.close();
     await expectLater(reader.today(), throwsStateError);
+  });
+
+  group('the heavy reads are remembered until something is written', () {
+    test(
+      'the same question with nothing written gets the same answer; a '
+      'write, an undo, a document opened or the next minute a new one',
+      () async {
+        var clock = now;
+        final reader = await BackgroundCatalogueReader.open(
+          path,
+          writer: db,
+          clock: () => clock,
+        );
+        addTearDown(reader.close);
+        final history = UndoHistory.attach(db);
+        addTearDown(history.detach);
+
+        final first = await reader.board();
+        expect(identical(await reader.board(), first), isTrue);
+        expect(describe(first.groups), describe(store.partGroups()));
+        // Another question is another answer; both are kept.
+        final all = await reader.board(includeDone: true);
+        expect(identical(all, first), isFalse);
+        expect(identical(await reader.board(), first), isTrue);
+        expect(identical(await reader.board(includeDone: true), all), isTrue);
+
+        // A write.
+        final task = first.groups.single.tasks.first.id;
+        store.setStatus(task, TaskStatus.submitted);
+        await Future<void>.value();
+        final written = await reader.board();
+        expect(identical(written, first), isFalse);
+        expect(written.groups.single.handed, 1);
+        expect(describe(written.groups), describe(store.partGroups()));
+
+        // Undo.
+        expect(history.undo(), isTrue);
+        final undone = await reader.board();
+        expect(identical(undone, written), isFalse);
+        expect(undone.groups.single.handed, 0);
+
+        // The clock: the next minute asks again (deadlines move with it).
+        clock = now.add(const Duration(minutes: 1));
+        final later = await reader.board();
+        expect(identical(later, undone), isFalse);
+        expect(identical(await reader.board(), later), isTrue);
+
+        // A document opened into the working database.
+        final other = '${dir.path}/other.db';
+        final otherDb = openAppDatabase(other);
+        CatalogueStore(otherDb).createWork('다른 문서');
+        otherDb.close();
+        final doc = '${dir.path}/other.anisched';
+        await exportDocument(other, doc);
+        await prepareImport(doc);
+        importDocumentInto(db, doc);
+        final opened = await reader.board();
+        expect(identical(opened, later), isFalse);
+        expect(opened.groups, isEmpty);
+      },
+    );
+
+    test('the dashboard and the statistics tree too', () async {
+      final reader = await openReader();
+      final from = DateTime(2026, 11);
+      final to = DateTime(2026, 12);
+      final dash = await reader.dashboard();
+      final tree = await reader.statsTree(from: from, to: to);
+      expect(identical(await reader.dashboard(), dash), isTrue);
+      expect(
+        identical(await reader.statsTree(from: from, to: to), tree),
+        isTrue,
+      );
+      // Another range is another question.
+      expect(
+        identical(await reader.statsTree(from: from, to: DateTime(2027)), tree),
+        isFalse,
+      );
+      store.addCut(ep, 'C9', partId: part);
+      expect(identical(await reader.dashboard(), dash), isFalse);
+      expect(
+        identical(await reader.statsTree(from: from, to: to), tree),
+        isFalse,
+      );
+    });
+
+    test('a failed read is not remembered', () async {
+      final memo = ReadMemo();
+      var calls = 0;
+      Future<int> read() async => ++calls == 1 ? throw StateError('x') : calls;
+      await expectLater(memo.remember('k', 0, now, read), throwsStateError);
+      expect(await memo.remember('k', 0, now, read), 2);
+      expect(await memo.remember('k', 0, now, read), 2);
+    });
+
+    test('the web reader remembers by the store\'s revision', () async {
+      final reader = SyncCatalogueReader(store, remember: true);
+      final first = await reader.board();
+      expect(identical(await reader.board(), first), isTrue);
+      store.addCut(ep, 'C9', partId: part);
+      expect(identical(await reader.board(), first), isFalse);
+      // Without it (the tests' reader) every read is fresh.
+      final plain = SyncCatalogueReader(store);
+      expect(identical(await plain.board(), await plain.board()), isFalse);
+    });
   });
 }
