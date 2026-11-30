@@ -288,7 +288,6 @@ class _TimelineViewState extends State<TimelineView> {
         widget.details == null,
         DateTime(now.year, now.month, now.day, now.hour, now.minute),
         appLang.value,
-        episodeStyle.value,
       ];
     },
     onReorder: band != null || widget.onReorder == null
