@@ -76,7 +76,9 @@ void main() {
       appLang.value = lang;
       await pumpStats(t, size);
       expect(t.takeException(), isNull);
-      expect(find.text(S.kWorked.t), findsOneWidget);
+      // The figure, and the card of time drawn a day under it.
+      expect(find.text(S.kWorked.t), findsNWidgets(2));
+      expect(find.byKey(const Key('work-time')), findsOneWidget);
       expect(find.text(S.kFirstDue.t), findsOneWidget);
     });
   }
