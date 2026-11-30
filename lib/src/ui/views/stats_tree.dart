@@ -205,7 +205,7 @@ class _StatsTreeTableState extends State<StatsTreeTable> {
     final label = n.label;
     return switch (n.level) {
       StatsLevel.client => switch (n.clientId) {
-        final int id when widget.clientOf?.call(id) != null => ClientChip(
+        final int id when widget.clientOf?.call(id) != null => ColorChip.of(
           widget.clientOf!(id)!,
         ),
         _ => FitText(label ?? S.noClient.t),

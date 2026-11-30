@@ -391,7 +391,7 @@ class _DashboardViewState extends State<DashboardView> {
       spacing: 8,
       children: [
         if (widget.clientOf?.call(g) case final tag?)
-          ClientChip(tag, compact: true),
+          ColorChip.of(tag, compact: true),
         Dot(stageColor(g.stageName)),
         Expanded(
           child: FitText('${g.workTitle} ${g.episodeNumber} · ${unitTitle(g)}'),
