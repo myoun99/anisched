@@ -3,7 +3,10 @@
 // client or work; a day picked in either opens that day below.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../../models/work_time.dart';
 
 import '../format.dart';
 import '../palette.dart';
@@ -12,26 +15,37 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chart.dart';
 
-/// A part of a day's time: a stage's, a client's or a work's, by [key].
+/// A part of a day's time, coloured and named for the screen: a stage's,
+/// a work's or a client's ([WorkTimeKey]).
 typedef WorkShare = ({String key, String name, Color color, Duration time});
-
-/// One working day: its time by share, and what kind of day it is.
-typedef WorkDayTime = ({DateTime day, List<WorkShare> shares, DayKind kind});
-
-/// A stretch the timer ran, on the share [key].
-typedef WorkStretch = ({DateTime start, DateTime end, String key});
-
-/// One card's time on a day: its share's name and colour, its own title.
-typedef WorkCardTime = ({WorkShare share, String title});
-
-/// A day opened: when the timer ran, and on which cards.
-typedef WorkDayDetail = ({
-  List<WorkStretch> stretches,
-  List<WorkCardTime> cards,
-});
 
 Duration _sum(Iterable<WorkShare> shares) =>
     shares.fold(Duration.zero, (a, s) => a + s.time);
+
+/// [k]'s name on screen: a stage's in the screen's language, time with
+/// no card by its own word, the rest as the document names them.
+String workKeyName(WorkTimeKey k, WorkTimeBy by) => k.id == WorkTimeKey.none
+    ? S.wtNone.t
+    : (by == WorkTimeBy.stage ? stageText(k.label) : k.label);
+
+/// [k]'s colour: its own (a client's), a stage's, else one of the
+/// swatches, the same one for the same key every time.
+Color workKeyColor(WorkTimeKey k, WorkTimeBy by) {
+  if (k.color case final argb?) return Color(argb);
+  if (k.id == WorkTimeKey.none) return const Color(0xFFB8BCC6);
+  if (by == WorkTimeBy.stage) return stageColor(k.label);
+  final id = int.tryParse(k.id.substring(k.id.indexOf(':') + 1)) ?? 0;
+  return clientSwatches[id % clientSwatches.length];
+}
+
+/// The key a stretch falls under when the time is split [by].
+String workStretchKey(WorkStretch s, WorkTimeBy by) =>
+    switch (by) {
+      WorkTimeBy.stage => s.stageName == null ? null : 'stage:${s.stageName}',
+      WorkTimeBy.work => s.workId == null ? null : 'work:${s.workId}',
+      WorkTimeBy.client => s.clientId == null ? null : 'client:${s.clientId}',
+    } ??
+    WorkTimeKey.none;
 
 /// How the card draws the days.
 enum WorkTimeLook {
@@ -44,17 +58,20 @@ enum WorkTimeLook {
   final S word;
 }
 
-/// What a day's time is split by: the bars' colours and the opened day's
-/// rows follow.
-enum WorkSplit {
-  stage(Icons.layers_outlined, S.stage),
-  client(Icons.business_outlined, S.client),
-  work(Icons.movie_outlined, S.title);
+/// What a day's time is split by ([WorkTimeBy]), as a choice on screen:
+/// the bars' colours and the opened day's rows follow.
+extension WorkTimeByLook on WorkTimeBy {
+  IconData get icon => switch (this) {
+    WorkTimeBy.stage => Icons.layers_outlined,
+    WorkTimeBy.client => Icons.business_outlined,
+    WorkTimeBy.work => Icons.movie_outlined,
+  };
 
-  const WorkSplit(this.icon, this.word);
-
-  final IconData icon;
-  final S word;
+  S get word => switch (this) {
+    WorkTimeBy.stage => S.stage,
+    WorkTimeBy.client => S.client,
+    WorkTimeBy.work => S.title,
+  };
 }
 
 /// The stretch of days the card shows, turned a page at a time.
@@ -101,31 +118,19 @@ class WorkTimeCard extends StatefulWidget {
   const WorkTimeCard({
     super.key,
     required this.now,
-    required this.days,
-    required this.detail,
-    this.goal,
-    this.dayStartMinutes = 0,
+    required this.time,
+    required this.day,
     this.refresh = 0,
   });
 
   final DateTime now;
 
-  /// The days from [from] up to [to], split by [by].
-  final Future<List<WorkDayTime>> Function(
-    DateTime from,
-    DateTime to,
-    WorkSplit by,
-  )
-  days;
+  /// The time of the work days from [from] up to (not with) [to]
+  /// (`CatalogueReader.workTime`).
+  final Future<WorkTime> Function(DateTime from, DateTime to) time;
 
-  /// One day opened.
-  final Future<WorkDayDetail> Function(DateTime day, WorkSplit by) detail;
-
-  /// The day's goal (a setting); null draws no goal line.
-  final Duration? goal;
-
-  /// When the working day starts: where the opened day's strip begins.
-  final int dayStartMinutes;
+  /// One work day in full (`CatalogueReader.workDay`).
+  final Future<WorkDayDetail> Function(DateTime day) day;
 
   /// Bumped when the document changed: the card reads again.
   final int refresh;
@@ -136,11 +141,11 @@ class WorkTimeCard extends StatefulWidget {
 
 class _WorkTimeCardState extends State<WorkTimeCard> {
   var _look = WorkTimeLook.bars;
-  var _split = WorkSplit.stage;
+  var _split = WorkTimeBy.stage;
   var _span = WorkSpan.week;
   late DateTime _at = widget.now;
   DateTime? _picked;
-  List<WorkDayTime> _days = const [];
+  WorkTime? _time;
   WorkDayDetail? _detail;
   int _asked = 0;
 
@@ -161,14 +166,36 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
   Future<void> _load() async {
     final ask = ++_asked;
     final (from, to) = _range;
-    final days = await widget.days(from, to, _split);
+    final time = await widget.time(from, to);
     final picked = _picked;
-    final detail = picked == null ? null : await widget.detail(picked, _split);
+    // Noon: inside the work day whatever hour it starts at.
+    final detail = picked == null
+        ? null
+        : await widget.day(DateTime(picked.year, picked.month, picked.day, 12));
     if (!mounted || ask != _asked) return;
     setState(() {
-      _days = days;
+      _time = time;
       _detail = detail;
     });
+  }
+
+  /// The days as the bars and the calendar take them: each day's parts
+  /// in the legend's order, named and coloured for the split.
+  List<_Day> get _days {
+    final time = _time;
+    if (time == null) return const [];
+    return [
+      for (final d in time.days)
+        _Day(chartDay(d.day), DayKind.values.byName(d.kind.name), [
+          for (final p in time.parts(d, _split))
+            (
+              key: p.key.id,
+              name: workKeyName(p.key, _split),
+              color: workKeyColor(p.key, _split),
+              time: p.worked,
+            ),
+        ]),
+    ];
   }
 
   void _set(VoidCallback change) {
@@ -187,8 +214,10 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final (from, to) = _range;
-    final total = _days.fold(Duration.zero, (a, d) => a + _sum(d.shares));
-    final worked = _days.where((d) => _sum(d.shares) > Duration.zero).length;
+    final days = _days;
+    final goal = _time?.goal;
+    final total = _time?.total ?? Duration.zero;
+    final worked = days.where((d) => d.shares.isNotEmpty).length;
     final average = worked == 0
         ? null
         : Duration(seconds: total.inSeconds ~/ worked);
@@ -213,13 +242,14 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
                   ),
                 ),
               ),
-              for (final s in WorkSplit.values)
+              for (final s in WorkTimeBy.values)
                 ToolbarButton(
                   key: Key('wt-split-${s.name}'),
                   label: s.word.t,
                   icon: s.icon,
                   selected: s == _split,
-                  onTap: () => _set(() => _split = s),
+                  // Every split came with the read: no reading again.
+                  onTap: () => setState(() => _split = s),
                 ),
               const SizedBox(width: 8),
               for (final l in WorkTimeLook.values)
@@ -297,7 +327,7 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
                   formatWorked(average),
                   mark: _LineMark(c.muted, dashed: true),
                 ),
-              if (widget.goal case final g?)
+              if (goal case final g?)
                 _Figure(
                   S.wtGoal.t,
                   formatWorked(g),
@@ -312,30 +342,25 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
                     span: _span,
                     from: from,
                     to: to,
-                    days: _days,
+                    days: days,
                     today: chartDay(widget.now),
                     picked: picked,
                     average: _span == WorkSpan.year ? null : average,
-                    goal: _span == WorkSpan.year ? null : widget.goal,
+                    goal: _span == WorkSpan.year ? null : goal,
                     onPick: _span == WorkSpan.year ? null : _pick,
                   )
                 : _Calendar(
                     from: from,
                     to: to,
-                    days: _days,
+                    days: days,
                     today: chartDay(widget.now),
                     picked: picked,
-                    goal: widget.goal,
+                    goal: goal,
                     onPick: _pick,
                   ),
           ),
           if (picked != null)
-            if (_detail case final d?)
-              WorkDayOpened(
-                day: picked,
-                detail: d,
-                dayStartMinutes: widget.dayStartMinutes,
-              ),
+            if (_detail case final d?) WorkDayOpened(detail: d, by: _split),
         ],
       ),
     );
@@ -449,7 +474,7 @@ class _Bars extends StatelessWidget {
   final WorkSpan span;
   final DateTime from;
   final DateTime to;
-  final List<WorkDayTime> days;
+  final List<_Day> days;
   final DateTime today;
   final DateTime? picked;
   final Duration? average;
@@ -459,7 +484,7 @@ class _Bars extends StatelessWidget {
   /// The columns: a day each, or a month each over a year.
   List<_Column> _columns() {
     if (span != WorkSpan.year) {
-      final by = {for (final d in days) chartDay(d.day): d};
+      final by = {for (final d in days) d.day: d};
       return [
         for (
           var d = chartDay(from);
@@ -487,7 +512,7 @@ class _Bars extends StatelessWidget {
           top: '$m',
           shares: [
             for (final d in days)
-              if (d.day.toLocal().month == m) ...d.shares,
+              if (d.day.month == m) ...d.shares,
           ],
         ),
     ];
@@ -531,6 +556,16 @@ class _Bars extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A day of the card: [chartDay]'s date, its kind, its parts.
+@immutable
+class _Day {
+  const _Day(this.day, this.kind, this.shares);
+
+  final DateTime day;
+  final DayKind kind;
+  final List<WorkShare> shares;
 }
 
 @immutable
@@ -735,7 +770,7 @@ class _Calendar extends StatelessWidget {
 
   final DateTime from;
   final DateTime to;
-  final List<WorkDayTime> days;
+  final List<_Day> days;
   final DateTime today;
   final DateTime? picked;
   final Duration? goal;
@@ -950,18 +985,12 @@ class _CalendarPainter extends CustomPainter {
 
 /// A day opened under the bars or the calendar (the one widget both
 /// use): its date and time, when the timer ran through the day, then
-/// each card's time.
+/// each card's time — coloured and named by what the time is split [by].
 class WorkDayOpened extends StatelessWidget {
-  const WorkDayOpened({
-    super.key,
-    required this.day,
-    required this.detail,
-    required this.dayStartMinutes,
-  });
+  const WorkDayOpened({super.key, required this.detail, required this.by});
 
-  final DateTime day;
   final WorkDayDetail detail;
-  final int dayStartMinutes;
+  final WorkTimeBy by;
 
   static String _clock(DateTime t) {
     final l = t.toLocal();
@@ -969,11 +998,21 @@ class WorkDayOpened extends StatelessWidget {
         '${l.minute.toString().padLeft(2, '0')}';
   }
 
+  /// A stretch as its split's key: the name and colour its card goes by.
+  WorkTimeKey _keyOf(WorkStretch s) => WorkTimeKey(
+    workStretchKey(s, by),
+    switch (by) {
+          WorkTimeBy.stage => s.stageName,
+          WorkTimeBy.work => s.workTitle,
+          WorkTimeBy.client => s.clientName,
+        } ??
+        '',
+    color: by == WorkTimeBy.stage ? null : s.clientColor,
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final colors = {for (final x in detail.cards) x.share.key: x.share.color};
-    final total = _sum(detail.cards.map((x) => x.share));
     return DecoratedBox(
       key: const Key('wt-day'),
       decoration: BoxDecoration(
@@ -989,12 +1028,12 @@ class WorkDayOpened extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    formatDate(day),
+                    formatDate(detail.day),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
                 Text(
-                  formatWorked(total),
+                  formatWorked(detail.total),
                   key: const Key('wt-day-total'),
                   style: const TextStyle(
                     fontSize: 14,
@@ -1008,10 +1047,12 @@ class WorkDayOpened extends StatelessWidget {
               child: CustomPaint(
                 painter: _FlowPainter(
                   base: DefaultTextStyle.of(context).style,
-                  day: chartDay(day),
-                  startMinutes: dayStartMinutes,
-                  stretches: detail.stretches,
-                  colors: colors,
+                  start: detail.start,
+                  end: detail.end,
+                  blocks: [
+                    for (final s in detail.stretches)
+                      (s.start, s.end, workKeyColor(_keyOf(s), by)),
+                  ],
                   ground: c.panelAlt,
                   ink: c.muted,
                 ),
@@ -1023,7 +1064,7 @@ class WorkDayOpened extends StatelessWidget {
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: x.share.color,
+                      color: workKeyColor(_keyOf(x.first), by),
                       border: Border.all(color: barInk.withValues(alpha: 0.3)),
                       borderRadius: BorderRadius.circular(2),
                     ),
@@ -1031,7 +1072,7 @@ class WorkDayOpened extends StatelessWidget {
                   ),
                   Flexible(
                     child: Text(
-                      x.share.name,
+                      workKeyName(_keyOf(x.first), by),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700),
@@ -1039,7 +1080,13 @@ class WorkDayOpened extends StatelessWidget {
                   ),
                   Expanded(
                     child: Text(
-                      x.title,
+                      [
+                        if (by != WorkTimeBy.work) ?x.first.workTitle,
+                        ?x.first.episodeNumber,
+                        ?x.first.unitLabel,
+                        if (by != WorkTimeBy.stage)
+                          if (x.first.stageName case final st?) stageText(st),
+                      ].join(' '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: c.muted),
@@ -1050,7 +1097,7 @@ class WorkDayOpened extends StatelessWidget {
                     child: Text(
                       [
                         for (final s in detail.stretches)
-                          if (s.key == x.share.key)
+                          if (s.card == x.card)
                             '${_clock(s.start)}–${_clock(s.end)}',
                       ].join(' · '),
                       maxLines: 1,
@@ -1059,7 +1106,7 @@ class WorkDayOpened extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    formatWorked(x.share.time),
+                    formatWorked(x.worked),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -1076,36 +1123,32 @@ class WorkDayOpened extends StatelessWidget {
 class _FlowPainter extends CustomPainter {
   _FlowPainter({
     required this.base,
-    required this.day,
-    required this.startMinutes,
-    required this.stretches,
-    required this.colors,
+    required this.start,
+    required this.end,
+    required this.blocks,
     required this.ground,
     required this.ink,
   });
 
   final TextStyle base;
-  final DateTime day;
-  final int startMinutes;
-  final List<WorkStretch> stretches;
-  final Map<String, Color> colors;
+
+  /// The work day, start to end.
+  final DateTime start;
+  final DateTime end;
+  final List<(DateTime, DateTime, Color)> blocks;
   final Color ground;
   final Color ink;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final start = DateTime(
-      day.year,
-      day.month,
-      day.day,
-    ).add(Duration(minutes: startMinutes));
+    final whole = end.difference(start).inSeconds;
     double x(DateTime t) =>
-        (t.toLocal().difference(start).inSeconds / 86400).clamp(0.0, 1.0) *
-        size.width;
-    const strip = Rect.fromLTRB(0, 4, 0, 18);
+        (t.difference(start).inSeconds / whole).clamp(0.0, 1.0) * size.width;
+    const top = 4.0;
+    const bottom = 18.0;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTRB(0, strip.top, size.width, strip.bottom),
+        Rect.fromLTRB(0, top, size.width, bottom),
         const Radius.circular(3),
       ),
       Paint()..color = ground,
@@ -1114,18 +1157,18 @@ class _FlowPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.8
       ..color = barInk.withValues(alpha: 0.35);
-    for (final s in stretches) {
-      final r = Rect.fromLTRB(x(s.start), strip.top, x(s.end), strip.bottom);
+    for (final (from, to, color) in blocks) {
+      final r = Rect.fromLTRB(x(from), top, x(to), bottom);
       canvas
-        ..drawRect(r, Paint()..color = colors[s.key] ?? ink)
+        ..drawRect(r, Paint()..color = color)
         ..drawRect(r, edge);
     }
+    final first = start.toLocal();
     for (var h = 0; h <= 24; h += 4) {
       final at = size.width * h / 24;
-      final hour = ((startMinutes ~/ 60) + h) % 24;
       final t = TextPainter(
         text: TextSpan(
-          text: '$hour',
+          text: '${(first.hour + h) % 24}',
           style: base.copyWith(fontSize: 10, color: ink),
         ),
         textDirection: TextDirection.ltr,
@@ -1139,8 +1182,8 @@ class _FlowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FlowPainter old) =>
-      old.stretches != stretches ||
-      old.day != day ||
-      old.startMinutes != startMinutes ||
+      !listEquals(old.blocks, blocks) ||
+      old.start != start ||
+      old.end != end ||
       old.ground != ground;
 }

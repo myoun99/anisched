@@ -501,6 +501,7 @@ enum S {
   wtTotal('Total', '合計', '합계', 'Total', '合计'),
   wtAvg('Daily average', '1日平均', '하루 평균', 'Moyenne par jour', '日均'),
   wtGoal('Goal', '目標', '목표', 'Objectif', '目标'),
+  wtNone('No card', 'カードなし', '카드 없음', 'Sans carte', '无卡片'),
   bYear('Year', '年', '년', 'Année', '年'),
   kPerCut('Time per cut', 'cut あたり', 'cut 당 시간', 'Temps par cut', '每 cut 用时'),
   kHourly('Hourly', '時給換算', '시급 환산', 'Taux horaire', '折合时薪'),

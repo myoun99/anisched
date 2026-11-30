@@ -1,94 +1,61 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:anisched/src/models/progress.dart';
+import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/format.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
-import 'package:anisched/src/ui/views/chart.dart';
 import 'package:anisched/src/ui/views/work_time_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../tool/capture/capture_test.dart' show loadFonts;
+import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
-const _green = Color(0xFFB5FDB0);
-const _cream = Color(0xFFFFFDF7);
-const _violet = Color(0xFFD1BAF7);
+/// The example catalogue with the timer run on it: Monday to Friday
+/// 09:00–12:00 on one card, and Friday 12:30–14:00 on another.
+(CatalogueStore, PartGroup, PartGroup) timed() {
+  final store = sampleCatalogue(now);
+  final timer = WorkTimerStore(store.db, clock: () => now);
+  final groups = store.partGroups();
+  final a = groups.first;
+  final b = groups.firstWhere((g) => g.stageName != a.stageName);
+  for (var d = 23; d <= 27; d++) {
+    timer.addInterval(
+      taskId: a.tasks.first.id,
+      start: DateTime(2026, 11, d, 9),
+      stop: DateTime(2026, 11, d, 12),
+    );
+  }
+  timer.addInterval(
+    taskId: b.tasks.first.id,
+    start: DateTime(2026, 11, 27, 12, 30),
+    stop: DateTime(2026, 11, 27, 14),
+  );
+  return (store, a, b);
+}
 
-/// Every day but Sundays: 3h of one share, 1h30 of another (the names
-/// by what the time is split by).
-Future<List<WorkDayTime>> days(
-  DateTime from,
-  DateTime to,
-  WorkSplit by,
-) async => [
-  for (var d = from; d.isBefore(to); d = DateTime(d.year, d.month, d.day + 1))
-    (
-      day: d,
-      kind: d.weekday == DateTime.sunday ? DayKind.rest : DayKind.plain,
-      shares: d.weekday == DateTime.sunday || d.isAfter(now)
-          ? const <WorkShare>[]
-          : [
-              (
-                key: 'a',
-                name: '${by.name}-A',
-                color: _green,
-                time: const Duration(hours: 3),
-              ),
-              (
-                key: 'b',
-                name: '${by.name}-B',
-                color: _cream,
-                time: const Duration(hours: 1, minutes: 30),
-              ),
-            ],
-    ),
-];
-
-Future<WorkDayDetail> detail(DateTime day, WorkSplit by) async => (
-  stretches: [
-    (
-      start: DateTime(day.year, day.month, day.day, 9, 10),
-      end: DateTime(day.year, day.month, day.day, 12, 10),
-      key: 'a',
-    ),
-    (
-      start: DateTime(day.year, day.month, day.day, 22),
-      end: DateTime(day.year, day.month, day.day, 23, 30),
-      key: 'b',
-    ),
-  ],
-  cards: [
-    (
-      share: (
-        key: 'a',
-        name: '${by.name}-A',
-        color: _green,
-        time: const Duration(hours: 3),
-      ),
-      title: '별빛 정류장 #07 A파트',
-    ),
-    (
-      share: (
-        key: 'b',
-        name: '${by.name}-B',
-        color: _violet,
-        time: const Duration(hours: 1, minutes: 30),
-      ),
-      title: '여름 끝에서 MV',
-    ),
-  ],
-);
-
-Future<void> pumpCard(WidgetTester t, Size size, {Duration? goal}) async {
+Future<(CatalogueStore, PartGroup, PartGroup)> pumpCard(
+  WidgetTester t,
+  Size size, {
+  int? goalMinutes,
+}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
+  final (store, a, b) = timed();
+  store.settings.dailyGoalMinutes = goalMinutes;
+  final reader = SyncCatalogueReader(store);
   await t.pumpWidget(
     MaterialApp(
+      // A card of its own each time (it keeps what it read).
+      key: UniqueKey(),
       theme: AppTheme.light(),
       home: Scaffold(
         body: SingleChildScrollView(
@@ -98,10 +65,8 @@ Future<void> pumpCard(WidgetTester t, Size size, {Duration? goal}) async {
               padding: const EdgeInsets.all(12),
               child: WorkTimeCard(
                 now: now,
-                days: days,
-                detail: detail,
-                goal: goal,
-                dayStartMinutes: 300,
+                time: (from, to) => reader.workTime(from: from, to: to),
+                day: (day) => reader.workDay(day: day),
               ),
             ),
           ),
@@ -110,27 +75,28 @@ Future<void> pumpCard(WidgetTester t, Size size, {Duration? goal}) async {
     ),
   );
   await t.pumpAndSettle();
+  return (store, a, b);
 }
 
 String range(WidgetTester t) =>
     t.widget<Text>(find.byKey(const Key('wt-range'))).data!;
 
+/// The middle of the bars' column for Friday the 27th (the fifth).
+Offset friday(WidgetTester t) {
+  final bars = t.getRect(find.byKey(const Key('wt-bars')));
+  return Offset(bars.left + 26 + (bars.width - 26) / 7 * 4.5, bars.center.dy);
+}
+
 void main() {
   testWidgets('a week of bars: total and average; a bar opens its day, the '
       'same day shuts it', (t) async {
-    await pumpCard(t, const Size(390, 844));
-    // 11/23 (Mon) – 11/29: five days worked up to the 27th.
+    final (_, a, b) = await pumpCard(t, const Size(390, 844));
+    // 11/23 (Mon) – 11/29: five days worked, 16h30 in all.
     expect(range(t), '11/23 – 11/29');
-    expect(find.text('22시간 30분'), findsOneWidget);
-    expect(find.text('4시간 30분'), findsOneWidget);
+    expect(find.text('16시간 30분'), findsOneWidget);
+    expect(find.text('3시간 18분'), findsOneWidget);
     expect(find.byKey(const Key('wt-day')), findsNothing);
-    final bars = t.getRect(find.byKey(const Key('wt-bars')));
-    // The fifth column: Friday the 27th.
-    final friday = Offset(
-      bars.left + 26 + (bars.width - 26) / 7 * 4.5,
-      bars.center.dy,
-    );
-    await t.tapAt(friday);
+    await t.tapAt(friday(t));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('wt-day')), findsOneWidget);
     expect(find.text(formatDate(DateTime(2026, 11, 27))), findsOneWidget);
@@ -138,9 +104,16 @@ void main() {
       t.widget<Text>(find.byKey(const Key('wt-day-total'))).data,
       '4시간 30분',
     );
-    expect(find.text('stage-A'), findsOneWidget);
-    expect(find.textContaining('09:10–12:10'), findsOneWidget);
-    await t.tapAt(friday);
+    final day = find.byKey(const Key('wt-day'));
+    for (final g in [a, b]) {
+      expect(
+        find.descendant(of: day, matching: find.text(stageText(g.stageName))),
+        findsOneWidget,
+      );
+    }
+    expect(find.textContaining('09:00–12:00'), findsOneWidget);
+    expect(find.textContaining('12:30–14:00'), findsOneWidget);
+    await t.tapAt(friday(t));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('wt-day')), findsNothing);
     expect(t.takeException(), isNull);
@@ -148,16 +121,17 @@ void main() {
 
   testWidgets('the split and the look are switched by icons; the opened day '
       'follows the split', (t) async {
-    await pumpCard(t, const Size(390, 844));
-    final bars = t.getRect(find.byKey(const Key('wt-bars')));
-    await t.tapAt(
-      Offset(bars.left + 26 + (bars.width - 26) / 7 * 4.5, bars.center.dy),
+    final (_, a, _) = await pumpCard(t, const Size(390, 844));
+    await t.tapAt(friday(t));
+    await t.pumpAndSettle();
+    final day = find.byKey(const Key('wt-day'));
+    await t.tap(find.byKey(const Key('wt-split-work')));
+    await t.pumpAndSettle();
+    // A row a card: both of that day's are the one work's.
+    expect(
+      find.descendant(of: day, matching: find.text(a.workTitle)),
+      findsWidgets,
     );
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('wt-split-client')));
-    await t.pumpAndSettle();
-    expect(find.text('client-A'), findsOneWidget);
-    expect(find.text('stage-A'), findsNothing);
     // The calendar keeps the day opened: the one widget under both.
     await t.tap(find.byKey(const Key('wt-look-calendar')));
     await t.pumpAndSettle();
@@ -172,6 +146,7 @@ void main() {
     await t.tap(find.byKey(const Key('wt-back')));
     await t.pumpAndSettle();
     expect(range(t), '11/16 – 11/22');
+    expect(find.text('0분'), findsOneWidget, reason: 'nothing that week');
     await t.tap(find.byKey(const Key('wt-span-month')));
     await t.pumpAndSettle();
     expect(range(t), '2026/11');
@@ -181,21 +156,25 @@ void main() {
     await t.tap(find.byKey(const Key('wt-span-year')));
     await t.pumpAndSettle();
     expect(range(t), '2026');
+    expect(find.text('16시간 30분'), findsOneWidget);
     // A month's calendar: a cell picked opens its day.
     await t.tap(find.byKey(const Key('wt-span-month')));
     await t.tap(find.byKey(const Key('wt-look-calendar')));
     await t.pumpAndSettle();
     final cal = t.getRect(find.byKey(const Key('wt-calendar')));
-    await t.tapAt(Offset(cal.left + cal.width / 7 * 1.5, cal.top + 16 + 20));
+    // The second week's Tuesday: a day whatever weekday the month starts on.
+    await t.tapAt(Offset(cal.left + cal.width / 7 * 1.5, cal.top + 16 + 60));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('wt-day')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('a goal is a figure and a line of its own', (t) async {
+  testWidgets('the goal of the settings is a figure and a line of its own', (
+    t,
+  ) async {
     await pumpCard(t, const Size(390, 844));
     expect(find.text('목표'), findsNothing);
-    await pumpCard(t, const Size(390, 844), goal: const Duration(hours: 6));
+    await pumpCard(t, const Size(390, 844), goalMinutes: 360);
     expect(find.text('목표'), findsOneWidget);
     expect(find.text('6시간'), findsOneWidget);
   });
@@ -210,11 +189,8 @@ void main() {
         Size(390, 844),
         Size(1280, 800),
       ]) {
-        await pumpCard(t, size, goal: const Duration(hours: 6));
-        final bars = t.getRect(find.byKey(const Key('wt-bars')));
-        await t.tapAt(
-          Offset(bars.left + 26 + (bars.width - 26) / 7 * 4.5, bars.center.dy),
-        );
+        await pumpCard(t, size, goalMinutes: 360);
+        await t.tapAt(friday(t));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull, reason: '${lang.name} $size');
       }
@@ -231,17 +207,11 @@ void main() {
       ('calendar-year-desktop', const Size(1280, 800), true, 'year'),
     ]) {
       testWidgets('shot $name', (t) async {
-        await pumpCard(t, size, goal: const Duration(hours: 6));
+        await pumpCard(t, size, goalMinutes: 360);
         await t.tap(find.byKey(Key('wt-span-$span')));
         await t.pumpAndSettle();
         if (!calendar && span == 'week') {
-          final bars = t.getRect(find.byKey(const Key('wt-bars')));
-          await t.tapAt(
-            Offset(
-              bars.left + 26 + (bars.width - 26) / 7 * 4.5,
-              bars.center.dy,
-            ),
-          );
+          await t.tapAt(friday(t));
         }
         if (calendar) await t.tap(find.byKey(const Key('wt-look-calendar')));
         await t.pumpAndSettle();

@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../sliding_row.dart';
 import '../widgets.dart';
 import 'stats_tree.dart';
+import 'work_time_card.dart';
 import '../fit_text.dart';
 import '../client_chip.dart';
 
@@ -299,6 +300,15 @@ class _StatsViewState extends State<StatsView> {
             ],
           ),
         _doneCard(context, s),
+        // Time drawn a day (유저 2026-11-30): its own week, month or year,
+        // apart from the tab's range.
+        if (widget.reader case final r?)
+          WorkTimeCard(
+            now: widget.now,
+            time: (from, to) => r.workTime(from: from, to: to),
+            day: (day) => r.workDay(day: day),
+            refresh: widget.refresh,
+          ),
         Wrap(
           spacing: gap,
           runSpacing: gap,
