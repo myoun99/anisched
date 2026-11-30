@@ -437,6 +437,8 @@ enum S {
   lenMonths('{n}mo', '{n}か月', '{n}개월', '{n} mois', '{n}个月'),
   lenWeeks('{n}w', '{n}週', '{n}주', '{n} sem', '{n}周'),
   lenDays('{n}d', '{n}日', '{n}일', '{n} j', '{n}天'),
+  lenHours('{n}h', '{n}時間', '{n}시간', '{n} h', '{n}小时'),
+  lenMinutes('{n}m', '{n}分', '{n}분', '{n} min', '{n}分'),
   skippedN('{n} skipped', '{n}件スキップ', '{n}개 건너뜀', '{n} ignorés', '跳过 {n} 个'),
   stage('Stage', '工程', '공정', 'Étape', '工序'),
   schedule('Schedule', '日程', '일정', 'Calendrier', '日程'),
