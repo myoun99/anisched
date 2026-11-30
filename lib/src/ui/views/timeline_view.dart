@@ -12,6 +12,7 @@ import '../format.dart';
 import '../selection.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../client_chip.dart';
 import '../kept.dart';
 import 'chart.dart';
 import '../event_editor.dart';
@@ -588,34 +589,43 @@ class _TimelineLabel extends StatelessWidget {
                 ),
               ),
             ),
+          // A work with a colour wears it as a band beside its name; the
+          // band's room is kept for one without, so names line up.
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FitText.rich(
-                  tooltip: false,
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '${g.workTitle} ${g.episodeNumber} ',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(
-                        text: stages,
-                        style: TextStyle(color: c.muted),
-                      ),
-                    ],
-                  ),
-                  style: const TextStyle(fontSize: 13),
-                ),
-                if (partCutsLine(g).isNotEmpty)
-                  FitText(
-                    partCutsLine(g),
+            child: ColorBand(
+              color: switch (g.workColor) {
+                final argb? => Color(argb),
+                null => null,
+              },
+              gap: 4,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FitText.rich(
                     tooltip: false,
-                    style: TextStyle(fontSize: 11, color: c.muted),
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${g.workTitle} ${g.episodeNumber} ',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        TextSpan(
+                          text: stages,
+                          style: TextStyle(color: c.muted),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(fontSize: 13),
                   ),
-              ],
+                  if (partCutsLine(g).isNotEmpty)
+                    FitText(
+                      partCutsLine(g),
+                      tooltip: false,
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                ],
+              ),
             ),
           ),
           // Two lines: days left (to the production deadline) over cuts

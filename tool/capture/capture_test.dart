@@ -21,6 +21,7 @@ import 'package:anisched/src/ui/document_trouble.dart';
 import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/hold.dart';
 import 'package:anisched/src/ui/pick_field.dart';
+import 'package:anisched/src/ui/palette.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/views/chart.dart';
@@ -200,6 +201,10 @@ final scenarios = <String, (AppView, Scenario)>{
     },
   ),
   'settings': (AppView.settings, (t, size) async {}),
+  // Colours worn as bands (유저 2026-11-30): a client's chip, and a work
+  // given a colour beside its name — in the list and the schedule chart.
+  'bands-list': (AppView.list, (t, size) async {}),
+  'bands-timeline': (AppView.timeline, (t, size) async {}),
   // The work-time card in the statistics tab, on the example's timer
   // records: a day of the week pressed, the card brought into sight.
   'stats-time': (
@@ -857,6 +862,12 @@ void main() {
           );
           // As the app runs: every write can be undone (↶ ↷ shown).
           UndoHistory.attach(store.db);
+          if (base.startsWith('bands')) {
+            final works = store.works();
+            store
+              ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
+              ..setWorkColor(works[1].id, colorPresets[1].toARGB32());
+          }
           if (base == 'holds') prepareHolds(store);
           if (base == 'archived-shown') {
             final g = store.partGroups()[1];

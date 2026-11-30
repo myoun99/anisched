@@ -550,7 +550,7 @@ class _StatsViewState extends State<StatsView> {
           _BarRow(
             label: x.label ?? '—',
             lead: switch (widget.clients[x.key]) {
-              final t? => ClientChip(t),
+              final t? => ColorChip.of(t),
               null => null,
             },
             value: [
@@ -787,8 +787,9 @@ class _BarRows extends StatelessWidget {
 
   final List<_BarRow> rows;
 
-  /// A client's chip around its name: padding, border, square, gap.
-  static const _chipExtra = 29.0;
+  /// A chip around its name: its line, the colour band and its gap, the
+  /// padding after.
+  static const _chipExtra = 2 + ColorBand.width + 5 + 6;
 
   /// The least a bar is drawn.
   static const _minBar = 48.0;

@@ -345,7 +345,7 @@ class _CatalogueBrowserState extends State<CatalogueBrowser> {
       BrowseLevel.client => switch (widget.clientOf(g)) {
         final tag? => Align(
           alignment: Alignment.centerLeft,
-          child: ClientChip(tag),
+          child: ColorChip.of(tag),
         ),
         null => FitText(g.clientName ?? S.noClient.t),
       },
