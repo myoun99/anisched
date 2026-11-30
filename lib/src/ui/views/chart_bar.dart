@@ -471,12 +471,15 @@ class _ChartBarState extends State<ChartBar> {
                 ),
         ),
         if (lengthOut)
-          // Just past the bar's right end, whatever its width.
+          // Just past the bar's right end, whatever its width, as wide
+          // as its own words.
           Positioned.fill(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FractionalTranslation(
-                translation: const Offset(1, 0),
+            child: FractionalTranslation(
+              translation: const Offset(1, 0),
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 0,
+                maxWidth: double.infinity,
                 child: Padding(
                   padding: const EdgeInsets.only(left: 3),
                   child: Text(

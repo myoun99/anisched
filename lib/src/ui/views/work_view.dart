@@ -158,6 +158,7 @@ class _WorkViewState extends State<WorkView> {
                     ? const SizedBox.shrink()
                     : span != ChartPeriod.running
                     ? PeriodStack(
+                        labelWidth: _labelWidth,
                         span: span,
                         current: widget.now,
                         first: span == ChartPeriod.year

@@ -202,6 +202,7 @@ class _TimelineViewState extends State<TimelineView> {
               valueListenable: chartPeriod,
               builder: (context, span, _) => span != ChartPeriod.running
                   ? PeriodStack(
+                      labelWidth: _labelWidth,
                       span: span,
                       current: widget.now,
                       first: _first(span),

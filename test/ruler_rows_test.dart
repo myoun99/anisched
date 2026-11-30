@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/band.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -130,8 +131,8 @@ void main() {
     await t.pump();
     final nov = find.byKey(const Key('month-2026-11'));
     final dec = find.byKey(const Key('month-2026-12'));
-    expect(t.getBottomLeft(nov).dy, t.getTopLeft(dec).dy, reason: 'no gap');
-    final box = t.widget<DecoratedBox>(nov);
+    expect(bandEdges(t, nov).bottom, bandEdges(t, dec).top, reason: 'no gap');
+    final box = t.widget<DecoratedSliver>(nov);
     final border = (box.decoration as BoxDecoration).border! as Border;
     expect(border.bottom.width, 1);
     expect(border.top, BorderSide.none);
@@ -154,13 +155,13 @@ void main() {
     final oct = find.byKey(const Key('month-2026-10'));
     expect(oct, findsOneWidget);
     expect(
-      t.getTopLeft(oct).dy,
-      lessThan(t.getTopLeft(find.byKey(const Key('month-2026-11'))).dy),
+      bandEdges(t, oct).top,
+      lessThan(bandEdges(t, find.byKey(const Key('month-2026-11'))).top),
     );
     // The line stays first, to shut them again.
     expect(
       t.getTopLeft(find.byKey(const Key('period-past'))).dy,
-      lessThan(t.getTopLeft(oct).dy),
+      lessThan(bandEdges(t, oct).top),
     );
   });
 }
