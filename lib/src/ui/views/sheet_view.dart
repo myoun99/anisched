@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../instant.dart';
 
 import '../../controllers/unit_bundles.dart';
-import '../format.dart';
 import '../kept.dart';
 import '../palette.dart';
 import '../../core/size_class.dart';
@@ -162,7 +161,6 @@ class _SheetViewState extends State<SheetView> {
       DateTime(now.year, now.month, now.day, now.hour, now.minute),
       widget.dayStartMinutes,
       appLang.value,
-      episodeStyle.value,
     ];
   }
 

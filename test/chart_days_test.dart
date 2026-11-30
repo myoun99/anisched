@@ -152,4 +152,20 @@ void main() {
     expect(find.byKey(const Key('event-delete')), findsOneWidget);
     expect(t.widget<Switch>(find.byKey(const Key('event-rest'))).value, isTrue);
   });
+
+  // The same days marked are the same ChartDays (every load makes a new
+  // one): grounds are not repainted, a band's rows not rebuilt.
+  test('ChartDays are equal by what they mark', () {
+    ChartDays days({int rest = DateTime.sunday, int off = 3, String h = 'x'}) =>
+        ChartDays(
+          restWeekdays: {rest},
+          daysOff: [DaysOff(DateTime(2026, 12, off))],
+          holidays: {DateTime.utc(2026, 12, 25): h},
+        );
+    expect(days(), days());
+    expect(days().hashCode, days().hashCode);
+    expect(days(rest: DateTime.monday), isNot(days()));
+    expect(days(off: 4), isNot(days()));
+    expect(days(h: 'y'), isNot(days()));
+  });
 }
