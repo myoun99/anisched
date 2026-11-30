@@ -60,6 +60,32 @@ class LaneLayout {
   /// How many bars run on each day that has any, oldest first.
   final List<({DateTime day, int count})> busyDays;
 
+  /// The same bars on the same lanes, with the same marks (the busy days
+  /// follow from the bars).
+  bool sameAs(LaneLayout o) {
+    if (identical(this, o)) return true;
+    if (lanes != o.lanes ||
+        spans.length != o.spans.length ||
+        pinned.length != o.pinned.length ||
+        overlapping.length != o.overlapping.length ||
+        !pinned.containsAll(o.pinned) ||
+        !overlapping.containsAll(o.overlapping)) {
+      return false;
+    }
+    for (var i = 0; i < spans.length; i++) {
+      final a = spans[i];
+      final b = o.spans[i];
+      if (a.key != b.key ||
+          a.group != b.group ||
+          a.start != b.start ||
+          a.end != b.end ||
+          laneOf[a.key] != o.laneOf[b.key]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Lanes actually used (may exceed [lanes]).
   int get usedLanes => laneOf.values.fold(0, (a, l) => l + 1 > a ? l + 1 : a);
 

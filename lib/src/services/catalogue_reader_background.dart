@@ -117,8 +117,17 @@ class BackgroundCatalogueReader implements CatalogueReader {
   /// between ([ReadMemo], stamped by the write generation).
   final _memo = ReadMemo();
 
-  Future<T> _kept<T>(String key, _Query query) =>
-      _memo.remember(key, _generation, _clock(), () => _ask<T>(query));
+  Future<T> _kept<T>(
+    String key,
+    _Query query, {
+    T Function(T fresh, T previous)? reuse,
+  }) => _memo.remember(
+    key,
+    _generation,
+    _clock(),
+    () => _ask<T>(query),
+    reuse: reuse,
+  );
 
   Future<T> _ask<T>(_Query query) async {
     for (var attempt = 0; ; attempt++) {
@@ -349,6 +358,7 @@ class BackgroundCatalogueReader implements CatalogueReader {
       includeArchived: includeArchived,
       basis: basis,
     ),
+    reuse: (fresh, previous) => fresh.reusing(previous),
   );
 
   @override

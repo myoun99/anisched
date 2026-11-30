@@ -29,6 +29,35 @@ class ScheduleBoard {
 
   /// `CatalogueStore.stagePaces`.
   final List<StagePace> paces;
+
+  /// This board with what [previous] already held given back as
+  /// [previous]'s own objects (유저 2026-11-30: after a write only the
+  /// changed cards are new): each card and each card's signals that show
+  /// the same ([PartGroup.sameAs], [GroupSignals.sameAs]), and the lanes
+  /// when no bar moved ([LaneLayout.sameAs]). A view then skips whatever
+  /// is `identical` to what it drew.
+  ScheduleBoard reusing(ScheduleBoard previous) {
+    final cards = {for (final g in previous.groups) g.key: g};
+    return ScheduleBoard(
+      groups: [
+        for (final g in groups)
+          switch (cards[g.key]) {
+            final old? when old.sameAs(g) => old,
+            _ => g,
+          },
+      ],
+      signals: {
+        for (final MapEntry(:key, :value) in signals.entries)
+          key: switch (previous.signals[key]) {
+            final old? when old.sameAs(value) => old,
+            _ => value,
+          },
+      },
+      layout: previous.layout.sameAs(layout) ? previous.layout : layout,
+      unplaced: unplaced,
+      paces: paces,
+    );
+  }
 }
 
 /// One card due soon on the dashboard: its production deadline within the

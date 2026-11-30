@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:anisched/src/models/catalogue.dart';
+import 'package:anisched/src/models/dashboard.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/models/stats.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
@@ -312,6 +313,72 @@ void main() {
         expect(opened.groups, isEmpty);
       },
     );
+
+    test('after a write the cards that show the same come back as the '
+        'same objects; the changed card is new', () async {
+      final other = store.addPart(ep, 'C');
+      store
+        ..addCut(ep, 'C7', partId: other)
+        ..addTasksForPart(other, lo)
+        ..setPartPlan(
+          part,
+          lo,
+          start: now,
+          end: now.add(const Duration(days: 1)),
+        );
+      final reader = await openReader();
+      final before = await reader.board();
+      PartGroup card(ScheduleBoard b, int p) =>
+          b.groups.singleWhere((g) => g.partId == p);
+
+      store.setStatus(card(before, other).tasks.single.id, TaskStatus.retake);
+      final after = await reader.board();
+      expect(identical(after, before), isFalse);
+      expect(identical(card(after, part), card(before, part)), isTrue);
+      expect(identical(card(after, other), card(before, other)), isFalse);
+      expect(card(after, other).status, TaskStatus.retake);
+      final keyB = card(before, part).key;
+      expect(identical(after.signals[keyB], before.signals[keyB]), isTrue);
+      // No bar moved: the lanes are the ones drawn.
+      expect(identical(after.layout, before.layout), isTrue);
+
+      // A bar moved: new lanes, and that card is new.
+      store.setPartPlan(
+        part,
+        lo,
+        start: now.add(const Duration(days: 3)),
+        end: now.add(const Duration(days: 4)),
+      );
+      final moved = await reader.board();
+      expect(identical(moved.layout, after.layout), isFalse);
+      expect(identical(card(moved, part), card(after, part)), isFalse);
+      expect(identical(card(moved, other), card(after, other)), isTrue);
+      // What it gives is still what the store reads.
+      expect(describe(moved.groups), describe(store.partGroups()));
+    });
+
+    test('TaskRow.sameAs compares every field of the row', () {
+      final src = File('lib/src/models/progress.dart').readAsStringSync();
+      final row = src.substring(
+        src.indexOf('class TaskRow {'),
+        src.indexOf('extension TaskStatusRules'),
+      );
+      final fields = RegExp(
+        r'^  final [^;=]*?(\w+);',
+        multiLine: true,
+      ).allMatches(row).map((m) => m[1]!).toSet();
+      expect(fields.length, greaterThan(45));
+      final same = row.substring(row.indexOf('bool sameAs(TaskRow o)'));
+      final body = same.substring(0, same.indexOf(';'));
+      expect(
+        [
+          for (final f in fields)
+            if (!body.contains('o.$f')) f,
+        ],
+        isEmpty,
+        reason: 'fields TaskRow.sameAs leaves out',
+      );
+    });
 
     test('the dashboard and the statistics tree too', () async {
       final reader = await openReader();

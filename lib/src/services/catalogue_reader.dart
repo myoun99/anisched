@@ -185,19 +185,25 @@ class ReadMemo {
   final _answers =
       <String, ({int stamp, int minute, Future<Object?> answer})>{};
 
+  /// With [reuse], a new answer to a question answered before is passed
+  /// through it with the answer before — to hand back the parts that did
+  /// not change as the same objects.
   Future<T> remember<T>(
     String key,
     int stamp,
     DateTime now,
-    Future<T> Function() read,
-  ) {
+    Future<T> Function() read, {
+    T Function(T fresh, T previous)? reuse,
+  }) {
     final minute = now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;
     final kept = _answers.remove(key);
     if (kept != null && kept.stamp == stamp && kept.minute == minute) {
       _answers[key] = kept; // asked last
       return kept.answer.then((v) => v as T);
     }
-    final answer = read();
+    final answer = kept == null || reuse == null
+        ? read()
+        : _reusing(read(), kept.answer, reuse);
     final entry = (stamp: stamp, minute: minute, answer: answer);
     _answers[key] = entry;
     if (_answers.length > capacity) _answers.remove(_answers.keys.first);
@@ -211,6 +217,21 @@ class ReadMemo {
       ),
     );
     return answer;
+  }
+
+  static Future<T> _reusing<T>(
+    Future<T> read,
+    Future<Object?> before,
+    T Function(T fresh, T previous) reuse,
+  ) async {
+    final fresh = await read;
+    final Object? previous;
+    try {
+      previous = await before;
+    } on Object {
+      return fresh;
+    }
+    return previous is T ? reuse(fresh, previous) : fresh;
   }
 
   void clear() => _answers.clear();
@@ -241,10 +262,20 @@ class SyncCatalogueReader implements CatalogueReader {
   final ReadMemo? _memo;
   bool _closed = false;
 
-  Future<T> _kept<T>(String key, T Function() read) {
+  Future<T> _kept<T>(
+    String key,
+    T Function() read, {
+    T Function(T fresh, T previous)? reuse,
+  }) {
     final memo = _memo;
     if (memo == null || _closed) return _run(read);
-    return memo.remember(key, store.revision, store.clock(), () => _run(read));
+    return memo.remember(
+      key,
+      store.revision,
+      store.clock(),
+      () => _run(read),
+      reuse: reuse,
+    );
   }
 
   Future<T> _run<T>(T Function() read) {
@@ -439,6 +470,7 @@ class SyncCatalogueReader implements CatalogueReader {
       includeArchived: includeArchived,
       basis: basis,
     ),
+    reuse: (fresh, previous) => fresh.reusing(previous),
   );
 
   @override
