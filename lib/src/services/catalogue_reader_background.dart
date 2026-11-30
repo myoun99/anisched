@@ -326,6 +326,21 @@ class BackgroundCatalogueReader implements CatalogueReader {
       _ask((s) => s.numberStyles());
 
   @override
+  Future<ScheduleBoard> board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  }) => _ask(
+    (s) => s.board(
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+      basis: basis,
+    ),
+  );
+
+  @override
   Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
     CalendarBasis basis = CalendarBasis.work,
   }) => _ask((s) => s.calendarLayout(basis: basis));

@@ -1,7 +1,35 @@
 import 'holidays.dart';
+import 'lanes.dart';
 import 'progress.dart';
 import 'stats.dart';
 import 'work_interval.dart';
+
+/// What the schedule tabs show, read in one go (유저 2026-11-30: lighter
+/// — the cards, their signals and the calendar's lanes each read every
+/// task; here they share one read).
+class ScheduleBoard {
+  const ScheduleBoard({
+    required this.groups,
+    required this.signals,
+    required this.layout,
+    required this.unplaced,
+    required this.paces,
+  });
+
+  /// The cards (`CatalogueStore.partGroups` with the same flags).
+  final List<PartGroup> groups;
+
+  /// Each card's signals, by key (`CatalogueStore.signals`).
+  final Map<String, GroupSignals> signals;
+
+  /// The calendar's lanes over the open cards
+  /// (`CatalogueStore.calendarLayout`), and the cards it could not place.
+  final LaneLayout layout;
+  final List<String> unplaced;
+
+  /// `CatalogueStore.stagePaces`.
+  final List<StagePace> paces;
+}
 
 /// One card due soon on the dashboard: its production deadline within the
 /// window (or past), what is left and what today asks.

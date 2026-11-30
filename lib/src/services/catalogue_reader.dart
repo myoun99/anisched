@@ -103,6 +103,15 @@ abstract interface class CatalogueReader {
   Future<List<CutRow>> cuts(int episodeId, {bool includeArchived = false});
   Future<List<ClientRow>> clients();
 
+  /// See [CatalogueStore.board]: the cards, signals, lanes and paces in
+  /// one round trip and one read.
+  Future<ScheduleBoard> board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  });
+
   /// See [CatalogueStore.calendarLayout].
   Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
     CalendarBasis basis = CalendarBasis.work,
@@ -355,6 +364,21 @@ class SyncCatalogueReader implements CatalogueReader {
     required DateTime from,
     required DateTime to,
   }) => _run(() => store.cardEvents(from: from, to: to));
+
+  @override
+  Future<ScheduleBoard> board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  }) => _run(
+    () => store.board(
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+      basis: basis,
+    ),
+  );
 
   @override
   Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
