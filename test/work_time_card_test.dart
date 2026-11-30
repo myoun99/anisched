@@ -250,6 +250,47 @@ void main() {
     expect(workTimeDay.value, isNull, reason: 'taken');
   });
 
+  // The goal is set in the settings, by 「하루 시작」: a few usual
+  // lengths, half an hour either way, or none.
+  testWidgets('the day\'s goal is set in the settings', (t) async {
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final (store, _, _) = timed();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.settings,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(store.settings.dailyGoalMinutes, isNull);
+    Future<void> press(String key) async {
+      await t.ensureVisible(find.byKey(Key(key)));
+      await t.tap(find.byKey(Key(key)));
+      await t.pumpAndSettle();
+    }
+
+    await press('goal-6');
+    expect(store.settings.dailyGoalMinutes, 360);
+    expect(find.text('하루 목표  6시간'), findsOneWidget);
+    await press('goal-more');
+    expect(store.settings.dailyGoalMinutes, 390);
+    expect(find.text('하루 목표  6시간 30분'), findsOneWidget);
+    await press('goal-less');
+    await press('goal-less');
+    expect(store.settings.dailyGoalMinutes, 330);
+    await press('goal-none');
+    expect(store.settings.dailyGoalMinutes, isNull);
+    expect(find.text('하루 목표'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   // Every language, the narrowest phone to a desktop: nothing overflows.
   for (final lang in Lang.values) {
     testWidgets('fits in ${lang.name} at every width', (t) async {
