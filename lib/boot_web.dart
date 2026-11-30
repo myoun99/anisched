@@ -17,7 +17,7 @@ Future<Booted> boot() async {
   UndoHistory.attach(db);
   return (
     db: db,
-    reader: SyncCatalogueReader(CatalogueStore(db)),
+    reader: SyncCatalogueReader(CatalogueStore(db), remember: true),
     session: BrowserDocumentSession(
       writer: db,
       read: takePickedDocument,
