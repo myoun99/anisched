@@ -31,6 +31,7 @@ class DashboardView extends StatefulWidget {
     this.refresh = 0,
     this.clientOf,
     this.onOpen,
+    this.onWorked,
   });
 
   final DateTime now;
@@ -47,6 +48,9 @@ class DashboardView extends StatefulWidget {
 
   /// A due card tapped: the list opens it.
   final ValueChanged<PartGroup>? onOpen;
+
+  /// Today's work time pressed.
+  final VoidCallback? onWorked;
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -157,24 +161,39 @@ class _DashboardViewState extends State<DashboardView> {
           ),
         ])
           Expanded(
-            child: Panel(
-              key: Key(key),
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: _tile(
-                context,
-                icon,
-                value,
-                label,
-                // Under today's ask, small: what the estimate plans.
-                note: key == 'dash-ask' && d.todayPlan.isNotEmpty
-                    ? '${S.dashPlanned.t} ${_cuts(planned)}'
-                    : null,
+            // Today's time opens the day in the statistics' work-time
+            // card (유저 2026-11-30).
+            child: _tap(
+              key == 'dash-worked' ? widget.onWorked : null,
+              Panel(
+                key: Key(key),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: _tile(
+                  context,
+                  icon,
+                  value,
+                  label,
+                  // Under today's ask, small: what the estimate plans.
+                  note: key == 'dash-ask' && d.todayPlan.isNotEmpty
+                      ? '${S.dashPlanned.t} ${_cuts(planned)}'
+                      : null,
+                ),
               ),
             ),
           ),
       ],
     );
   }
+
+  /// [child] pressed runs [onTap], when there is one.
+  static Widget _tap(VoidCallback? onTap, Widget child) => onTap == null
+      ? child
+      : InkWell(
+          key: const Key('dash-worked-open'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: child,
+        );
 
   /// 3, or 2.5: a count of cuts as the dashboard writes it.
   static String _cuts(double n) =>
