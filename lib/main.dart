@@ -52,13 +52,16 @@ Future<Widget> _start() async {
     });
   }
   // The charts' month view, as this device last left it.
-  chartMonthView.value = device.monthView;
-  chartMonthView.addListener(() => device.monthView = chartMonthView.value);
-  // Its past months open or shut, likewise.
-  chartPastMonthsOpen.value = device.pastMonthsOpen;
-  chartPastMonthsOpen.addListener(
-    () => device.pastMonthsOpen = chartPastMonthsOpen.value,
+  // The charts' span (running, months, years), as this device last left
+  // it; the stored flag says months or not until the settings hold the
+  // span itself.
+  chartSpan.value = device.monthView ? ChartSpan.month : ChartSpan.running;
+  chartSpan.addListener(
+    () => device.monthView = chartSpan.value == ChartSpan.month,
   );
+  // Their past bands open or shut, likewise.
+  chartPastOpen.value = device.pastMonthsOpen;
+  chartPastOpen.addListener(() => device.pastMonthsOpen = chartPastOpen.value);
   // The statistics as summary or table, as this device last left them.
   statsAsTable.value = device.statsDetail;
   statsAsTable.addListener(() => device.statsDetail = statsAsTable.value);

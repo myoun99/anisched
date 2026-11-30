@@ -392,7 +392,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r10-month-timeline': (
     AppView.timeline,
     (t, size) async {
-      chartMonthView.value = true;
+      chartSpan.value = ChartSpan.month;
       await t.pump();
       await t.pump();
     },
@@ -400,7 +400,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r10-month-work': (
     AppView.work,
     (t, size) async {
-      chartMonthView.value = true;
+      chartSpan.value = ChartSpan.month;
       await t.pump();
       await t.pump();
     },
@@ -592,7 +592,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'month-corner': (
     AppView.timeline,
     (t, size) async {
-      chartMonthView.value = true;
+      chartSpan.value = ChartSpan.month;
       await t.pump();
     },
   ),
@@ -792,14 +792,14 @@ void main() {
       for (final MapEntry(key: label, value: size) in sizes.entries) {
         testWidgets('$name $label', (t) async {
           Folds.cutsInDetails.value = false;
-          chartMonthView.value = false;
+          chartSpan.value = ChartSpan.running;
           statsAsTable.value = false;
           for (final r in rulerRows.values) {
             r.value = defaultRulerRows;
           }
           Folds.dueRounds.value = false;
           chartView.value = const ChartView();
-          chartMonthView.value = false;
+          chartSpan.value = ChartSpan.running;
           appLang.value = Lang.ko;
           addTearDown(() => appLang.value = Lang.ko);
           // A scenario that only switches the language does so up front.

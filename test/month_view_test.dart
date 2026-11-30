@@ -13,7 +13,7 @@ Future<void> pumpView(WidgetTester t, AppView view) async {
   t.view.physicalSize = const Size(1280, 1600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  addTearDown(() => chartMonthView.value = false);
+  addTearDown(() => chartSpan.value = ChartSpan.running);
   chartView.value = const ChartView();
   final store = sampleCatalogue(now);
   await t.pumpWidget(
@@ -43,7 +43,7 @@ void main() {
   ) async {
     await pumpView(t, AppView.timeline);
     expect(find.byKey(const Key('month-stack')), findsNothing);
-    await t.tap(find.byKey(const Key('chart-month')));
+    await t.tap(find.byKey(const Key('chart-span-month')));
     await t.pump();
     expect(find.byKey(const Key('month-stack')), findsOneWidget);
     // No zoom in the month view.
@@ -88,14 +88,14 @@ void main() {
     );
     expect(novRows.evaluate().length, greaterThan(decRows.evaluate().length));
     // And back.
-    await t.tap(find.byKey(const Key('chart-month')));
+    await t.tap(find.byKey(const Key('chart-span-running')));
     await t.pump();
     expect(find.byKey(const Key('month-stack')), findsNothing);
   });
 
   testWidgets('the work tab has the month view too', (t) async {
     await pumpView(t, AppView.work);
-    await t.tap(find.byKey(const Key('chart-month')));
+    await t.tap(find.byKey(const Key('chart-span-month')));
     await t.pump();
     expect(find.byKey(const Key('month-2026-11')), findsOneWidget);
     expect(

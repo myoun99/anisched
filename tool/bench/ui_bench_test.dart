@@ -63,7 +63,7 @@ Future<CatalogueStore> pumpApp(
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
-  chartMonthView.value = false;
+  chartSpan.value = ChartSpan.running;
   final store = bigCatalogue(copies);
   final sw = Stopwatch()..start();
   await t.pumpWidget(
@@ -235,10 +235,10 @@ void main() {
   });
 
   testWidgets('month view', (t) async {
-    chartMonthView.value = true;
-    addTearDown(() => chartMonthView.value = false);
+    chartSpan.value = ChartSpan.month;
+    addTearDown(() => chartSpan.value = ChartSpan.running);
     await pumpApp(t, AppView.timeline);
-    chartMonthView.value = true;
+    chartSpan.value = ChartSpan.month;
     await t.pump();
     final stack = find.byKey(const Key('month-stack'));
     expect(stack, findsOneWidget);
