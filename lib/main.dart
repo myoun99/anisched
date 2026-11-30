@@ -54,6 +54,11 @@ Future<Widget> _start() async {
   // The charts' month view, as this device last left it.
   chartMonthView.value = device.monthView;
   chartMonthView.addListener(() => device.monthView = chartMonthView.value);
+  // Its past months open or shut, likewise.
+  chartPastMonthsOpen.value = device.pastMonthsOpen;
+  chartPastMonthsOpen.addListener(
+    () => device.pastMonthsOpen = chartPastMonthsOpen.value,
+  );
   // The statistics as summary or table, as this device last left them.
   statsAsTable.value = device.statsDetail;
   statsAsTable.addListener(() => device.statsDetail = statsAsTable.value);
