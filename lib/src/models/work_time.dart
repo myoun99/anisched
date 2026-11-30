@@ -36,12 +36,22 @@ class WorkTimeKey {
   final Duration total;
 }
 
+/// What a day is besides a working day — the charts' rule (`DayKind`
+/// there): the user's own day off wins over a public holiday, a holiday
+/// over a rest weekday.
+enum WorkDayKind { plain, rest, off, holiday }
+
 /// One work day (a local date; it runs from the day-start setting to the
 /// next day's) and its time in each split, by [WorkTimeKey.id].
 class WorkTimeDay {
-  WorkTimeDay(this.day);
+  WorkTimeDay(this.day, {this.kind = WorkDayKind.plain, this.holiday});
 
   final DateTime day;
+
+  /// A rest weekday, a day off or a public holiday (when the document
+  /// shows holidays), with the holiday's name.
+  final WorkDayKind kind;
+  final String? holiday;
   Duration total = Duration.zero;
   final Map<WorkTimeBy, Map<String, Duration>> _by = {
     for (final b in WorkTimeBy.values) b: {},
@@ -73,6 +83,20 @@ class WorkTime {
   final Duration? goal;
 
   List<WorkTimeKey> keys(WorkTimeBy by) => allKeys[by]!;
+
+  /// [day]'s parts by [by], in the order of [keys] (most time over the
+  /// range first — a stacked bar keeps its order from day to day), each
+  /// with its key (name, colour) and the day's time.
+  List<({WorkTimeKey key, Duration worked})> parts(
+    WorkTimeDay day,
+    WorkTimeBy by,
+  ) {
+    final split = day.split(by);
+    return [
+      for (final k in keys(by))
+        if (split[k.id] case final worked?) (key: k, worked: worked),
+    ];
+  }
 
   Duration get total => days.fold(Duration.zero, (a, d) => a + d.total);
 }

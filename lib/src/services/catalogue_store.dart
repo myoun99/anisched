@@ -1652,13 +1652,34 @@ ORDER BY i.started_at, i.id;''',
     to = DateTime(to.year, to.month, to.day);
     final dayStart = settings.dayStartMinutes;
     final shift = Duration(minutes: dayStart);
+    // What each day is, by the charts' rule: off > holiday > rest weekday.
+    final rest = settings.restWeekdays;
+    final off = {
+      for (final e in restDays(from: from))
+        DateTime(e.date.year, e.date.month, e.date.day),
+    };
+    final holidayOf = {
+      if (settings.showHolidays)
+        for (final hd in holidays(from: from, to: to))
+          DateTime(hd.date.year, hd.date.month, hd.date.day): hd.name,
+    };
     final days = <DateTime, WorkTimeDay>{};
     for (
       var d = from;
       d.isBefore(to);
       d = DateTime(d.year, d.month, d.day + 1)
     ) {
-      days[d] = WorkTimeDay(d);
+      days[d] = WorkTimeDay(
+        d,
+        kind: off.contains(d)
+            ? WorkDayKind.off
+            : holidayOf.containsKey(d)
+            ? WorkDayKind.holiday
+            : rest.contains(d.weekday)
+            ? WorkDayKind.rest
+            : WorkDayKind.plain,
+        holiday: holidayOf[d],
+      );
     }
     final keys = {
       for (final by in WorkTimeBy.values)
