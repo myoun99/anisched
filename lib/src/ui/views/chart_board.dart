@@ -119,7 +119,11 @@ class ChartBoard extends StatefulWidget {
   final Widget Function(BuildContext context, int row) label;
 
   /// The row's bars ([ChartBar]s) over the date area.
-  final List<Widget> Function(BuildContext context, int row, ChartWindow window)
+  final List<Widget> Function(
+    BuildContext context,
+    int row,
+    ValueListenable<ChartWindow> window,
+  )
   bars;
 
   /// Keeps a row's identity (needed with [onReorder]).
@@ -178,19 +182,18 @@ class _ChartBoardState extends State<ChartBoard> {
             width: widget.labelWidth,
             child: ColoredBox(color: c.panel, child: widget.label(context, i)),
           ),
+          // The bars follow the window by layout: a scroll of the dates
+          // rebuilds no row.
           Expanded(
-            child: ValueListenableBuilder<ChartWindow>(
-              valueListenable: widget.window,
-              builder: (context, window, _) => DaySlide(
-                window: window,
-                slide: _slide,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (tint != null) ColoredBox(color: tint),
-                    ...widget.bars(context, i, window),
-                  ],
-                ),
+            child: DaySlide(
+              window: widget.window,
+              slide: _slide,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (tint != null) ColoredBox(color: tint),
+                  ...widget.bars(context, i, widget.window),
+                ],
               ),
             ),
           ),
@@ -226,7 +229,7 @@ class _ChartBoardState extends State<ChartBoard> {
       child: ValueListenableBuilder<ChartWindow>(
         valueListenable: widget.window,
         builder: (context, window, _) => DaySlide(
-          window: window,
+          window: widget.window,
           slide: _slide,
           child: _DayLayers(
             window: window,
@@ -311,7 +314,7 @@ class _ChartBoardState extends State<ChartBoard> {
                     child: ValueListenableBuilder<ChartWindow>(
                       valueListenable: widget.window,
                       builder: (context, window, _) => DaySlide(
-                        window: window,
+                        window: widget.window,
                         slide: _slide,
                         child: ValueListenableBuilder<RulerRows>(
                           valueListenable: widget.ruler ?? _defaultRows,

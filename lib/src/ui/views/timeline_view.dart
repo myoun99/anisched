@@ -354,7 +354,7 @@ class _TimelineViewState extends State<TimelineView> {
   List<Widget> _bars(
     BuildContext context,
     PartGroup g,
-    ChartWindow window, {
+    ValueListenable<ChartWindow> window, {
     bool stage = false,
     bool events = true,
     ({int track, int of})? track,
@@ -461,23 +461,32 @@ class EventMark extends StatelessWidget {
                 ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 1,
-              children: [
-                Icon(Icons.flag, size: 10, color: ink),
-                Flexible(
-                  child: FitText(
-                    event.title,
-                    tooltip: false,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: ink,
+            // The flag, then the title in what is left; a cell narrower
+            // than the flag (a year's band) clips it, never overflows.
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Icon(Icons.flag, size: 10, color: ink),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 11),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FitText(
+                        event.title,
+                        tooltip: false,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: ink,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

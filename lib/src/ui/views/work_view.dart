@@ -562,7 +562,7 @@ class _WorkViewState extends State<WorkView> {
 
   Widget _bar(
     Span s,
-    ChartWindow window,
+    ValueListenable<ChartWindow> window,
     Set<String> overflow,
     Color red, [
     ({int track, int of})? track,
