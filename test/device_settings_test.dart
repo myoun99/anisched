@@ -25,21 +25,33 @@ void main() {
     expect(loadDeviceSettings(tmp.path).language, LanguageChoice.device);
   });
 
-  test('the month view, past months and stats detail choices are kept, off '
-      'by default', () {
+  test('the chart period, past periods and stats detail are kept, off by '
+      'default; an older file\'s month toggle reads as the month view', () {
     final s = loadDeviceSettings(tmp.path);
     expect(
-      (s.monthView, s.statsDetail, s.pastMonthsOpen),
-      (false, false, false),
+      (s.chartPeriod, s.statsDetail, s.pastPeriodsOpen),
+      (ChartPeriod.running, false, false),
     );
     s
-      ..monthView = true
+      ..chartPeriod = ChartPeriod.year
       ..statsDetail = true
-      ..pastMonthsOpen = true;
-    expect(loadDeviceSettings(tmp.path).monthView, isTrue);
-    expect(loadDeviceSettings(tmp.path).statsDetail, isTrue);
-    expect(loadDeviceSettings(tmp.path).pastMonthsOpen, isTrue);
-    expect(loadDeviceSettings(tmp.path).themeMode, ThemeChoice.system);
+      ..pastPeriodsOpen = true;
+    final again = loadDeviceSettings(tmp.path);
+    expect(
+      (again.chartPeriod, again.statsDetail, again.pastPeriodsOpen),
+      (ChartPeriod.year, true, true),
+    );
+    expect(again.themeMode, ThemeChoice.system);
+
+    final old = DeviceSettings.fromJson(
+      '{"monthView": true, "pastMonthsOpen": true}',
+      (_) {},
+    );
+    expect((old.chartPeriod, old.pastPeriodsOpen), (ChartPeriod.month, true));
+    expect(
+      DeviceSettings.fromJson('{"chartPeriod": "decade"}', (_) {}).chartPeriod,
+      ChartPeriod.running,
+    );
   });
 
   test('shortcuts: platform defaults, a choice kept, back to default', () {
