@@ -118,6 +118,7 @@ void main() {
       title: '작품',
       currency: 'JPY',
       clientId: null,
+      color: null,
       inUse: false,
     ));
     expect(store.clients(), isEmpty);

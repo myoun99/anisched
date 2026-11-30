@@ -405,7 +405,7 @@
   보기 전환은 다시 읽지 않음. `days[i].total` · `days[i].split(by)`(키 → Duration) · `keys(by)`(`WorkTimeKey`: id · label · color · total, 시간 많은 순) · `total` · `goal`.
   키 id: `stage:<공정 이름>` · `work:<id>` · `client:<id>` · `none`(작업 없는 타이머 시간, 거래처 기준에선 거래처 없는 작품도).
   날마다 `kind`(`WorkDayKind` plain · rest · off · holiday — 차트 `DayKind` 와 같은 규칙: 쉬는 날 > 공휴일 > 쉬는 요일, 공휴일은 문서가 보일 때만) · `holiday`(이름).
-  쌓는 막대용 `workTime.parts(day, by)` → `[(key, worked)]`(범례 순서 그대로). 작품 색 필드는 없음(거래처 색만 실림 — 작품 색은 유저 결정 전).
+  쌓는 막대용 `workTime.parts(day, by)` → `[(key, worked)]`(범례 순서 그대로). 작품 키의 `color` = 작품 색 → 없으면 그 작품 거래처 색 → 없으면 null(UI 배정) — 아래 「작품 색」.
 - 하루 경계 = 설정 「하루 시작」(`dayRange` — 대시보드 「오늘」과 같은 함수). 그 시각을 넘는 구간은 `splitByWorkDay` 로 날짜마다 쪼갬.
   작업일의 이름 = **시작한 날짜**(토 02:00 은 금요일 작업일) — 쉬는 날 · 공휴일의 날짜와 같은 달력 날짜라 그대로 맞춰 씀.
   합 = `stats(from, to).total.worked`(테스트). 도는 타이머는 지금까지.
@@ -413,6 +413,14 @@
   공정 · 작품 · 화 · 거래처·색), `cards`(카드별 합, 많은 순 · 작업 없는 시간은 맨 뒤 `card: null`), `total`.
 - 하루 목표: 문서 설정 `daily_goal_minutes`(`settings.dailyGoalMinutes`, 분 · 기본 없음 · null 로 지움) — 「하루 시작」과 같은 곳(일의 규칙 = 문서). undo 는 다른 쓰기와 같이.
 - 리더: `reader.workTime` · `reader.workDay` — 답 기억(`ReadMemo`) 대상. 12개월 · 구간 5천 = 98ms(벤치), 하루 = 1ms.
+
+## 작품 색 (v27, 유저 2026-11-30)
+
+- `works.color`(ARGB, null = 안 정함 — 정해도 되고 안 정해도 됨). 회사 색과 같은 길.
+- 쓰기: `createWork(..., color:)` · `setWorkColor(workId, color)`(null = 지움). **불투명 ARGB 만**(`0xFF000000`–`0xFFFFFFFF`), 아니면 `ArgumentError`. 실행 취소 한 단계.
+- 읽기: `works()`/`searchWorks` 행(`WorkRow.color`) · `TaskRow.workColor` · `PartGroup.workColor` · `StatsFact`/`StatsNode.workColor`(작품 층부터 아래, 거래처 층은 null) · `WorkStretch.workColor`.
+  어디서나 `clientColor` 는 그대로 따로 실림 — 무엇을 쓸지는 화면이 고름.
+- 작업 시간만 합쳐서 줌: `keys(WorkTimeBy.work)` 의 `color` = 작품 색 ?? 거래처 색 ?? null.
 
 ## 신 (v26, 유저 2026-11-29)
 
