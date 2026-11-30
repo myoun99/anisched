@@ -380,6 +380,7 @@ class _TimelineViewState extends State<TimelineView> {
           color: stageColor(g.stageName),
           textColor: barInk,
           stage: stageText(g.stageName),
+          hint: barHint(g, start, end),
           track: track?.track ?? 0,
           tracks: track?.of ?? 1,
           faded: handed || (g.waiting > 0 && g.inHand == 0),

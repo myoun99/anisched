@@ -587,6 +587,7 @@ class _WorkViewState extends State<WorkView> {
       textColor: barInk,
       outline: over ? red : null,
       stage: g == null ? null : stageText(g.stageName),
+      hint: g == null ? null : barHint(g, s.start, s.end),
       track: track?.track ?? 0,
       tracks: track?.of ?? 1,
       label: label,

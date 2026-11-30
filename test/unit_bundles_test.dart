@@ -259,6 +259,13 @@ void main() {
       find.descendant(of: b, matching: find.byKey(const Key('bar-face'))),
     );
     expect(fa.overlaps(fb), isFalse, reason: 'one above the other');
+    // A thin track still says its length (유저 2026-11-30: never left out).
+    for (final bar in [a, b]) {
+      expect(
+        find.descendant(of: bar, matching: find.byKey(const Key('bar-length'))),
+        findsOneWidget,
+      );
+    }
 
     // Apart again: the whole row each.
     s.setPartSchedule(

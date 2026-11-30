@@ -87,6 +87,7 @@ class ChartBar extends StatefulWidget {
     required this.color,
     this.stage,
     this.label,
+    this.hint,
     this.track = 0,
     this.tracks = 1,
     this.textColor,
@@ -120,6 +121,11 @@ class ChartBar extends StatefulWidget {
 
   /// More words after [stage].
   final String? label;
+
+  /// The bar's whole words (stage, card, count, dates, length), shown
+  /// whenever a mouse rests on it — cut or not (유저 2026-11-30). Hover
+  /// only: a touch's long press stays the bar's own.
+  final String? hint;
 
   /// Its track of [tracks] when bars sharing the row overlap ([rowTracks]):
   /// the row's height is shared, the bar thinner; 1 track is the whole row.
@@ -248,7 +254,7 @@ class _ChartBarState extends State<ChartBar> {
                       TextSpan(text: widget.stage == null ? l : '  $l'),
                   ],
                 ),
-                tooltip: widget.wrapBody == null,
+                tooltip: widget.wrapBody == null && widget.hint == null,
                 // A thin track's words a little smaller, still there.
                 style: TextStyle(
                   fontSize: widget.tracks > 1 ? 9.5 : 11,
@@ -297,17 +303,21 @@ class _ChartBarState extends State<ChartBar> {
     final h = widget.height;
     final third = widget.tracks > 1 ? h / 2 : BarGrip.height;
     const r = Radius.circular(4);
-    // Its length in the bottom right corner (2주2일; none for one day),
-    // only on a whole-row bar with room beside the start grip: the
-    // stage and its words come first.
-    final length = widget.tracks > 1
-        ? null
-        : spanLengthText(widget.start, widget.end);
+    // Its length (「2주 2일」; none for one day) always shows (유저
+    // 2026-11-30: after the stage, before the other words): in the
+    // bottom right corner of a whole-row bar, at the right end of a thin
+    // track, and beside the bar on its right when the bar is shorter
+    // than the words.
+    final length = spanLengthText(widget.start, widget.end);
     const lengthStyle = TextStyle(fontSize: 9, height: 1);
-    final lengthFits =
+    final lengthWidth = length == null
+        ? 0.0
+        : widestText(context, [length], lengthStyle) + 6;
+    final thin = widget.tracks > 1;
+    final lengthIn =
         length != null &&
-        widestText(context, [length], lengthStyle) + 6 <=
-            span - (startEnd == null ? 0 : grip);
+        lengthWidth <= span - (thin ? 2 * grip : (startEnd == null ? 0 : grip));
+    final lengthOut = length != null && !lengthIn && !cutEnd;
     final coloured = DecoratedBox(
       key: const Key('bar-face'),
       decoration: BoxDecoration(
@@ -327,19 +337,20 @@ class _ChartBarState extends State<ChartBar> {
         children: [
           Padding(
             padding: EdgeInsets.only(
-              left: widget.tracks > 1 && (startEnd != null || move != null)
-                  ? grip
-                  : 0,
+              left: thin && (startEnd != null || move != null) ? grip : 0,
+              // A thin track's length sits at its right end: the words
+              // stop before it.
+              right: thin && lengthIn ? lengthWidth : 0,
             ),
             child: _face(label: span >= BarGrip.minLabel),
           ),
-          if (lengthFits)
+          if (lengthIn)
             Positioned(
-              right: 3,
-              bottom: 1,
-              height: third,
+              right: thin && endEnd != null ? grip + 1 : 3,
+              bottom: thin ? 0 : 1,
+              height: thin ? h : third,
               child: Align(
-                alignment: Alignment.bottomRight,
+                alignment: thin ? Alignment.centerRight : Alignment.bottomRight,
                 child: Text(
                   length,
                   key: const Key('bar-length'),
@@ -376,10 +387,19 @@ class _ChartBarState extends State<ChartBar> {
         ],
       ),
     );
-    final bar = Opacity(
+    final face = Opacity(
       opacity: _edge != null ? 0.4 : (widget.faded ? 0.35 : 1),
       child: coloured,
     );
+    final bar = widget.hint == null
+        ? face
+        : Tooltip(
+            key: const Key('bar-hint'),
+            message: widget.hint,
+            triggerMode: TooltipTriggerMode.manual,
+            waitDuration: const Duration(milliseconds: 350),
+            child: face,
+          );
     final x0 = from;
     final press = widget.onLongPressDay;
     return Stack(
@@ -408,6 +428,26 @@ class _ChartBarState extends State<ChartBar> {
                   child: bar,
                 ),
         ),
+        if (lengthOut)
+          Positioned(
+            left: x0 + span + 3,
+            top:
+                ChartBoard.barTop +
+                widget.track * (widget.height + ChartBar.trackGap),
+            height: widget.height,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                length,
+                key: const Key('bar-length'),
+                maxLines: 1,
+                softWrap: false,
+                style: lengthStyle.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
