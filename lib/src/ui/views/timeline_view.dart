@@ -174,7 +174,7 @@ class _TimelineViewState extends State<TimelineView> {
         builder: (context, w, _) => ZoomDrag(days: w.shown),
       ),
     ],
-    const ChartSpanPicker(),
+    const ChartPeriodPicker(),
     const RulerRowsButton(tab: RulerTab.timeline),
   ];
 
@@ -190,17 +190,17 @@ class _TimelineViewState extends State<TimelineView> {
           // The tools in one row at the right, wrapped onto a second
           // when they do not fit — in both views, on every screen
           // (유저 2026-11-29).
-          ValueListenableBuilder<ChartSpan>(
-            valueListenable: chartSpan,
+          ValueListenableBuilder<ChartPeriod>(
+            valueListenable: chartPeriod,
             builder: (context, span, _) => ViewToolbar(
               basis: _basis,
-              children: _tools(band: span != ChartSpan.running),
+              children: _tools(band: span != ChartPeriod.running),
             ),
           ),
           Expanded(
-            child: ValueListenableBuilder<ChartSpan>(
-              valueListenable: chartSpan,
-              builder: (context, span, _) => span != ChartSpan.running
+            child: ValueListenableBuilder<ChartPeriod>(
+              valueListenable: chartPeriod,
+              builder: (context, span, _) => span != ChartPeriod.running
                   ? PeriodStack(
                       span: span,
                       current: widget.now,
@@ -239,7 +239,7 @@ class _TimelineViewState extends State<TimelineView> {
     BuildContext context,
     ValueListenable<ChartWindow> window,
     List<_Row> rows, {
-    ChartSpan? band,
+    ChartPeriod? band,
   }) => ChartBoard(
     window: window,
     // A band names its month or year in the corner, not in the ruler.
@@ -336,7 +336,7 @@ class _TimelineViewState extends State<TimelineView> {
 
   /// The banded views run from last month (last year) to the last
   /// deadline's band (at least two months on).
-  DateTime _first(ChartSpan span) => span == ChartSpan.year
+  DateTime _first(ChartPeriod span) => span == ChartPeriod.year
       ? DateTime(widget.now.year - 1)
       : DateTime(widget.now.year, widget.now.month - 1);
 

@@ -63,7 +63,7 @@ Future<CatalogueStore> pumpApp(
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
-  chartSpan.value = ChartSpan.running;
+  chartPeriod.value = ChartPeriod.running;
   final store = bigCatalogue(copies);
   final sw = Stopwatch()..start();
   await t.pumpWidget(
@@ -235,10 +235,10 @@ void main() {
   });
 
   testWidgets('month view', (t) async {
-    chartSpan.value = ChartSpan.month;
-    addTearDown(() => chartSpan.value = ChartSpan.running);
+    chartPeriod.value = ChartPeriod.month;
+    addTearDown(() => chartPeriod.value = ChartPeriod.running);
     await pumpApp(t, AppView.timeline);
-    chartSpan.value = ChartSpan.month;
+    chartPeriod.value = ChartPeriod.month;
     await t.pump();
     final stack = find.byKey(const Key('month-stack'));
     expect(stack, findsOneWidget);
@@ -256,9 +256,9 @@ void main() {
   // The year view (유저 2026-11-30): a band a year, every row with work
   // in it — the heaviest band there is.
   testWidgets('year view', (t) async {
-    addTearDown(() => chartSpan.value = ChartSpan.running);
+    addTearDown(() => chartPeriod.value = ChartPeriod.running);
     await pumpApp(t, AppView.timeline);
-    chartSpan.value = ChartSpan.year;
+    chartPeriod.value = ChartPeriod.year;
     await t.pump();
     final stack = find.byKey(const Key('year-stack'));
     expect(stack, findsOneWidget);
@@ -267,7 +267,7 @@ void main() {
       await t.pump();
     });
     await measure(t, 'years: open and shut the span', 6, (i) async {
-      chartSpan.value = i.isEven ? ChartSpan.month : ChartSpan.year;
+      chartPeriod.value = i.isEven ? ChartPeriod.month : ChartPeriod.year;
       await t.pump();
     });
   });

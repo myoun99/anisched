@@ -63,6 +63,17 @@ Map<String, List<String>> defaultShortcuts({required bool apple}) => apple
         ShortcutAction.fileSaveAs: ['Ctrl+Shift+S'],
       };
 
+/// What span the calendar charts show (유저 2026-11-30: a year view
+/// joins): the usual running days from today, a month, or a year.
+enum ChartPeriod {
+  running,
+  month,
+  year;
+
+  static ChartPeriod parse(Object? v) =>
+      values.where((e) => e.name == v).firstOrNull ?? running;
+}
+
 /// The charts whose ruler rows can be shown or hidden.
 enum RulerTab { timeline, work }
 
@@ -94,11 +105,11 @@ class DeviceSettings {
     this._write,
     this._theme,
     this._language,
-    this._monthView,
+    this._period,
     this._shortcuts,
     this._ruler,
     this._statsDetail,
-    this._pastMonthsOpen,
+    this._pastPeriodsOpen,
   );
 
   /// Settings read from [json] (null, unreadable or partial gives the
@@ -115,7 +126,10 @@ class DeviceSettings {
       write,
       ThemeChoice.parse(m['themeMode']),
       LanguageChoice.parse(m['language']),
-      m['monthView'] == true,
+      // Files from before the year view kept a month toggle.
+      m['monthView'] == true
+          ? ChartPeriod.month
+          : ChartPeriod.parse(m['chartPeriod']),
       {
         if (m['shortcuts'] case final Map<Object?, Object?> keys)
           for (final MapEntry(:key, :value) in keys.entries)
@@ -135,24 +149,25 @@ class DeviceSettings {
               },
       },
       m['statsDetail'] == true,
-      m['pastMonthsOpen'] == true,
+      (m['pastPeriodsOpen'] ?? m['pastMonthsOpen']) == true,
     );
   }
 
   final void Function(String json) _write;
   ThemeChoice _theme;
   LanguageChoice _language;
-  bool _monthView;
+  ChartPeriod _period;
   final Map<String, List<String>> _shortcuts;
   final Map<RulerTab, Map<RulerRow, bool>> _ruler;
   bool _statsDetail;
-  bool _pastMonthsOpen;
+  bool _pastPeriodsOpen;
 
-  /// The month view shows the past months unfolded. Default: off.
-  bool get pastMonthsOpen => _pastMonthsOpen;
+  /// The month and year views show the past months or years unfolded.
+  /// Default: off.
+  bool get pastPeriodsOpen => _pastPeriodsOpen;
 
-  set pastMonthsOpen(bool on) {
-    _pastMonthsOpen = on;
+  set pastPeriodsOpen(bool on) {
+    _pastPeriodsOpen = on;
     _save();
   }
 
@@ -180,11 +195,11 @@ class DeviceSettings {
     _save();
   }
 
-  /// The calendar shows a month rather than its usual view. Default: off.
-  bool get monthView => _monthView;
+  /// The span the calendar charts show. Default: [ChartPeriod.running].
+  ChartPeriod get chartPeriod => _period;
 
-  set monthView(bool on) {
-    _monthView = on;
+  set chartPeriod(ChartPeriod v) {
+    _period = v;
     _save();
   }
 
@@ -227,10 +242,10 @@ class DeviceSettings {
     jsonEncode({
       'themeMode': _theme.name,
       if (_language.tag != null) 'language': _language.tag,
-      if (_monthView) 'monthView': true,
+      if (_period != ChartPeriod.running) 'chartPeriod': _period.name,
       if (_shortcuts.isNotEmpty) 'shortcuts': _shortcuts,
       if (_statsDetail) 'statsDetail': true,
-      if (_pastMonthsOpen) 'pastMonthsOpen': true,
+      if (_pastPeriodsOpen) 'pastPeriodsOpen': true,
       if (_ruler.isNotEmpty)
         'rulerRows': {
           for (final MapEntry(key: tab, value: rows) in _ruler.entries)
