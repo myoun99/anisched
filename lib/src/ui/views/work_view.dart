@@ -158,6 +158,7 @@ class _WorkViewState extends State<WorkView> {
                     ? const SizedBox.shrink()
                     : month
                     ? MonthStack(
+                        current: widget.now,
                         first: DateTime(widget.now.year, widget.now.month - 1),
                         last: _lastMonth(lanes),
                         month: (context, w) =>

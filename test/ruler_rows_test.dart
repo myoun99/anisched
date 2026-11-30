@@ -136,6 +136,33 @@ void main() {
     expect(border.bottom.width, 1);
     expect(border.top, BorderSide.none);
   });
+
+  // Past months fold away (유저 2026-11-29): shut, one 「지난 달 n」 line
+  // first; opened, they come back above this month.
+  testWidgets('past months: shut under one line; opened above', (t) async {
+    addTearDown(() => chartPastMonthsOpen.value = false);
+    await pumpTimeline(t);
+    chartMonthView.value = true;
+    await t.pump();
+    expect(find.byKey(const Key('month-past')), findsOneWidget);
+    expect(find.text('지난 달 1'), findsOneWidget);
+    expect(find.byKey(const Key('month-2026-10')), findsNothing);
+    expect(find.byKey(const Key('month-2026-11')), findsOneWidget);
+    await t.tap(find.byKey(const Key('month-past')));
+    await t.pump();
+    expect(chartPastMonthsOpen.value, isTrue);
+    final oct = find.byKey(const Key('month-2026-10'));
+    expect(oct, findsOneWidget);
+    expect(
+      t.getTopLeft(oct).dy,
+      lessThan(t.getTopLeft(find.byKey(const Key('month-2026-11'))).dy),
+    );
+    // The line stays first, to shut them again.
+    expect(
+      t.getTopLeft(find.byKey(const Key('month-past'))).dy,
+      lessThan(t.getTopLeft(oct).dy),
+    );
+  });
 }
 
 /// The colour at [x], [y] of an image's RGBA bytes, as 0xAARRGGBB.
