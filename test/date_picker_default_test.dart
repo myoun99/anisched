@@ -92,7 +92,7 @@ void main() {
     final g = pick(store.partGroups());
     await open(t, AppView.list, g);
     // No estimate yet: its 「+」 picks a new stretch's start.
-    expect(await openedOn(t, 'span-add-${g.key}'), day(DateTime.now()));
+    expect(await openedOn(t, 'span-add-${g.key}'), day(now));
   });
 
   // The estimate's stretches (유저 2026-11-29): a 「+」 adds one, picking
@@ -109,20 +109,17 @@ void main() {
     await t.tap(find.text('OK'));
     await t.pump();
     final end = t.widget<DatePickerDialog>(find.byType(DatePickerDialog));
-    expect(end.initialDate, day(DateTime.now()));
-    final later = day(DateTime.now()).add(const Duration(days: 1));
-    // On a month's last day tomorrow is on the next page of the picker.
-    if (later.month != DateTime.now().month) {
-      await t.tap(find.byTooltip('Next month'));
-      await t.pumpAndSettle();
-    }
+    expect(end.initialDate, day(now));
+    final later = day(now).add(const Duration(days: 1));
+    // The app's own day (a fixed 11-27): tomorrow on the same page, on
+    // any real day the test runs.
     await t.tap(find.text('${later.day}').last);
     await t.pump();
     await t.tap(find.text('OK'));
     await t.pump();
-    PartGroup now() => store.partGroups().firstWhere((x) => x.key == g.key);
-    final first = now().planSpans.single;
-    expect(day(first.start), day(DateTime.now()));
+    PartGroup unit() => store.partGroups().firstWhere((x) => x.key == g.key);
+    final first = unit().planSpans.single;
+    expect(day(first.start), day(now));
     expect(day(first.end), later);
     expect(find.byKey(Key('span-work-${g.key}')), findsOneWidget);
     // Several stretches (data v23): the 「+」 stays; a second one's start
@@ -135,12 +132,12 @@ void main() {
     await t.pump();
     await t.tap(find.text('OK'));
     await t.pump();
-    expect(now().planSpans, hasLength(2));
+    expect(unit().planSpans, hasLength(2));
     expect(find.byKey(Key('span-work-${g.key}-1')), findsOneWidget);
     // The first's × takes only it away.
     await t.tap(find.byKey(Key('span-remove-${g.key}-0')));
     await t.pump();
-    expect(now().planSpans, hasLength(1));
-    expect(now().planSpans.single.id, isNot(first.id));
+    expect(unit().planSpans, hasLength(1));
+    expect(unit().planSpans.single.id, isNot(first.id));
   });
 }
