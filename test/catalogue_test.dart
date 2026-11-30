@@ -90,6 +90,18 @@ void main() {
       );
     });
 
+    test('the revision moves with every write and with nothing else', () {
+      final w = store.createWork('작품A');
+      final before = store.revision;
+      store
+        ..works()
+        ..partGroups()
+        ..board();
+      expect(store.revision, before);
+      store.addEpisode(w, '#01');
+      expect(store.revision, greaterThan(before));
+    });
+
     test('a task is either a cut or an item, never both or neither', () {
       final w = store.createWork('작품A');
       final ep = store.addEpisode(w, '#01');

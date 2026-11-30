@@ -71,6 +71,21 @@ void main() {
       store.stagePaces().map((u) => u.stageName),
     );
     expect((await reader.signals()).keys, store.signals().keys);
+    // The board: the cards, signals, lanes and paces of the reads above,
+    // in one answer.
+    final board = await reader.board();
+    expect(describe(board.groups), describe(store.partGroups()));
+    expect(board.signals.keys, store.signals().keys);
+    expect(board.layout.laneOf, store.calendarLayout().layout.laneOf);
+    expect(board.unplaced, store.calendarLayout().unplaced);
+    expect(
+      board.paces.map((u) => u.stageName),
+      store.stagePaces().map((u) => u.stageName),
+    );
+    // With finished work listed, the calendar still lays out open cards.
+    final all = await reader.board(includeDone: true);
+    expect(describe(all.groups), describe(store.partGroups(includeDone: true)));
+    expect(all.layout.laneOf, store.calendarLayout().layout.laneOf);
     expect(await reader.works(), store.works());
     expect(await reader.episodes(1), store.episodes(1));
     expect(await reader.parts(ep), store.parts(ep));

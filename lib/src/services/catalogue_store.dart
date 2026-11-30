@@ -2964,6 +2964,32 @@ GROUP BY s.name;''',
     for (final u in usualPaces()) u.stageName: u.perDay,
   };
 
+  /// [partGroups], [signals], [calendarLayout] and [stagePaces] in one
+  /// answer from one read of the tasks — what a schedule tab loads, and
+  /// loads again after a write. With any of the flags the calendar still
+  /// lays out the open cards only (a second read then).
+  ScheduleBoard board({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+    CalendarBasis basis = CalendarBasis.work,
+  }) {
+    final groups = partGroups(
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+    );
+    final plain = !includeDone && !includeHandedOff && !includeArchived;
+    final lanes = _layout(plain ? groups : partGroups(), basis);
+    return ScheduleBoard(
+      groups: groups,
+      signals: _signalsOf(groups, clock()),
+      layout: lanes.layout,
+      unplaced: lanes.unplaced,
+      paces: stagePaces(),
+    );
+  }
+
   /// The deadline and plan signals and needed pace of every group in
   /// [partGroups], by group key.
   Map<String, GroupSignals> signals({bool includeDone = false}) =>
@@ -3697,6 +3723,13 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
   }
 
   int _now() => clock().toUtc().millisecondsSinceEpoch;
+
+  /// A stamp of the document as this connection has written it: the same
+  /// number, nothing written since (rows changed so far — every write
+  /// moves it on, undo and a document opened included). For a view that
+  /// keeps what it read and reads again only when this moves.
+  int get revision =>
+      db.select('SELECT total_changes() AS n;').first['n'] as int;
 
   T _transaction<T>(T Function() body) {
     db.execute('SAVEPOINT catalogue;');
