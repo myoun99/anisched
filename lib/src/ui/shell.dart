@@ -48,6 +48,7 @@ import 'views/register_view.dart';
 import 'views/settings_view.dart';
 import 'views/sheet_view.dart';
 import 'views/stats_view.dart';
+import 'views/work_time_card.dart';
 import 'views/timeline_view.dart';
 import 'views/work_view.dart';
 import 'text/strings.dart';
@@ -1085,6 +1086,10 @@ class _AppShellState extends State<AppShell> {
         refresh: _refresh,
         clientOf: _clientOf,
         onOpen: _openCard,
+        onWorked: () {
+          workTimeDay.value = now;
+          _select(AppView.stats);
+        },
       ),
       AppView.list => SheetView(
         parts: shown,

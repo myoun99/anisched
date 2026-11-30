@@ -6,9 +6,11 @@ import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/format.dart';
+import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/work_time_card.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -177,6 +179,75 @@ void main() {
     await pumpCard(t, const Size(390, 844), goalMinutes: 360);
     expect(find.text('목표'), findsOneWidget);
     expect(find.text('6시간'), findsOneWidget);
+  });
+
+  // The colours' names stay shut until asked for; a mouse resting on a
+  // day says it whole (a calendar's cell holds digits at most).
+  testWidgets('the legend opens on its button; a hovered day is said whole', (
+    t,
+  ) async {
+    final (_, a, b) = await pumpCard(t, const Size(390, 844));
+    expect(find.byKey(const Key('wt-legend-rows')), findsNothing);
+    await t.tap(find.byKey(const Key('wt-legend')));
+    await t.pump();
+    final legend = find.byKey(const Key('wt-legend-rows'));
+    expect(
+      find.descendant(
+        of: legend,
+        matching: find.text('${stageText(a.stageName)}  15시간'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: legend,
+        matching: find.text('${stageText(b.stageName)}  1시간 30분'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('wt-hover')), findsNothing);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(friday(t));
+    await t.pump();
+    expect(
+      t.widget<Text>(find.byKey(const Key('wt-hover'))).data,
+      '${formatDate(DateTime(2026, 11, 27))}  4시간 30분',
+    );
+    expect(find.byKey(const Key('wt-day')), findsNothing, reason: 'not opened');
+    expect(t.takeException(), isNull);
+  });
+
+  // The dashboard's 「오늘 작업」 is the way in (유저 2026-11-30): the
+  // statistics tab, the card on this week, today opened.
+  testWidgets('the dashboard\'s time today opens today in the card', (t) async {
+    t.view.physicalSize = const Size(1280, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    addTearDown(() => workTimeDay.value = null);
+    final (store, _, _) = timed();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.dashboard,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('dash-worked-open')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('wt-day')).hitTestable(), findsOneWidget);
+    expect(range(t), '11/23 – 11/29');
+    expect(
+      t.widget<Text>(find.byKey(const Key('wt-day-total'))).data,
+      '4시간 30분',
+    );
+    expect(workTimeDay.value, isNull, reason: 'taken');
   });
 
   // Every language, the narrowest phone to a desktop: nothing overflows.
