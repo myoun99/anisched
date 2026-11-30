@@ -1,12 +1,15 @@
 import '../models/catalogue.dart';
 import 'catalogue_store.dart';
+import 'work_timer.dart';
 
 /// Fills [store] with a small example catalogue — four works, a few parts
 /// in every state, a storyboard — so a first look (the web preview's
 /// 「예시 데이터 넣기」) and the widget tests have something to show.
 /// Deadlines are relative to [now] (end of that local day). Written
-/// through the store's own API, like the user's own entries.
-void fillSample(CatalogueStore store, DateTime now) {
+/// through the stores' own API, like the user's own entries.
+///
+/// [timer]: also the last two weeks of timer records ([_fillTimer]).
+void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
   final day = DateTime(now.year, now.month, now.day, 23, 59);
   DateTime at(int days) => day.add(Duration(days: days));
 
@@ -135,8 +138,71 @@ void fillSample(CatalogueStore store, DateTime now) {
     ..addEvent(episodeId: riko11, date: at(5), title: '납품')
     ..addEvent(episodeId: movie, date: at(1), title: '작화 회의');
 
+  if (timer) _fillTimer(store, now);
+
   // Shown as 「자동 정렬」 leaves it: rows by deadline, bars in free lanes.
   store
     ..clearGroupOrder()
     ..clearLanePins();
+}
+
+/// The last two weeks of timer records (유저 2026-11-30: the 「작업 시간」
+/// card had nothing to show): the days before today, stages, works and
+/// clients mixed, one night stretch over the day start, a little time on
+/// no task, and one day off without work.
+void _fillTimer(CatalogueStore store, DateTime now) {
+  final tasks = store.taskRows(includeDone: true);
+  // One task of every work × stage, in the catalogue's order.
+  final picks = {for (final t in tasks.reversed) (t.workId, t.stageName): t.id}
+      .values
+      .toList()
+      .reversed
+      .toList();
+  if (picks.isEmpty) return;
+  final dayStart = store.settings.dayStartMinutes;
+  DateTime local(int daysAgo, int hour, [int minute = 0]) =>
+      DateTime(now.year, now.month, now.day - daysAgo, hour, minute);
+
+  const dayOff = 5;
+  final rows = <(DateTime, int, int?)>[]; // start, minutes, task
+  for (var ago = 13; ago >= 1; ago--) {
+    if (ago == dayOff) continue;
+    rows
+      ..add((local(ago, 10), 80 + ago * 37 % 70, picks[ago % picks.length]))
+      ..add((
+        local(ago, 14, 30),
+        60 + ago * 53 % 120,
+        picks[(ago * 2 + 1) % picks.length],
+      ));
+    if (ago.isEven) {
+      rows.add((
+        local(ago, 20),
+        45 + ago * 11 % 60,
+        picks[ago ~/ 2 % picks.length],
+      ));
+    }
+  }
+  rows
+    // Late work that runs over the day start: both days get their share.
+    ..add((
+      DateTime(now.year, now.month, now.day - 3, 0, dayStart - 120),
+      180,
+      picks.first,
+    ))
+    ..add((local(2, 17, 30), 30, null)); // the timer left on no task
+  final timer = WorkTimerStore(store.db, clock: () => now);
+  store.batch(() {
+    store.addRestDays(local(dayOff, 0));
+    for (final (start, minutes, task) in rows) {
+      try {
+        timer.addInterval(
+          taskId: task,
+          start: start,
+          stop: start.add(Duration(minutes: minutes)),
+        );
+      } on IntervalOverlapException {
+        // The document already has time there: its own record stays.
+      }
+    }
+  });
 }

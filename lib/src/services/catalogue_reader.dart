@@ -105,10 +105,15 @@ abstract interface class CatalogueReader {
   Future<List<ClientRow>> clients();
 
   /// See [CatalogueStore.workTime].
-  Future<WorkTime> workTime({required DateTime from, required DateTime to});
+  Future<WorkTime> workTime({
+    required DateTime from,
+    required DateTime to,
+    int? clientId,
+    int? workId,
+  });
 
   /// See [CatalogueStore.workDay].
-  Future<WorkDayDetail> workDay({DateTime? day});
+  Future<WorkDayDetail> workDay({DateTime? day, int? clientId, int? workId});
 
   /// See [CatalogueStore.board]: the cards, signals, lanes and paces in
   /// one round trip and one read.
@@ -464,15 +469,24 @@ class SyncCatalogueReader implements CatalogueReader {
   }) => _run(() => store.cardEvents(from: from, to: to));
 
   @override
-  Future<WorkTime> workTime({required DateTime from, required DateTime to}) =>
-      _kept(
-        'workTime:${from.toIso8601String()}:${to.toIso8601String()}',
-        () => store.workTime(from: from, to: to),
-      );
+  Future<WorkTime> workTime({
+    required DateTime from,
+    required DateTime to,
+    int? clientId,
+    int? workId,
+  }) => _kept(
+    'workTime:${from.toIso8601String()}:${to.toIso8601String()}:'
+    '$clientId:$workId',
+    () =>
+        store.workTime(from: from, to: to, clientId: clientId, workId: workId),
+  );
 
   @override
-  Future<WorkDayDetail> workDay({DateTime? day}) =>
-      _kept('workDay:${day?.toIso8601String()}', () => store.workDay(day: day));
+  Future<WorkDayDetail> workDay({DateTime? day, int? clientId, int? workId}) =>
+      _kept(
+        'workDay:${day?.toIso8601String()}:$clientId:$workId',
+        () => store.workDay(day: day, clientId: clientId, workId: workId),
+      );
 
   @override
   Future<ScheduleBoard> board({

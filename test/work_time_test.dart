@@ -254,4 +254,72 @@ void main() {
     expect(identical(await reader.workTime(from: from, to: to), t), isFalse);
     expect(identical(await reader.workDay(day: now), d), isFalse);
   });
+
+  test('narrowed to a client or a work like the statistics: only that '
+      'time, the same sum', () {
+    final from = DateTime(2026, 11, 23);
+    final to = DateTime(2026, 11, 30);
+    final byWork = store.workTime(from: from, to: to, workId: workB);
+    expect(byWork.days, hasLength(7), reason: 'every day, worked or not');
+    expect(byWork.total, h * 7);
+    expect(byWork.keys(WorkTimeBy.work).map((k) => k.id), ['work:$workB']);
+    expect(byWork.keys(WorkTimeBy.stage).map((k) => k.id), ['stage:원화']);
+    expect((byWork.days[4].total, byWork.days[5].total), (h * 6, h));
+
+    final byClient = store.workTime(from: from, to: to, clientId: client);
+    expect(byClient.total, h * 3, reason: 'no time without a task or client');
+    expect(byClient.keys(WorkTimeBy.client).single.id, 'client:$client');
+    expect(byClient.keys(WorkTimeBy.work).single.id, 'work:$workA');
+
+    // The same figure as the statistics, whatever the filter.
+    for (final (c, w) in [(null, workA), (null, workB), (client, null)]) {
+      expect(
+        store.workTime(from: from, to: to, clientId: c, workId: w).total,
+        store.stats(from: from, to: to, clientId: c, workId: w).total.worked,
+        reason: 'client $c work $w',
+      );
+    }
+    expect(
+      store.workTime(from: from, to: to, clientId: client, workId: workB).total,
+      Duration.zero,
+      reason: 'both: that work of that client',
+    );
+    // A deleted (archived) task is out of a narrowed read, as there.
+    store.archive(ArchiveKind.task, a[0]);
+    expect(
+      store.workTime(from: from, to: to, workId: workA).total,
+      store.stats(from: from, to: to, workId: workA).total.worked,
+    );
+    expect(store.workTime(from: from, to: to, workId: workA).total, h);
+  });
+
+  test(
+    'a day narrowed the same way; the reader keeps each filter apart',
+    () async {
+      final sat = store.workDay(day: now, workId: workA);
+      expect(sat.stretches.map((s) => (s.workId, s.length)), [(workA, h)]);
+      expect(sat.cards.single.worked, h);
+      expect(store.workDay(day: now, clientId: client).total, h);
+      expect(store.workDay(day: now).total, h * 2 + h ~/ 2);
+
+      final reader = SyncCatalogueReader(store, remember: true);
+      final from = DateTime(2026, 11, 23);
+      final to = DateTime(2026, 11, 30);
+      final all = await reader.workTime(from: from, to: to);
+      final one = await reader.workTime(from: from, to: to, workId: workB);
+      expect((all.total, one.total), (h * 10 + h ~/ 2, h * 7));
+      expect(
+        identical(
+          await reader.workTime(from: from, to: to, workId: workB),
+          one,
+        ),
+        isTrue,
+      );
+      expect(
+        (await reader.workDay(day: now, workId: workA)).total,
+        h,
+        reason: 'not the unfiltered day it may have kept',
+      );
+    },
+  );
 }

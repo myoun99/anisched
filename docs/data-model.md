@@ -412,7 +412,11 @@
 - `workDay(day:)` → `WorkDayDetail`: 그 작업일의 `start`·`end`(하루 시작부터 24시간), `stretches`(잘린 구간 — 시작·끝·running · 카드 key · 컷/항목 이름 ·
   공정 · 작품 · 화 · 거래처·색), `cards`(카드별 합, 많은 순 · 작업 없는 시간은 맨 뒤 `card: null`), `total`.
 - 하루 목표: 문서 설정 `daily_goal_minutes`(`settings.dailyGoalMinutes`, 분 · 기본 없음 · null 로 지움) — 「하루 시작」과 같은 곳(일의 규칙 = 문서). undo 는 다른 쓰기와 같이.
-- 리더: `reader.workTime` · `reader.workDay` — 답 기억(`ReadMemo`) 대상. 12개월 · 구간 5천 = 98ms(벤치), 하루 = 1ms.
+- 필터: `workTime(from:, to:, clientId:, workId:)` · `workDay(day:, clientId:, workId:)` — `stats` 와 같은 인자 · 같은 뜻.
+  걸리면 그 거래처/작품의 **살아 있는 작업** 시간만(작업 없는 타이머 시간 · 보관한 작업은 빠짐), 날은 그대로 전부. 합 = 같은 필터의 `stats().total.worked`(테스트).
+- 예시 데이터(`fillSample`): 어제까지 13일의 타이머 기록(공정 · 작품 · 거래처 섞임, 하루 시작을 넘는 밤 구간 하나, 작업 없는 30분, 5일 전 = 쉬는 날 · 기록 없음).
+  `WorkTimerStore.addInterval` 로 넣고, 이미 기록이 있는 자리는 건너뜀. 오늘은 비워 둠. 테스트의 `sampleCatalogue(now)` 는 기본으로 뺌(`timer: true` 로 켬).
+- 리더: `reader.workTime` · `reader.workDay` — 답 기억(`ReadMemo`) 대상(필터마다 따로). 12개월 · 구간 5천 = 98ms(벤치), 하루 = 1ms.
 
 ## 작품 색 (v27, 유저 2026-11-30)
 
