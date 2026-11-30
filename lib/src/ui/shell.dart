@@ -303,7 +303,7 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// A new event of no episode on [day] (a long press on the date
+  /// A new event of no episode on [day] (a tap on the date
   /// ruler): a day off, or a dated note.
   Future<void> _newRulerEvent(DateTime day) async {
     final a = await showEventEditor(context, day: day, global: true);

@@ -285,7 +285,7 @@ class _WorkViewState extends State<WorkView> {
     final red = Theme.of(context).colorScheme.error;
     return ChartBoard(
       window: window,
-      onDayLongPress: widget.onRulerPress,
+      onDayTap: widget.onRulerPress,
       onDayEvent: widget.onRulerEvent,
       today: widget.now,
       days: widget.days,
@@ -502,10 +502,11 @@ class _WorkViewState extends State<WorkView> {
     );
     final edit = widget.onEditLane;
     if (over || edit == null) return label;
-    // A long press opens the lane's edit window.
+    // A tap opens the lane's edit window (유저 2026-11-30: nothing
+    // waits behind a long press where a tap does nothing).
     return InkWell(
       key: Key('lane-label-$r'),
-      onLongPress: () => _editLane(context, r, lanes.lanes, edit),
+      onTap: () => _editLane(context, r, lanes.lanes, edit),
       child: label,
     );
   }

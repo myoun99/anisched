@@ -254,7 +254,7 @@ class _TimelineViewState extends State<TimelineView> {
             span: band,
             rows: rulerRows[RulerTab.timeline]!,
           ),
-    onDayLongPress: widget.onRulerPress,
+    onDayTap: widget.onRulerPress,
     onDayEvent: widget.onRulerEvent ?? widget.onEvent,
     shrinkWrap: band != null,
     today: widget.now,
