@@ -404,6 +404,8 @@
 - `workTime(from:, to:)` → `WorkTime`: 작업일 `[from, to)` 의 **모든 날**(빈 날 포함) × 나눔 기준 셋(`WorkTimeBy.stage · work · client`)을 한 번에 —
   보기 전환은 다시 읽지 않음. `days[i].total` · `days[i].split(by)`(키 → Duration) · `keys(by)`(`WorkTimeKey`: id · label · color · total, 시간 많은 순) · `total` · `goal`.
   키 id: `stage:<공정 이름>` · `work:<id>` · `client:<id>` · `none`(작업 없는 타이머 시간, 거래처 기준에선 거래처 없는 작품도).
+  날마다 `kind`(`WorkDayKind` plain · rest · off · holiday — 차트 `DayKind` 와 같은 규칙: 쉬는 날 > 공휴일 > 쉬는 요일, 공휴일은 문서가 보일 때만) · `holiday`(이름).
+  쌓는 막대용 `workTime.parts(day, by)` → `[(key, worked)]`(범례 순서 그대로). 작품 색 필드는 없음(거래처 색만 실림 — 작품 색은 유저 결정 전).
 - 하루 경계 = 설정 「하루 시작」(`dayRange` — 대시보드 「오늘」과 같은 함수). 그 시각을 넘는 구간은 `splitByWorkDay` 로 날짜마다 쪼갬.
   작업일의 이름 = **시작한 날짜**(토 02:00 은 금요일 작업일) — 쉬는 날 · 공휴일의 날짜와 같은 달력 날짜라 그대로 맞춰 씀.
   합 = `stats(from, to).total.worked`(테스트). 도는 타이머는 지금까지.

@@ -1,4 +1,5 @@
 import 'package:anisched/src/models/catalogue.dart';
+import 'package:anisched/src/models/holidays.dart';
 import 'package:anisched/src/models/work_time.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
@@ -54,6 +55,9 @@ void main() {
     interval(DateTime(2026, 11, 27, 23), h * 7, b[0]);
     interval(DateTime(2026, 11, 28, 9), h, a[1]);
     interval(DateTime(2026, 11, 28, 11), h ~/ 2, null);
+    store
+      ..settings.holidayCountry = HolidayCountry.japan
+      ..addRestDays(DateTime(2026, 11, 26));
   });
 
   tearDown(() => db.close());
@@ -127,7 +131,27 @@ void main() {
       0xFF112233,
     );
 
+    // A day's parts for a stacked bar: the keys' order, with names.
+    expect(t.parts(sat, WorkTimeBy.stage).map((p) => (p.key.label, p.worked)), [
+      ('원화', h),
+      ('LO', h),
+      ('', h ~/ 2),
+    ]);
+    // What each day is: Sat and Sun rest; a day off wins; a holiday shows.
+    expect(t.days.map((d) => d.kind.name), [
+      'holiday', // 11/23 근로감사의 날 (Japan)
+      'plain',
+      'plain',
+      'off',
+      'plain',
+      'rest',
+      'rest',
+    ]);
+    expect(t.days.first.holiday, isNotNull);
+
     expect(t.total, store.stats(from: from, to: to).total.worked);
+    // And the dashboard's today is that day's total.
+    expect(store.dashboard().workedToday, sat.total);
     // A range that cuts the long stretch counts its own part only.
     final friday = store.workTime(
       from: DateTime(2026, 11, 27),
