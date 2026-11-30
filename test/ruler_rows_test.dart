@@ -19,7 +19,7 @@ Future<void> pumpTimeline(WidgetTester t) async {
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
   addTearDown(() {
-    chartMonthView.value = false;
+    chartSpan.value = ChartSpan.running;
     for (final r in rulerRows.values) {
       r.value = defaultRulerRows;
     }
@@ -114,7 +114,7 @@ void main() {
 
   testWidgets('each month band names its month over its row names', (t) async {
     await pumpTimeline(t);
-    chartMonthView.value = true;
+    chartSpan.value = ChartSpan.month;
     await t.pump();
     expect(find.byKey(const Key('month-corner-2026-11')), findsOneWidget);
     expect(find.textContaining('11월'), findsWidgets);
@@ -126,7 +126,7 @@ void main() {
 
   testWidgets('months sit edge to edge, one line between', (t) async {
     await pumpTimeline(t);
-    chartMonthView.value = true;
+    chartSpan.value = ChartSpan.month;
     await t.pump();
     final nov = find.byKey(const Key('month-2026-11'));
     final dec = find.byKey(const Key('month-2026-12'));
@@ -140,17 +140,17 @@ void main() {
   // Past months fold away (유저 2026-11-29): shut, one 「지난 달 n」 line
   // first; opened, they come back above this month.
   testWidgets('past months: shut under one line; opened above', (t) async {
-    addTearDown(() => chartPastMonthsOpen.value = false);
+    addTearDown(() => chartPastOpen.value = false);
     await pumpTimeline(t);
-    chartMonthView.value = true;
+    chartSpan.value = ChartSpan.month;
     await t.pump();
-    expect(find.byKey(const Key('month-past')), findsOneWidget);
+    expect(find.byKey(const Key('period-past')), findsOneWidget);
     expect(find.text('지난 달 1'), findsOneWidget);
     expect(find.byKey(const Key('month-2026-10')), findsNothing);
     expect(find.byKey(const Key('month-2026-11')), findsOneWidget);
-    await t.tap(find.byKey(const Key('month-past')));
+    await t.tap(find.byKey(const Key('period-past')));
     await t.pump();
-    expect(chartPastMonthsOpen.value, isTrue);
+    expect(chartPastOpen.value, isTrue);
     final oct = find.byKey(const Key('month-2026-10'));
     expect(oct, findsOneWidget);
     expect(
@@ -159,7 +159,7 @@ void main() {
     );
     // The line stays first, to shut them again.
     expect(
-      t.getTopLeft(find.byKey(const Key('month-past'))).dy,
+      t.getTopLeft(find.byKey(const Key('period-past'))).dy,
       lessThan(t.getTopLeft(oct).dy),
     );
   });
