@@ -211,19 +211,22 @@ final scenarios = <String, (AppView, Scenario)>{
   'bands-picked': (
     AppView.list,
     (t, size) async {
-      await t.longPress(byKeyPrefix('line-').at(3));
-      await t.pump();
-      await t.tap(byKeyPrefix('line-').at(5));
+      // The fourth line (a work with a colour) where that many show.
+      final lines = byKeyPrefix('line-').hitTestable();
+      final n = lines.evaluate().length;
+      await t.longPress(lines.at(n > 3 ? 3 : n - 1));
       await t.pump();
     },
   ),
   'bands-hover': (
     AppView.list,
     (t, size) async {
+      final lines = byKeyPrefix('line-').hitTestable();
+      final n = lines.evaluate().length;
       final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(t.getCenter(byKeyPrefix('line-').at(3)));
+      await mouse.moveTo(t.getCenter(lines.at(n > 3 ? 3 : n - 1)));
       await t.pumpAndSettle();
     },
   ),
