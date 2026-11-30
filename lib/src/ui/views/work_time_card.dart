@@ -113,6 +113,11 @@ enum WorkSpan {
   };
 }
 
+/// A day to open in the work-time card (the dashboard's 「오늘 작업」): the
+/// card takes it — its week, that day opened, itself brought into sight
+/// — and clears it.
+final workTimeDay = ValueNotifier<DateTime?>(null);
+
 /// The work-time card.
 class WorkTimeCard extends StatefulWidget {
   const WorkTimeCard({
@@ -154,7 +159,34 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    workTimeDay.addListener(_openDay);
+    if (workTimeDay.value == null) {
+      unawaited(_load());
+    } else {
+      _openDay();
+    }
+  }
+
+  @override
+  void dispose() {
+    workTimeDay.removeListener(_openDay);
+    super.dispose();
+  }
+
+  /// [workTimeDay] named a day: its week, that day opened, the card in
+  /// sight.
+  void _openDay() {
+    final day = workTimeDay.value;
+    if (day == null) return;
+    workTimeDay.value = null;
+    _set(() {
+      _span = WorkSpan.week;
+      _at = day;
+      _picked = chartDay(day);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context, alignment: 0.1));
+    });
   }
 
   @override
@@ -202,6 +234,17 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
     setState(change);
     unawaited(_load());
   }
+
+  /// The day a mouse rests on: said whole under the chart (a calendar's
+  /// cell has room for digits at most).
+  DateTime? _hovered;
+
+  void _hover(DateTime? day) {
+    if (day != _hovered) setState(() => _hovered = day);
+  }
+
+  /// The colours' names, shut until asked for.
+  bool _legend = false;
 
   /// A day picked in the bars or the calendar; the same day again shuts
   /// it.
@@ -251,6 +294,13 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
                   // Every split came with the read: no reading again.
                   onTap: () => setState(() => _split = s),
                 ),
+              ToolbarButton(
+                key: const Key('wt-legend'),
+                label: S.wtLegend.t,
+                icon: Icons.legend_toggle,
+                selected: _legend,
+                onTap: () => setState(() => _legend = !_legend),
+              ),
               const SizedBox(width: 8),
               for (final l in WorkTimeLook.values)
                 ToolbarButton(
@@ -348,6 +398,7 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
                     average: _span == WorkSpan.year ? null : average,
                     goal: _span == WorkSpan.year ? null : goal,
                     onPick: _span == WorkSpan.year ? null : _pick,
+                    onHover: _hover,
                   )
                 : _Calendar(
                     from: from,
@@ -357,8 +408,53 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
                     picked: picked,
                     goal: goal,
                     onPick: _pick,
+                    onHover: _hover,
                   ),
           ),
+          // The day under the mouse, said whole; the line keeps its
+          // height so nothing below moves.
+          SizedBox(
+            height: 16,
+            child: switch (days.where((d) => d.day == _hovered).firstOrNull) {
+              final d? => Text(
+                '${formatDate(d.day)}  ${formatWorked(_sum(d.shares))}',
+                key: const Key('wt-hover'),
+                style: TextStyle(fontSize: 11, color: c.muted),
+              ),
+              null => null,
+            },
+          ),
+          if (_legend)
+            Wrap(
+              key: const Key('wt-legend-rows'),
+              spacing: 14,
+              runSpacing: 4,
+              children: [
+                for (final k in _time?.keys(_split) ?? const <WorkTimeKey>[])
+                  if (k.total > Duration.zero)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 5,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: workKeyColor(k, _split),
+                            border: Border.all(
+                              color: barInk.withValues(alpha: 0.3),
+                            ),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                          child: const SizedBox.square(dimension: 10),
+                        ),
+                        Text(
+                          '${workKeyName(k, _split)}  '
+                          '${formatWorked(k.total)}',
+                          style: TextStyle(fontSize: 11, color: c.muted),
+                        ),
+                      ],
+                    ),
+              ],
+            ),
           if (picked != null)
             if (_detail case final d?) WorkDayOpened(detail: d, by: _split),
         ],
@@ -469,7 +565,11 @@ class _Bars extends StatelessWidget {
     required this.average,
     required this.goal,
     required this.onPick,
+    required this.onHover,
   });
+
+  /// The day a mouse rests on (null: none).
+  final ValueChanged<DateTime?> onHover;
 
   final WorkSpan span;
   final DateTime from;
@@ -523,37 +623,47 @@ class _Bars extends StatelessWidget {
     final c = AppColors.of(context);
     final columns = _columns();
     return LayoutBuilder(
-      builder: (context, box) => GestureDetector(
-        key: const Key('wt-bars'),
-        behavior: HitTestBehavior.opaque,
-        onTapUp: onPick == null
-            ? null
-            : (d) {
-                final w = (box.maxWidth - _BarsPainter.axis) / columns.length;
-                final i = ((d.localPosition.dx - _BarsPainter.axis) / w)
-                    .floor();
-                if (i >= 0 && i < columns.length) onPick!(columns[i].day);
-              },
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _BarsPainter(
-            base: DefaultTextStyle.of(context).style,
-            columns: columns,
-            today: today,
-            picked: picked,
-            average: average,
-            goal: goal,
-            grid: c.line,
-            ink: c.muted,
-            strong: Theme.of(context).colorScheme.onSurface,
-            red: Theme.of(context).colorScheme.error,
-            pickedWash: c.selected,
-            fills: chartDayFills(context),
-            averageInk: c.muted,
-            goalInk: Theme.of(context).colorScheme.primary,
+      builder: (context, box) {
+        // The column's day under a point (null off the columns, and over
+        // a year's months).
+        DateTime? dayAt(Offset p) {
+          if (onPick == null) return null;
+          final w = (box.maxWidth - _BarsPainter.axis) / columns.length;
+          final i = ((p.dx - _BarsPainter.axis) / w).floor();
+          return i >= 0 && i < columns.length ? columns[i].day : null;
+        }
+
+        return MouseRegion(
+          onHover: (e) => onHover(dayAt(e.localPosition)),
+          onExit: (_) => onHover(null),
+          child: GestureDetector(
+            key: const Key('wt-bars'),
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) {
+              if (dayAt(d.localPosition) case final day?) onPick!(day);
+            },
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _BarsPainter(
+                base: DefaultTextStyle.of(context).style,
+                columns: columns,
+                today: today,
+                picked: picked,
+                average: average,
+                goal: goal,
+                grid: c.line,
+                ink: c.muted,
+                strong: Theme.of(context).colorScheme.onSurface,
+                red: Theme.of(context).colorScheme.error,
+                pickedWash: c.selected,
+                fills: chartDayFills(context),
+                averageInk: c.muted,
+                goalInk: Theme.of(context).colorScheme.primary,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -766,8 +876,10 @@ class _Calendar extends StatelessWidget {
     required this.picked,
     required this.goal,
     required this.onPick,
+    required this.onHover,
   });
 
+  final ValueChanged<DateTime?> onHover;
   final DateTime from;
   final DateTime to;
   final List<_Day> days;
@@ -793,43 +905,54 @@ class _Calendar extends StatelessWidget {
         final height = across
             ? cell * 7 + _CalendarPainter.head
             : weeks * _CalendarPainter.row + _CalendarPainter.head;
-        return GestureDetector(
-          key: const Key('wt-calendar'),
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) {
-            final p = d.localPosition;
-            final (week, day) = across
-                ? (
-                    ((p.dx - _CalendarPainter.axis) / cell).floor(),
-                    ((p.dy - _CalendarPainter.head) / cell).floor(),
-                  )
-                : (
-                    ((p.dy - _CalendarPainter.head) / _CalendarPainter.row)
-                        .floor(),
-                    (p.dx / cell).floor(),
-                  );
-            final i = week * 7 + day - lead;
-            if (day < 0 || day > 6 || i < 0 || i >= count) return;
-            onPick(first.add(Duration(days: i)));
-          },
-          child: CustomPaint(
-            size: Size(box.maxWidth, height),
-            painter: _CalendarPainter(
-              base: DefaultTextStyle.of(context).style,
-              first: first,
-              count: count,
-              across: across,
-              times: {for (final d in days) chartDay(d.day): _sum(d.shares)},
-              today: today,
-              picked: picked,
-              // The darkest at the goal, or at eight hours without one.
-              full: goal ?? const Duration(hours: 8),
-              tone: Theme.of(context).colorScheme.primary,
-              // A day with nothing: a faint cell, still a day to press.
-              empty: Color.alphaBlend(c.muted.withValues(alpha: 0.09), c.panel),
-              ink: c.muted,
-              strong: Theme.of(context).colorScheme.onSurface,
-              red: Theme.of(context).colorScheme.error,
+        // The cell's day under a point (null off the days).
+        DateTime? dayAt(Offset p) {
+          final (week, day) = across
+              ? (
+                  ((p.dx - _CalendarPainter.axis) / cell).floor(),
+                  ((p.dy - _CalendarPainter.head) / cell).floor(),
+                )
+              : (
+                  ((p.dy - _CalendarPainter.head) / _CalendarPainter.row)
+                      .floor(),
+                  (p.dx / cell).floor(),
+                );
+          final i = week * 7 + day - lead;
+          if (day < 0 || day > 6 || i < 0 || i >= count) return null;
+          return first.add(Duration(days: i));
+        }
+
+        return MouseRegion(
+          onHover: (e) => onHover(dayAt(e.localPosition)),
+          onExit: (_) => onHover(null),
+          child: GestureDetector(
+            key: const Key('wt-calendar'),
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) {
+              if (dayAt(d.localPosition) case final day?) onPick(day);
+            },
+            child: CustomPaint(
+              size: Size(box.maxWidth, height),
+              painter: _CalendarPainter(
+                base: DefaultTextStyle.of(context).style,
+                first: first,
+                count: count,
+                across: across,
+                times: {for (final d in days) chartDay(d.day): _sum(d.shares)},
+                today: today,
+                picked: picked,
+                // The darkest at the goal, or at eight hours without one.
+                full: goal ?? const Duration(hours: 8),
+                tone: Theme.of(context).colorScheme.primary,
+                // A day with nothing: a faint cell, still a day to press.
+                empty: Color.alphaBlend(
+                  c.muted.withValues(alpha: 0.09),
+                  c.panel,
+                ),
+                ink: c.muted,
+                strong: Theme.of(context).colorScheme.onSurface,
+                red: Theme.of(context).colorScheme.error,
+              ),
             ),
           ),
         );

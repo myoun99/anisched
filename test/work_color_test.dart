@@ -74,6 +74,16 @@ void main() {
         reason: bad.toRadixString(16),
       );
       expect(
+        () => store.setClientColor(client, bad),
+        throwsArgumentError,
+        reason: 'client ${bad.toRadixString(16)}',
+      );
+      expect(
+        () => store.addClient('Y', color: bad),
+        throwsArgumentError,
+        reason: 'new client ${bad.toRadixString(16)}',
+      );
+      expect(
         () => store.createWork('X', color: bad),
         throwsArgumentError,
         reason: bad.toRadixString(16),
@@ -81,6 +91,7 @@ void main() {
     }
     expect(colorOf(own), green);
     expect(store.works(), hasLength(3), reason: 'no work was made');
+    expect(store.clients().single.color, blue, reason: 'nor a client');
     store.setWorkColor(own, 0xFF000000);
     expect(colorOf(own), 0xFF000000, reason: 'black is a colour');
   });
