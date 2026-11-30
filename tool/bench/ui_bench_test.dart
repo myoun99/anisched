@@ -253,6 +253,25 @@ void main() {
     );
   });
 
+  // The year view (유저 2026-11-30): a band a year, every row with work
+  // in it — the heaviest band there is.
+  testWidgets('year view', (t) async {
+    addTearDown(() => chartSpan.value = ChartSpan.running);
+    await pumpApp(t, AppView.timeline);
+    chartSpan.value = ChartSpan.year;
+    await t.pump();
+    final stack = find.byKey(const Key('year-stack'));
+    expect(stack, findsOneWidget);
+    await measure(t, 'years: scroll', 20, (i) async {
+      await t.drag(stack, const Offset(0, -80));
+      await t.pump();
+    });
+    await measure(t, 'years: open and shut the span', 6, (i) async {
+      chartSpan.value = i.isEven ? ChartSpan.month : ChartSpan.year;
+      await t.pump();
+    });
+  });
+
   testWidgets('timer tick', (t) async {
     await pumpApp(t, AppView.timeline);
     // The bar's clock ticks every second: what does a tick rebuild?

@@ -55,7 +55,7 @@ Future<Widget> _start() async {
   // The charts' span (running, months, years), as this device last left
   // it; the stored flag says months or not until the settings hold the
   // span itself.
-  chartSpan.value = device.monthView ? ChartSpan.month : ChartSpan.running;
+  chartSpan.value = spanOfMonthFlag(monthView: device.monthView);
   chartSpan.addListener(
     () => device.monthView = chartSpan.value == ChartSpan.month,
   );

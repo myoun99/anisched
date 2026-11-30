@@ -27,6 +27,12 @@ enum ChartSpan {
   };
 }
 
+/// The span a device's old month-view flag stood for: months when on,
+/// running days when off (the settings held only that flag before the
+/// year view; a device that had the month view open still opens on it).
+ChartSpan spanOfMonthFlag({required bool monthView}) =>
+    monthView ? ChartSpan.month : ChartSpan.running;
+
 /// The charts' span. The month and year views are bands ([PeriodStack]).
 final chartSpan = ValueNotifier<ChartSpan>(ChartSpan.running);
 

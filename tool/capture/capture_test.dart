@@ -37,11 +37,15 @@ import 'rich_stats.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
-const sizes = {
-  'phone-portrait': Size(390, 844),
-  'phone-landscape': Size(844, 390),
-  'tablet-portrait': Size(800, 1280),
-  'tablet-landscape': Size(1280, 800),
+final sizes = {
+  'phone-portrait': const Size(390, 844),
+  'phone-landscape': const Size(844, 390),
+  'tablet-portrait': const Size(800, 1280),
+  'tablet-landscape': const Size(1280, 800),
+  // A desktop window too, when asked (DESKTOP=1): a fifth of the shots
+  // otherwise for nothing.
+  if (Platform.environment['DESKTOP'] != null)
+    'desktop': const Size(1920, 1080),
 };
 
 Future<void> loadFonts() async {
@@ -244,6 +248,21 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.timeline,
     (t, size) async {
       chartView.value = const ChartView(days: 365);
+      await t.pump();
+    },
+  ),
+  // The year view (유저 2026-11-30): a band a year, last year folded.
+  'year-view': (
+    AppView.timeline,
+    (t, size) async {
+      chartSpan.value = ChartSpan.year;
+      await t.pump();
+    },
+  ),
+  'year-work': (
+    AppView.work,
+    (t, size) async {
+      chartSpan.value = ChartSpan.year;
       await t.pump();
     },
   ),

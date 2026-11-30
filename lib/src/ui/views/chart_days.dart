@@ -189,9 +189,18 @@ void paintDayLines(
   final line = Paint()
     ..color = gridFor(grid, dw)
     ..strokeWidth = 1;
+  // Where the day lines fade (zoomed out, a year's band), each month's
+  // first day keeps a full line: the months stand apart.
+  final month = dw < ChartHeader.fullGridDay
+      ? (Paint()
+          ..color = grid
+          ..strokeWidth = 1)
+      : null;
   for (var i = 0; i <= window.days; i++) {
     final x = (i * dw).roundToDouble() + 0.5;
-    canvas.drawLine(Offset(x, top), Offset(x, bottom), line);
+    final first = month != null && window.dayAt(i).day == 1;
+    if (!first && line.color.a == 0) continue;
+    canvas.drawLine(Offset(x, top), Offset(x, bottom), first ? month : line);
   }
 }
 
