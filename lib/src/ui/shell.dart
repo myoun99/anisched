@@ -59,8 +59,8 @@ enum AppView {
   // First on the bar, as an icon (유저 2026-11-28).
   dashboard(S.viewDashboard, Icons.dashboard_outlined),
   list(S.viewList),
-  timeline(S.plannedDates),
-  work(S.myPlan),
+  timeline(S.tabSchedule),
+  work(S.tabPlan),
   register(S.viewRegister),
   stats(S.viewStats),
   settings(S.viewSettings);
