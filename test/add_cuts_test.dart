@@ -4,6 +4,7 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
+import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -80,21 +81,62 @@ void main() {
     expect(find.text('${g.total + 3} cut'), findsWidgets);
   });
 
-  testWidgets('a number already in the episode blocks saving', (t) async {
+  // The register screen's rule on a card (유저 2026-11-29): a cut the card
+  // has already is red and skipped; one the episode has under another
+  // stage takes this card's stage; the same blocks show it.
+  testWidgets('a cut the card has is red; alone it cannot be added', (t) async {
     final store = await pumpShell(t);
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
-    final taken = store.cuts(g.episodeId).first.number;
-    final n = int.parse(RegExp(r'\d+').firstMatch(taken)![0]!);
+    final own = g.tasks.first.cutNumber!;
+    final n = int.parse(RegExp(r'\d+').firstMatch(own)![0]!);
     await openAdd(t, g);
     await t.enterText(find.byKey(const Key('reg-first')), '$n');
     await t.pump();
     await t.tap(find.byKey(const Key('cut-add-range')));
     await t.pump();
     expect(find.byKey(const Key('add-clash')), findsOneWidget);
+    final red = Theme.of(t.element(find.byKey(const Key('add-cuts'))))
+        .colorScheme
+        .error;
+    final block = t.widget<CutBlock>(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (w) => '${w.key}'.startsWith("[<'add-cell-"),
+        ),
+        matching: find.byType(CutBlock),
+      ),
+    );
+    expect(block.edge, red);
     expect(
       t.widget<FilledButton>(find.byKey(const Key('add-ok'))).onPressed,
       isNull,
     );
+  });
+
+  testWidgets('with a new one too: added, the red one skipped and said', (
+    t,
+  ) async {
+    final store = await pumpShell(t);
+    final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
+    final own = g.tasks.first.cutNumber!;
+    final n = int.parse(RegExp(r'\d+').firstMatch(own)![0]!);
+    await openAdd(t, g);
+    await t.enterText(find.byKey(const Key('reg-first')), '$n');
+    await t.pump();
+    await t.tap(find.byKey(const Key('cut-add-range')));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('cut-add-name')), '977');
+    await t.pump();
+    await t.tap(find.byKey(const Key('cut-add-one')));
+    await t.pump();
+    final ok = find.byKey(const Key('add-ok'));
+    expect(t.widget<FilledButton>(ok).onPressed, isNotNull);
+    await t.tap(ok);
+    await t.pump();
+    await t.pump();
+    expect(unit(store, g.key).total, g.total + 1);
+    expect(find.byKey(const Key('add-skipped')), findsOneWidget);
+    expect(find.textContaining('1개 건너뜀'), findsOneWidget);
   });
 
   testWidgets('loose cuts get their own task under the unit deadline', (
@@ -125,5 +167,30 @@ void main() {
     );
     expect(fresh.stageId, g.stageId);
     expect(fresh.dueAt, g.dueAt);
+  });
+
+  // An item card (콘티) opens like a cut card: its items as chips, and
+  // 「콘티 추가」 — named lines, as the register screen takes them.
+  testWidgets('an item card: its items as chips; 「콘티 추가」 adds by name', (
+    t,
+  ) async {
+    final store = await pumpShell(t);
+    final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.items);
+    await t.tap(find.byKey(Key('line-${g.key}')).first);
+    await t.pump();
+    final add = find.byKey(Key('cut-add-${g.key}'));
+    await t.ensureVisible(add);
+    expect(find.byTooltip('콘티 추가'), findsOneWidget);
+    await t.tap(add);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('add-items')), findsOneWidget);
+    expect(find.text('콘티 추가'), findsWidgets);
+    await t.enterText(find.byKey(const Key('item-콘티-new-name')), 'B파트');
+    await t.pump();
+    await t.tap(find.byKey(const Key('add-items-ok')));
+    await t.pumpAndSettle();
+    final after = unit(store, g.key);
+    expect(after.total, g.total + 1);
+    expect(after.itemLabels, contains('B파트'));
   });
 }

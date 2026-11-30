@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../text/strings.dart';
 import '../fit_text.dart';
+import '../format.dart';
 import '../palette.dart';
 
 part 'chart_window.dart';

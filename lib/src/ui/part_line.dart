@@ -525,6 +525,7 @@ class PartDetails extends StatelessWidget {
           near: g.kickoffAt,
         ),
         trailing: [RoundBadge(g.dueRevision)],
+        length: spanLengthText(g.kickoffAt, g.dueAt),
       ),
       // The estimate's stretches, one pill a row, the head on the first;
       // a 「+」 after them adds another (its dates picked in turn).
@@ -547,6 +548,7 @@ class PartDetails extends StatelessWidget {
             S.pickPlanEnd.t,
             near: sp.start,
           ),
+          length: spanLengthText(sp.start, sp.end),
           trailing: [
             if (onRemoveSpan != null)
               _SpanRemove(
@@ -675,11 +677,13 @@ class PartDetails extends StatelessWidget {
                     ),
                   ],
                 ),
-              if (g.kind != GroupKind.items) ...[
+              // The cuts — or an item card's items (콘티, characters) —
+              // each a chip, as the cuts are (유저 2026-11-29).
+              ...[
                 FoldToggle(
                   key: Key('fold-cuts-${g.key}'),
                   state: Folds.cutsInDetails,
-                  label: '${g.total} cut',
+                  label: groupCount(g),
                 ),
                 ValueListenableBuilder<bool>(
                   valueListenable: Folds.cutsInDetails,
@@ -709,6 +713,12 @@ class PartDetails extends StatelessWidget {
                             if (onAddCuts != null)
                               _AddCutChip(
                                 key: Key('cut-add-${g.key}'),
+                                // 「컷 추가」, 「콘티 추가」: one pattern.
+                                tooltip: S.addX.f({
+                                  'x': g.kind == GroupKind.items
+                                      ? stageText(g.stageName)
+                                      : S.cutNoun.t,
+                                }),
                                 onTap: onAddCuts!,
                               ),
                           ],
@@ -725,15 +735,16 @@ class PartDetails extends StatelessWidget {
 
 /// The 「+」 after a unit's cuts: adds cuts to it.
 class _AddCutChip extends StatelessWidget {
-  const _AddCutChip({super.key, required this.onTap});
+  const _AddCutChip({super.key, required this.onTap, required this.tooltip});
 
   final VoidCallback onTap;
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Tooltip(
-      message: S.addCut.t,
+      message: tooltip,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),
@@ -1022,9 +1033,7 @@ class UnitWiring {
       onEditRevision: onEditRevision == null
           ? null
           : (n, d) => onEditRevision!(p, n, d),
-      onAddCuts: onAddCuts == null || p.kind == GroupKind.items
-          ? null
-          : () => onAddCuts!(p),
+      onAddCuts: onAddCuts == null ? null : () => onAddCuts!(p),
     );
   }
 }

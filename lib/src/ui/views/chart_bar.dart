@@ -297,6 +297,17 @@ class _ChartBarState extends State<ChartBar> {
     final h = widget.height;
     final third = widget.tracks > 1 ? h / 2 : BarGrip.height;
     const r = Radius.circular(4);
+    // Its length in the bottom right corner (2주2일; none for one day),
+    // only on a whole-row bar with room beside the start grip: the
+    // stage and its words come first.
+    final length = widget.tracks > 1
+        ? null
+        : spanLengthText(widget.start, widget.end);
+    const lengthStyle = TextStyle(fontSize: 9, height: 1);
+    final lengthFits =
+        length != null &&
+        widestText(context, [length], lengthStyle) + 6 <=
+            span - (startEnd == null ? 0 : grip);
     final coloured = DecoratedBox(
       key: const Key('bar-face'),
       decoration: BoxDecoration(
@@ -322,6 +333,22 @@ class _ChartBarState extends State<ChartBar> {
             ),
             child: _face(label: span >= BarGrip.minLabel),
           ),
+          if (lengthFits)
+            Positioned(
+              right: 3,
+              bottom: 1,
+              height: third,
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: Text(
+                  length,
+                  key: const Key('bar-length'),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: lengthStyle.copyWith(color: _ink(context)),
+                ),
+              ),
+            ),
           if (startEnd != null)
             Positioned(
               left: 0,

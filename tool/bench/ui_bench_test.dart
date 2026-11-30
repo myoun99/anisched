@@ -161,6 +161,15 @@ void main() {
     });
     await g2.up();
     await t.pumpAndSettle();
+    // Zoomed out to a year (유저 2026-11-29): scrolling still cheap.
+    chartView.value = const ChartView(days: 365);
+    await t.pump();
+    await measure(t, 'timeline: scroll days at 365', 20, (i) async {
+      chartView.value = chartView.value.scrolled(1);
+      await t.pump();
+    });
+    chartView.value = const ChartView();
+    await t.pump();
     await measure(t, 'timeline: zoom', 6, (i) async {
       chartView.value = chartView.value.stepped(
         chartView.value.days ?? 35,

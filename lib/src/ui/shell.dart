@@ -29,6 +29,7 @@ import 'event_editor.dart';
 import 'filter.dart';
 import 'format.dart';
 import 'hold.dart';
+import 'item_lines.dart';
 import 'due_button.dart';
 import 'palette.dart';
 import 'part_line.dart';
@@ -781,13 +782,55 @@ class _AppShellState extends State<AppShell> {
   Future<void> _addCuts(PartGroup g) async {
     final store = widget.store;
     if (store == null) return;
+    if (g.kind == GroupKind.items) return _addItems(g);
     final names = await askNewCuts(
       context,
       style: store.settings.cutStyle,
       taken: {for (final c in store.cuts(g.episodeId)) c.number},
+      preview: (names) => unitAddPreview(store, g, names),
     );
     if (names == null || !mounted) return;
-    _write((store) => addCutsToUnit(store, g, names).tasks);
+    var skipped = 0;
+    _write((store) => skipped = addCutsToUnit(store, g, names).skipped.length);
+    if (skipped > 0 && mounted) {
+      showNotice(
+        context,
+        S.skippedN.f({'n': skipped}),
+        key: const Key('add-skipped'),
+      );
+    }
+  }
+
+  /// 「콘티 추가」 and the like on an item card: named lines, registered
+  /// as the register screen does, under the card's dates.
+  Future<void> _addItems(PartGroup g) async {
+    final entries = await askNewItems(
+      context,
+      stage: g.stageName,
+      title: S.addX.f({'x': stageText(g.stageName)}),
+    );
+    if (entries == null || !mounted) return;
+    var skipped = 0;
+    _write(
+      (s) => skipped = registerItems(
+        s,
+        ItemDraft(
+          workId: g.workId,
+          episodeId: g.episodeId,
+          stage: g.stageName,
+          items: entries,
+          kickoffAt: g.kickoffAt,
+          dueAt: g.dueAt,
+        ),
+      ).skipped.length,
+    );
+    if (skipped > 0 && mounted) {
+      showNotice(
+        context,
+        S.skippedN.f({'n': skipped}),
+        key: const Key('add-skipped'),
+      );
+    }
   }
 
   /// Joins the picked cuts as shared, or takes their group apart.
@@ -1098,12 +1141,36 @@ class _AppShellState extends State<AppShell> {
         onWrite: writable ? _write : null,
         onUndo: _undo,
         onRegister: writable
-            ? (draft) {
+            ? (cuts, items) {
                 var done = (tasks: <int>[], skipped: <String>[]);
-                _write((s) => done = register(s, draft));
+                // One write, one undo step, for the whole form.
+                _write((s) {
+                  final all = [
+                    for (final d in cuts) register(s, d),
+                    for (final d in items) registerItems(s, d),
+                  ];
+                  done = (
+                    tasks: [for (final r in all) ...r.tasks],
+                    skipped: [for (final r in all) ...r.skipped],
+                  );
+                });
                 return done;
               }
             : null,
+        usesScenes: widget.store?.workUsesScenes,
+        stageKind: switch (widget.store) {
+          final store? => (workId, name) {
+            if (workId == null) return defaultStageKind(name);
+            final kinds = store.stageKinds(workId);
+            for (final st in store.stages(workId)) {
+              if (st.name == name) {
+                return kinds[st.id] ?? defaultStageKind(name);
+              }
+            }
+            return defaultStageKind(name);
+          },
+          null => null,
+        },
         preview: switch (widget.store) {
           final store? => (episode, cuts, stages) => registrationPreview(
             store,

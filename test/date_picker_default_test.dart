@@ -111,6 +111,11 @@ void main() {
     final end = t.widget<DatePickerDialog>(find.byType(DatePickerDialog));
     expect(end.initialDate, day(DateTime.now()));
     final later = day(DateTime.now()).add(const Duration(days: 1));
+    // On a month's last day tomorrow is on the next page of the picker.
+    if (later.month != DateTime.now().month) {
+      await t.tap(find.byTooltip('Next month'));
+      await t.pumpAndSettle();
+    }
     await t.tap(find.text('${later.day}').last);
     await t.pump();
     await t.tap(find.text('OK'));
