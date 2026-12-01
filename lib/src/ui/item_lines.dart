@@ -4,6 +4,7 @@ import '../controllers/registration.dart';
 import '../models/catalogue.dart';
 import 'cut_add_tools.dart';
 import 'instant.dart';
+import 'name_lines.dart';
 import 'text/strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -58,174 +59,51 @@ class ItemLines extends StatefulWidget {
 }
 
 class _ItemLinesState extends State<ItemLines> {
-  final _names = <TextEditingController>[];
-  final _blank = TextEditingController();
-  final _blankFocus = FocusNode();
   int? _open;
-
-  @override
-  void initState() {
-    super.initState();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(ItemLines old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  /// One field a line, holding its name (a reset or undo swaps the list).
-  void _sync() {
-    while (_names.length > widget.lines.length) {
-      _names.removeLast().dispose();
-    }
-    for (var i = 0; i < widget.lines.length; i++) {
-      if (i == _names.length) _names.add(TextEditingController());
-      if (_names[i].text != widget.lines[i].label) {
-        _names[i].text = widget.lines[i].label;
-      }
-    }
-    if (_open != null && _open! >= widget.lines.length) _open = null;
-  }
-
-  @override
-  void dispose() {
-    for (final c in _names) {
-      c.dispose();
-    }
-    _blank.dispose();
-    _blankFocus.dispose();
-    super.dispose();
-  }
-
-  void _changed() {
-    setState(_sync);
-    widget.onChanged();
-  }
-
-  /// The empty line typed in: it becomes a line, and the empty one is
-  /// below it again, still focused.
-  void _take(String text) {
-    if (text.isEmpty) return;
-    widget.lines.add(ItemLine(text));
-    _blank.clear();
-    _changed();
-    _blankFocus.requestFocus();
-  }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    Widget number(int n) => SizedBox(
-      width: 18,
-      child: Text(
-        '$n',
-        textAlign: TextAlign.right,
-        style: TextStyle(fontSize: 11, color: c.faint),
-      ),
-    );
-    Widget field(
-      TextEditingController ctl,
-      Key key, {
-      FocusNode? focus,
-      ValueChanged<String>? onChanged,
-      String? hint,
-    }) => Expanded(
-      child: TextField(
-        key: key,
-        controller: ctl,
-        focusNode: focus,
-        onChanged: onChanged,
-        onTapOutside: unfocusOutside,
-        decoration: InputDecoration(
-          isDense: true,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          hintText: hint,
-          hintStyle: TextStyle(color: c.faint),
-          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        ),
-      ),
-    );
-    final rows = <Widget>[
-      for (final (i, line) in widget.lines.indexed) ...[
-        Row(
-          key: Key('item-${widget.id}-$i'),
-          spacing: 8,
-          children: [
-            number(i + 1),
-            field(
-              _names[i],
-              Key('item-${widget.id}-$i-name'),
-              onChanged: (v) {
-                line.label = v;
-                widget.onChanged();
-              },
-            ),
-            IconButton(
-              key: Key('item-${widget.id}-$i-open'),
-              tooltip: '${S.rate.t} · ${S.memo.t}',
-              visualDensity: VisualDensity.compact,
-              icon: Icon(
-                _open == i ? Icons.expand_less : Icons.expand_more,
-                size: 18,
-                color: line.rate != null || line.memo.isNotEmpty
-                    ? null
-                    : c.faint,
-              ),
-              onPressed: () => setState(() => _open = _open == i ? null : i),
-            ),
-            IconButton(
-              key: Key('item-${widget.id}-$i-drop'),
-              tooltip: S.takeOut.t,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.close, size: 16, color: c.faint),
-              onPressed: () {
-                widget.lines.removeAt(i);
-                _names.removeAt(i).dispose();
-                if (_open == i) _open = null;
-                _changed();
-              },
-            ),
-          ],
-        ),
-        if (_open == i) _details(context, i, line),
-      ],
-      Row(
-        key: Key('item-${widget.id}-new'),
-        spacing: 8,
-        children: [
-          number(widget.lines.length + 1),
-          field(
-            _blank,
-            Key('item-${widget.id}-new-name'),
-            focus: _blankFocus,
-            hint: S.name.t,
-            onChanged: _take,
+    final lines = widget.lines;
+    if (_open != null && _open! >= lines.length) _open = null;
+    void changed() {
+      setState(() {});
+      widget.onChanged();
+    }
+
+    return NameLines(
+      id: widget.id,
+      count: lines.length,
+      nameAt: (i) => lines[i].label,
+      onRename: (i, v) {
+        lines[i].label = v;
+        widget.onChanged();
+      },
+      onAdd: (text) {
+        lines.add(ItemLine(text));
+        changed();
+      },
+      onRemove: (i) {
+        lines.removeAt(i);
+        if (_open == i) _open = null;
+        changed();
+      },
+      tools: (i) => [
+        IconButton(
+          key: Key('item-${widget.id}-$i-open'),
+          tooltip: '${S.rate.t} · ${S.memo.t}',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            _open == i ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+            color: lines[i].rate != null || lines[i].memo.isNotEmpty
+                ? null
+                : c.faint,
           ),
-        ],
-      ),
-    ];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border.all(color: c.line),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, r) in rows.indexed) ...[
-              if (i > 0) Divider(height: 1, color: c.line),
-              r,
-            ],
-          ],
+          onPressed: () => setState(() => _open = _open == i ? null : i),
         ),
-      ),
+      ],
+      below: (i) => _open == i ? _details(context, i, lines[i]) : null,
     );
   }
 
