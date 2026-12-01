@@ -124,6 +124,24 @@ final rules = <Rule>[
     planted: 'final rows = store.taskRows(includeDone: true);',
     plantedIn: 'src/ui/new_view.dart',
   ),
+  (
+    name:
+        'what registering would do is asked in two places of the shell '
+        '(the previews read the store on the main isolate)',
+    by: RegExp(r'\b(registrationPreview|unitAddPreview)\('),
+    within: RegExp(r'^(src/ui/|main\.dart)'),
+    home: {},
+    owed: {
+      'src/ui/shell.dart': (
+        2,
+        'Kept on the store, not the reader: register judges by the same '
+            'function inside its write, the grid marks its cells in the '
+            'frame they are typed, and one episode is read (300 cuts: 6 ms)',
+      ),
+    },
+    planted: 'final plan = unitAddPreview(store, g, names);',
+    plantedIn: 'src/ui/new_view.dart',
+  ),
 ];
 
 /// Files of the data side holding words of a language: none are screen
@@ -158,6 +176,9 @@ const readsNotOnReader = {
       'connection counts differently, so it cannot answer',
   'cutKey': 'Read by register and the unit actions inside their own write',
   'sceneKey': 'Read by register and the unit actions inside their own write',
+  'cutKeys':
+      'cutKey for many names at once (the style read once), for the same '
+      'callers',
   'cutStageNames':
       'Read by the registration preview and register on the store they '
       'then write to',
