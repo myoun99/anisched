@@ -27,7 +27,16 @@ class NameLines extends StatefulWidget {
     this.below,
     this.nameShown,
     this.renameOnLeave = false,
+    this.error,
+    this.dropTip,
   });
+
+  /// What ✕ does to line [i], as its tooltip; null: 「빼기」.
+  final String Function(int i)? dropTip;
+
+  /// A line's name refused ([count] for the empty line): said in red
+  /// under it; null: none.
+  final ({int line, String text})? error;
 
   /// False — a draft kept by the caller: [onRename] hears every
   /// keystroke, and the empty line becomes a line ([onAdd]) at its first
@@ -233,7 +242,7 @@ class _NameLinesState extends State<NameLines> {
             if (line)
               IconButton(
                 key: Key('item-${widget.id}-$i-drop'),
-                tooltip: S.takeOut.t,
+                tooltip: widget.dropTip?.call(i) ?? S.takeOut.t,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.close, size: 16, color: c.faint),
                 onPressed: () {
@@ -243,6 +252,18 @@ class _NameLinesState extends State<NameLines> {
               ),
           ],
         ),
+        if (widget.error case (line: final at, :final text) when at == i)
+          Padding(
+            key: Key('item-${widget.id}-$i-error'),
+            padding: const EdgeInsets.fromLTRB(26, 0, 0, 6),
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
         if (line) ?widget.below?.call(i),
       ],
     );

@@ -437,6 +437,20 @@ enum S {
     'Le défaut ne peut pas être supprimé (★ un autre d\'abord)',
     '默认项不能删除（请先给另一个加★）',
   ),
+  deleteForGood(
+    'Delete (no work yet)',
+    '削除（作業なし）',
+    '지우기 (작업 없음)',
+    'Supprimer (aucun travail)',
+    '删除（无工作）',
+  ),
+  hideStage(
+    'Hide (it has work, kept)',
+    '非表示（作業は残る）',
+    '숨기기 (작업은 남음)',
+    'Masquer (le travail reste)',
+    '隐藏（保留工作）',
+  ),
   stageHidden(
     'It has work, so it is hidden (restore it from the archive)',
     '作業があるので非表示にしました（アーカイブから戻せます）',

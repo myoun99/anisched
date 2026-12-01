@@ -82,7 +82,11 @@ void main() {
     await t.pumpAndSettle();
     expect(names(), [...before.take(n - 2), '촬영 체크', ...before.skip(n - 2)]);
 
-    // Taken out: never had work, so deleted for good.
+    // Taken out: never had work, so deleted for good — as ✕ says.
+    expect(
+      t.widget<IconButton>(find.byKey(Key('item-$id-${n - 2}-drop'))).tooltip,
+      '지우기 (작업 없음)',
+    );
     await t.tap(find.byKey(Key('item-$id-${n - 2}-drop')));
     await t.pumpAndSettle();
     expect(names(), before);
@@ -97,7 +101,8 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
     expect(names(), before);
-    expect(find.byKey(const Key('stage-name-taken')), findsOneWidget);
+    expect(find.byKey(Key('item-$id-1-error')), findsOneWidget);
+    expect(find.text('이미 있는 이름이거나 빈 이름입니다'), findsOneWidget);
 
     // One with work: hidden instead, and said.
     final used = store
@@ -109,6 +114,9 @@ void main() {
         );
     final at = names().indexOf(used.name);
     await t.ensureVisible(find.byKey(Key('item-$id-$at-drop')));
+    String tip(int i) =>
+        t.widget<IconButton>(find.byKey(Key('item-$id-$i-drop'))).tooltip!;
+    expect(tip(at), '숨기기 (작업은 남음)');
     await t.tap(find.byKey(Key('item-$id-$at-drop')));
     await t.pumpAndSettle();
     expect(names(), isNot(contains(used.name)));
