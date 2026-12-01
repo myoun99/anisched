@@ -32,6 +32,11 @@ typedef WorkRow = ({
 
   /// The work's own ARGB colour, null when none is set.
   int? color,
+
+  /// The rate unit preselected when a rate of this work is typed, and
+  /// the work's own seconds rounding — null follows the document's.
+  RateUnit defaultRateUnit,
+  SecondsRounding? rounding,
   bool inUse,
 });
 

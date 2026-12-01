@@ -316,6 +316,20 @@ class CatalogueStore {
     }
   });
 
+  /// Puts the roles in the order of [roleIds] — every role, once each.
+  void reorderRoles(List<int> roleIds) => _transaction(() {
+    final all = {for (final r in db.select('SELECT id FROM roles;')) r['id']};
+    if (roleIds.length != all.length || !all.containsAll(roleIds)) {
+      throw ArgumentError('Give every role exactly once.');
+    }
+    for (var i = 0; i < roleIds.length; i++) {
+      db.execute('UPDATE roles SET position = ? WHERE id = ?;', [
+        i,
+        roleIds[i],
+      ]);
+    }
+  });
+
   void deleteRole(int roleId) => _transaction(() {
     db
       ..execute('DELETE FROM role_stages WHERE role_id = ?;', [roleId])
@@ -991,6 +1005,7 @@ LIMIT ?;''',
     for (final r in db.select(
       '''
 SELECT w.id, w.title, w.currency, w.client_id, w.color,
+  w.default_rate_unit, w.seconds_rounding,
   COALESCE((SELECT MAX(MAX(COALESCE(t.submitted_at, 0),
                            COALESCE(t.received_at, 0)))
             FROM work_stages s JOIN tasks t ON t.stage_id = s.id
@@ -1012,6 +1027,11 @@ LIMIT ?;''',
     currency: r['currency'] as String,
     clientId: r['client_id'] as int?,
     color: r['color'] as int?,
+    defaultRateUnit: RateUnit.fromDb(r['default_rate_unit'] as String),
+    rounding: switch (r['seconds_rounding']) {
+      final String own => SecondsRounding.fromDb(own),
+      _ => null,
+    },
     inUse: r['in_use'] == 1,
   );
 
@@ -1035,7 +1055,8 @@ LIMIT ?;''',
   /// Live works, newest first.
   List<WorkRow> works() => [
     for (final r in db.select(
-      'SELECT id, title, currency, client_id, color, '
+      'SELECT id, title, currency, client_id, color, default_rate_unit, '
+      'seconds_rounding, '
       '${_inUseSql(CatalogueKind.work, 'works.id')} AS in_use FROM works '
       'WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC;',
     ))

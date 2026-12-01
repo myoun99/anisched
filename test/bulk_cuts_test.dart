@@ -123,6 +123,8 @@ void main() {
       currency: 'KRW',
       clientId: c,
       color: null,
+      defaultRateUnit: RateUnit.fixed,
+      rounding: null,
       inUse: false,
     ));
     final ep = store.addEpisode(w, '#1');

@@ -151,6 +151,13 @@ void main() {
         ownRounding: SecondsRounding.up,
         rounding: SecondsRounding.up,
       ));
+      // The pickers' rows carry the same.
+      final row = store.works().firstWhere((w) => w.id == work);
+      expect(
+        (row.currency, row.defaultRateUnit, row.rounding),
+        ('KRW', RateUnit.perSecond, SecondsRounding.up),
+      );
+      expect(store.searchWorks('W').single.rounding, SecondsRounding.up);
       // Back to the document's rounding.
       store
         ..settings.secondsRounding = SecondsRounding.down
@@ -214,7 +221,24 @@ void main() {
       );
       expect(renamed.stages, first.stages);
       store.setRoleStages(first.id, ['LO', 'LO', '원화']);
-      expect(store.roles().first.stages, ['LO', '원화'], reason: 'once each');
+      expect(store.roles().firstWhere((r) => r.id == first.id).stages, [
+        'LO',
+        '원화',
+      ], reason: 'once each');
+      // The order is the user's: every role, once each.
+      final ids = store.roles().map((r) => r.id).toList();
+      store.reorderRoles(ids.reversed.toList());
+      expect(store.roles().map((r) => r.id), ids.reversed);
+      expect(
+        () => store.reorderRoles(ids.skip(1).toList()),
+        throwsArgumentError,
+      );
+      expect(() => store.reorderRoles([...ids, 999]), throwsArgumentError);
+      expect(
+        () => store.reorderRoles([ids.first, ...ids.skip(1), ids.first]),
+        throwsArgumentError,
+      );
+      expect(store.roles().map((r) => r.id), ids.reversed, reason: 'kept');
       register(store, draft('A', 1));
       store.deleteRole(first.id);
       expect(store.roles().map((r) => r.id), isNot(contains(first.id)));
