@@ -49,6 +49,9 @@ class _WorkStages extends StatefulWidget {
 
 class _WorkStagesState extends State<_WorkStages> {
   List<_Stage> _stages = const [];
+
+  /// The stages that have work: ✕ hides them; the others it deletes.
+  Set<int> _used = const {};
   int _asked = 0;
 
   @override
@@ -59,10 +62,17 @@ class _WorkStagesState extends State<_WorkStages> {
 
   Future<void> _read() async {
     final n = ++_asked;
-    final (stages, kinds) = await (
+    final (stages, kinds, tasks) = await (
       widget.reader.stages(widget.workId),
       widget.reader.stageKinds(widget.workId),
+      widget.reader.taskRows(
+        workId: widget.workId,
+        includeDone: true,
+        includeHandedOff: true,
+        includeArchived: true,
+      ),
     ).wait;
+    _used = {for (final t in tasks) t.stageId};
     if (!mounted || n != _asked) return;
     setState(
       () => _stages = [
@@ -76,11 +86,18 @@ class _WorkStagesState extends State<_WorkStages> {
     );
   }
 
+  /// The line whose name was just refused ([_change]).
+  int? _refused;
+
   /// Drawn as [next] at once, written, and read again. A name the work
-  /// already has (or an empty one) is refused: said, and the list read
-  /// back as it is.
-  void _change(List<_Stage> next, void Function(CatalogueStore store) write) {
-    setState(() => _stages = next);
+  /// already has (or an empty one) is refused: said under its [line],
+  /// and the list read back as it is.
+  void _change(
+    List<_Stage> next,
+    void Function(CatalogueStore store) write, {
+    int? line,
+  }) {
+    final before = _stages;
     var refused = false;
     widget.write((store) {
       try {
@@ -89,14 +106,10 @@ class _WorkStagesState extends State<_WorkStages> {
         refused = true;
       }
     });
-    if (refused) {
-      showNotice(
-        context,
-        S.nameTaken.t,
-        key: const Key('stage-name-taken'),
-        icon: Icons.error_outline,
-      );
-    }
+    setState(() {
+      _stages = refused ? before : next;
+      _refused = refused ? line : null;
+    });
     unawaited(_read());
   }
 
@@ -153,18 +166,30 @@ class _WorkStagesState extends State<_WorkStages> {
                     nameAt: (i) => stages[i].name,
                     nameShown: stageText,
                     renameOnLeave: true,
+                    error: switch (_refused) {
+                      final at? => (line: at, text: S.nameTaken.t),
+                      null => null,
+                    },
                     onRename: (i, name) {
                       final s = stages[i];
                       _change(
                         [...stages]..[i] = (id: s.id, name: name, kind: s.kind),
                         (store) => store.renameStage(s.id, name),
+                        line: i,
                       );
                     },
-                    onAdd: (name) => _change([
-                      ...stages,
-                      (id: -1, name: name, kind: defaultStageKind(name)),
-                    ], (store) => store.addStage(widget.workId, name)),
+                    onAdd: (name) => _change(
+                      [
+                        ...stages,
+                        (id: -1, name: name, kind: defaultStageKind(name)),
+                      ],
+                      (store) => store.addStage(widget.workId, name),
+                      line: stages.length,
+                    ),
                     onRemove: (i) => _remove(stages, i),
+                    dropTip: (i) => _used.contains(stages[i].id)
+                        ? S.hideStage.t
+                        : S.deleteForGood.t,
                     onMove: (from, to) {
                       final next = [...stages];
                       next.insert(to, next.removeAt(from));
