@@ -30,7 +30,6 @@ void main() {
     final w = store.createWork('별빛 정류장');
     ep = store.addEpisode(w, '#07');
     lo = store.stages(w).firstWhere((s) => s.name == 'LO').id;
-    store.setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 3000));
     part = store.addPart(ep, 'B');
     for (final c in ['C1', 'C2', 'C3']) {
       store.addCut(ep, c, partId: part);
@@ -58,7 +57,7 @@ void main() {
   String describe(List<PartStageRow> groups) => [
     for (final g in groups)
       '${g.key} ${g.partLabel} ${g.stageName} ${g.handed}/${g.total} '
-          '${g.status.name} ${g.pay} ${g.dueAt}',
+          '${g.status.name} ${g.dueAt}',
   ].join('\n');
 
   test('answers match the store on the main isolate', () async {
@@ -68,7 +67,6 @@ void main() {
     expect(today.entries.single.group.partLabel, 'B');
     expect(today.entries.single.pace!.remaining, 3);
     expect(today.cutsToday, store.today().cutsToday);
-    expect(await reader.monthlyTotals(2026, 11), store.monthlyTotals(2026, 11));
     expect(
       (await reader.stagePaces()).map((u) => u.stageName),
       store.stagePaces().map((u) => u.stageName),

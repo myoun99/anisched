@@ -208,10 +208,6 @@ class BackgroundCatalogueReader implements CatalogueReader {
   );
 
   @override
-  Future<MonthlyTotals> monthlyTotals(int year, int month) =>
-      _ask((s) => s.monthlyTotals(year, month));
-
-  @override
   Future<List<StagePace>> stagePaces() => _ask((s) => s.stagePaces());
 
   @override
@@ -285,16 +281,8 @@ class BackgroundCatalogueReader implements CatalogueReader {
       _ask((s) => s.workUsesScenes(workId));
 
   @override
-  Future<WorkSettings> workSettings(int workId) =>
-      _ask((s) => s.workSettings(workId));
-
-  @override
   Future<Set<int>> stagesWithWork(int workId) =>
       _ask((s) => s.stagesWithWork(workId));
-
-  @override
-  Future<Map<String, Rate>> episodeRates(int episodeId) =>
-      _ask((s) => s.episodeRates(episodeId));
 
   @override
   Future<List<PresetRow>> presets() => _ask((s) => s.presets());

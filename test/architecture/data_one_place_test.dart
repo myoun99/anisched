@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/dart_sources.dart';
 import '../support/source_ledger.dart';
-import 'one_place_test.dart' as ui show rules;
+import 'one_place_test.dart' as ui show noMoney, rules;
 
 /// One law, one place — the data side (CLAUDE.md 「고치는 방식」; the
 /// views' rules are in `one_place_test.dart`). Each rule reads the
@@ -187,9 +187,6 @@ const readsNotOnReader = {
   'defaultPresetId': 'Asked by the store\'s own createWork and by tests',
   'roleStageIds': 'Asked by the store\'s own applyRole and by tests only',
   'usualPaces': 'No view asks: the board carries the paces; tests only',
-  'payFor':
-      'Asked by the store\'s own unit totals and by tests; the rows carry '
-      'each task\'s pay for the views',
   'inUse': 'The pickers\' rows carry it; asked by the store and tests only',
 };
 
@@ -295,6 +292,27 @@ void f(dynamic a, dynamic b, dynamic day, dynamic typed, dynamic store) {
       );
     });
   }
+
+  // 유저 2026-12-01: no pay in the app (v28) — the views' rule, over the
+  // data side too: nothing there to show, nothing to keep.
+  test('no money in the data side either', () {
+    expectCountsMatchLedger(
+      countIn(_in(sources, _data), ui.noMoney),
+      const {},
+      rule: 'no rate, pay, currency or rounding outside lib/src/ui',
+    );
+  });
+
+  test('no money in the data side — a planted one is caught', () {
+    final found = countIn(
+      _in(
+        plantedTree('src/services/new_read.dart', 'final p = row.pay;'),
+        _data,
+      ),
+      ui.noMoney,
+    );
+    expect(found, {'src/services/new_read.dart': 1});
+  });
 
   group('words of a language on the data side are the document\'s, each '
       'file named', () {

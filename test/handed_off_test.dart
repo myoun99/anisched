@@ -29,7 +29,6 @@ void main() {
       ..addTasksForPart(r.partId!, genga)
       ..addTasksForPart(r.partId!, lo)
       ..setPartDue(r.partId!, genga, DateTime(2026, 11, 13))
-      ..setEpisodeRate(r.episodeId, genga, const Rate(RateUnit.fixed, 1000))
       ..setPartPlan(
         r.partId!,
         genga,
@@ -59,7 +58,6 @@ void main() {
         .firstWhere((t) => t.id == gengaTasks[0]);
     expect(row.handedOff, isTrue);
     expect(row.handedOffNote, 'moved to B');
-    expect(store.monthlyTotals(2026, 11), isEmpty);
 
     // Statistics: time kept, results not.
     now = DateTime(2026, 11, 9);
@@ -70,7 +68,6 @@ void main() {
     expect(s.total.worked, const Duration(hours: 2));
     expect(s.stages.map((x) => x.label), contains('원화'));
     expect(s.total.handed, 0);
-    expect(s.total.earned, isEmpty);
     expect(s.handedOff, 4);
     expect(s.days.first.planned, 0); // its plan no longer occupies a lane
     expect(s.works.single.cuts, 4); // the LO tasks only

@@ -28,12 +28,10 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
     String label,
     String stageName,
     int due,
-    Rate rate,
     List<(String, TaskStatus, int, String, int?)> cuts, {
     (int, int)? plan,
   }) {
     final s = stage(workId, stageName);
-    store.setEpisodeRate(episodeId, s, rate);
     final partId = store.addPart(
       episodeId,
       label,
@@ -74,13 +72,13 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
 
   final star = store.createWork('별빛 정류장', clientId: sky);
   final star7 = store.addEpisode(star, '#07');
-  part(star, star7, 'B', 'LO', -6, const Rate(RateUnit.fixed, 3000), [
+  part(star, star7, 'B', 'LO', -6, [
     ('C030', s, 1, '2+06', null),
     ('C031', s, 1, '1+12', null),
     ('C032', s, 2, '5+00', null),
     ('C033', w, 1, '3+00', null),
   ]);
-  part(star, star7, 'A', '원화', 0, const Rate(RateUnit.fixed, 4500), [
+  part(star, star7, 'A', '원화', 0, [
     ('C012', w, 1, '3+12', null),
     ('C014', r, 1, '2+00', null),
     ('C015', t, 2, '4+06', null),
@@ -92,7 +90,6 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
     'C',
     'LO',
     4,
-    const Rate(RateUnit.fixed, 3000),
     [
       ('C044', t, 3, '2+18', 1),
       ('C045', r, 1, '0+18', null),
@@ -105,7 +102,7 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
 
   final riko = store.createWork('마법소녀 리코', clientId: works);
   final riko11 = store.addEpisode(riko, '#11');
-  part(riko, riko11, 'B', '원화/작감', 1, const Rate(RateUnit.fixed, 2000), [
+  part(riko, riko11, 'B', '원화/작감', 1, [
     ('C108', s, 1, '3+18', null),
     ('C109', t, 2, '2+00', -1),
     ('C110', s, 1, '1+00', null),
@@ -114,16 +111,15 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
 
   final wolf = store.createWork('푸른 늑대의 숲', clientId: sky);
   final movie = store.addEpisode(wolf, '극장판');
-  part(wolf, movie, 'A', '원화', 3, const Rate(RateUnit.perSecond, 10000), [
+  part(wolf, movie, 'A', '원화', 3, [
     ('C0290', s, 2, '4+00', null),
     ('C0291', t, 2, '3+06', null),
     ('C0295', w, 1, '2+12', null),
   ]);
 
-  final mv = store.createWork('여름 끝에서', currency: 'KRW', clientId: motion);
+  final mv = store.createWork('여름 끝에서', clientId: motion);
   final mvEp = store.addEpisode(mv, 'MV');
   final conte = stage(mv, '콘티');
-  store.setEpisodeRate(mvEp, conte, const Rate(RateUnit.fixed, 900000));
   final sb = store.addItem(mvEp, conte, '콘티');
   store.setStatus(store.addTask(conte, itemId: sb, dueAt: at(6)), w);
 

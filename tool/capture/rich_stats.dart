@@ -86,7 +86,6 @@ class RichStatsReader extends SyncCatalogueReader {
           stageName: stages[r.nextInt(stages.length)],
           workId: w.$1,
           workTitle: w.$2,
-          currency: w.$3,
           clientId: w.$4,
           clientName: w.$5,
           groupKey: 'g${w.$1}-${back ~/ 9}',
@@ -97,7 +96,6 @@ class RichStatsReader extends SyncCatalogueReader {
           firstDueAt: due.subtract(Duration(days: ext * 3)).toUtc(),
           planStartAt: day.subtract(Duration(days: r.nextInt(4))),
           planEndAt: day.add(Duration(days: r.nextInt(3))),
-          pay: w.$6,
           worked: worked,
         ),
       );
@@ -122,7 +120,6 @@ class RichStatsReader extends SyncCatalogueReader {
         stageName: '원화',
         workId: 3,
         workTitle: '푸른 늑대의 숲',
-        currency: 'KRW',
         clientId: 3,
         clientName: '서울 픽처스',
         groupKey: 'open',
