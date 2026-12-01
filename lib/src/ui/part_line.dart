@@ -973,7 +973,6 @@ class UnitWiring {
   const UnitWiring({
     this.signals = const {},
     this.paces = const {},
-    this.paceOf,
     this.selection,
     this.clientOf,
     this.onTaskTap,
@@ -996,9 +995,6 @@ class UnitWiring {
 
   /// Usual speeds by stage name (reader.stagePaces).
   final Map<String, StagePace> paces;
-
-  /// A unit's pace when [signals] has none.
-  final Pace? Function(PartGroup group)? paceOf;
 
   /// Tasks picked for an action, shared by every view.
   final TaskSelection? selection;
@@ -1030,7 +1026,7 @@ class UnitWiring {
     return PartDetails(
       group: p,
       client: client ? clientOf?.call(p) : null,
-      pace: signals[p.key]?.pace ?? paceOf?.call(p),
+      pace: signals[p.key]?.pace,
       plan: signals[p.key]?.plan,
       usual: paces[p.stageName],
       isPicked: sel?.has,
