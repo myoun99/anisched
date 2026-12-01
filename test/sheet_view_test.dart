@@ -34,10 +34,7 @@ Future<List<PartGroup>> pumpSheet(
 
           now: now,
           layout: ScreenLayout.of(size.width, size.height),
-          wiring: UnitWiring(
-            signals: store.signals(includeDone: true),
-            paceOf: store.paceOf,
-          ),
+          wiring: UnitWiring(signals: store.signals(includeDone: true)),
         ),
       ),
     ),

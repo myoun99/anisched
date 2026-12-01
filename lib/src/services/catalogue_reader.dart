@@ -104,6 +104,28 @@ abstract interface class CatalogueReader {
   Future<List<CutRow>> cuts(int episodeId, {bool includeArchived = false});
   Future<List<ClientRow>> clients();
 
+  /// See [CatalogueStore.stages], [CatalogueStore.stageKinds] and
+  /// [CatalogueStore.workUsesScenes]: a work as the register screen
+  /// needs it.
+  Future<List<({int id, String name})>> stages(int workId);
+  Future<Map<int, StageKind>> stageKinds(int workId);
+  Future<bool> workUsesScenes(int workId);
+
+  /// See [CatalogueStore.taskRows].
+  Future<List<TaskRow>> taskRows({
+    int? workId,
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+  });
+
+  /// See [CatalogueStore.restDays].
+  Future<List<EventRow>> restDays({DateTime? from});
+
+  /// See [CatalogueStore.deletionSummary]: what deleting the tasks [ids]
+  /// would take away, for the confirmation.
+  Future<DeletionSummary> deletionSummary(Iterable<int> ids);
+
   /// See [CatalogueStore.workTime].
   Future<WorkTime> workTime({
     required DateTime from,
@@ -392,6 +414,41 @@ class SyncCatalogueReader implements CatalogueReader {
 
   @override
   Future<List<WorkRow>> works() => _run(store.works);
+
+  @override
+  Future<List<({int id, String name})>> stages(int workId) =>
+      _run(() => store.stages(workId));
+
+  @override
+  Future<Map<int, StageKind>> stageKinds(int workId) =>
+      _run(() => store.stageKinds(workId));
+
+  @override
+  Future<bool> workUsesScenes(int workId) =>
+      _run(() => store.workUsesScenes(workId));
+
+  @override
+  Future<List<TaskRow>> taskRows({
+    int? workId,
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+  }) => _run(
+    () => store.taskRows(
+      workId: workId,
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+    ),
+  );
+
+  @override
+  Future<List<EventRow>> restDays({DateTime? from}) =>
+      _run(() => store.restDays(from: from));
+
+  @override
+  Future<DeletionSummary> deletionSummary(Iterable<int> ids) =>
+      _run(() => store.deletionSummary(ids));
 
   @override
   Future<List<EpisodeRow>> episodes(int workId) =>

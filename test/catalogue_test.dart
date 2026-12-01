@@ -4,6 +4,8 @@ import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   late Database db;
   late CatalogueStore store;
@@ -275,9 +277,9 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       final lo = stageId(w, 'LO');
       final task = store.addTasksForPart(part, lo).single;
       store.setPartDue(part, lo, DateTime.utc(2026, 12, 10));
-      expect(store.dueFor(task).fromPart, isTrue);
+      expect(dueFor(store, task).fromPart, isTrue);
       store.clearPartDue(part, lo);
-      expect(store.dueFor(task).dueAt, isNull);
+      expect(dueFor(store, task).dueAt, isNull);
     });
 
     test('pickers: clients, works, episodes', () {
@@ -686,7 +688,7 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
 
       final ids = store.addTasksForPart(part, lo);
       expect(ids, hasLength(2));
-      expect(store.dueFor(ids.first), (dueAt: partDue, fromPart: true));
+      expect(dueFor(store, ids.first), (dueAt: partDue, fromPart: true));
 
       final own = DateTime.utc(2026, 12, 5);
       db.execute('UPDATE tasks SET due_at = ? WHERE cut_id = ?', [
@@ -699,7 +701,7 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
                   .first
                   .columnAt(0)
               as int;
-      expect(store.dueFor(t101), (dueAt: own, fromPart: false));
+      expect(dueFor(store, t101), (dueAt: own, fromPart: false));
 
       // Moving the part deadline moves the cuts that follow it.
       final later = DateTime.utc(2026, 12, 12);
@@ -710,8 +712,8 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
                   .first
                   .columnAt(0)
               as int;
-      expect(store.dueFor(t100).dueAt, later);
-      expect(store.dueFor(t101).dueAt, own);
+      expect(dueFor(store, t100).dueAt, later);
+      expect(dueFor(store, t101).dueAt, own);
     });
 
     test('addTasksForPart skips cuts that already have the stage', () {
@@ -730,7 +732,7 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       final w = store.createWork('작품A');
       final cut = store.addCut(store.addEpisode(w, '#01'), 'C001');
       final task = store.addTask(stageId(w, 'LO'), cutId: cut);
-      expect(store.dueFor(task), (dueAt: null, fromPart: false));
+      expect(dueFor(store, task), (dueAt: null, fromPart: false));
     });
   });
 

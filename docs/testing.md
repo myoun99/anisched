@@ -32,7 +32,7 @@
 | `device_settings_test` | 기기 설정 기본값 · 다시 읽기 · 깨진 파일 |
 | `architecture/import_direction_test` | 의존 방향(아래) — 일부러 심은 잘못된 import 를 잡는지도 확인 |
 | `architecture/web_imports_test` | 웹 갈래에서 기기 전용 라이브러리(`dart:io` 등)에 닿는 파일 0개 · 기기 갈래에선 찾아냄(검사가 실패할 수 있음) |
-| `architecture/data_one_place_test` | 데이터 쪽 「한 곳」 래칫(번호 앞 0 · 대문자화 · 하루 시작 · 불투명 색 · 작업 생성 · 막대 겹침) + 데이터 층의 언어 글자 파일 장부 + 스토어 읽기 ↔ 리더 대조. 규칙마다 심은 위반을 잡는지 확인 |
+| `architecture/data_one_place_test` | 데이터 쪽 「한 곳」 래칫(번호 앞 0 · 대문자화 · 하루 시작 · 불투명 색 · 작업 생성 · 막대 겹침) + 데이터 층의 언어 글자 파일 장부 + 스토어 읽기 ↔ 리더 대조. 규칙마다 심은 위반을 잡는지 확인. 한계: 겹침은 `isBefore`/`isAfter` 로 쓴 꼴만, 하루 시작은 `Duration(minutes: …dayStart…)` 꼴만 잡음(다른 꼴로 쓴 사본은 못 잡음) |
 | `number_style_test` | 번호 값 저장 · 표시(앞 글자 대소문자 · 앞 0 · 꼬리 글자 · 너무 긴 숫자 · 왕복) |
 
 ## 이번 라운드에서 지우거나 옮긴 것
@@ -242,7 +242,8 @@
   단가/정산(`setTaskRate` · `setWorkCurrency` · `setWorkRounding` · `setWorkDefaultRateUnit` · `setClientClosingDay`) ·
   컷(`removeCuts` · `setCutsPart` · `setCutLength` · `addCutRun` · `setPlannedCutCount`) · 마감(`clearPartDue` · `removeDueRevision`) ·
   구간(`addPlanSpan` · `deletePlanSpan`) · 그 밖(`handOffPart` · `setTaskWaiting` · `addRestDays` · `reorderStages` · `unpinLane` 등) ·
-  읽기(`usualPaces` · `presetStages` · `roleStageIds` · `dueFor` · `cutNumberFor` 등).
+  읽기(`usualPaces` · `presetStages` · `roleStageIds` 등).
+  2026-12-01: 화면도 스토어도 안 부르던 둘째 읽기 5개는 지움(`paceOf` · `dueFor` · `cutNumberFor` · `episodeNumberFor`, `recentPerDay` 는 비공개로) — 테스트는 `test/support/store_reads.dart` 로 살아 있는 읽기를 봄.
   **판단: 유지** — 1회차 결정(UI 연결 대기)과 같고, 모두 테스트가 동작을 지켜 죽은 채로 썩지 않음. 구간 추가/삭제는 작업 예상 화면이 붙일 것.
 
 ### 테스트 수 · 시간

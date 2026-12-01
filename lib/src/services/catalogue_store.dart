@@ -386,13 +386,6 @@ class CatalogueStore {
   ({NumberStyle cut, NumberStyle episode}) numberStyles() =>
       (cut: settings.cutStyle, episode: settings.episodeStyle);
 
-  /// The cut number the user typed, in the cut style: 1 → `C001`.
-  String cutNumberFor(int number) => formatCutNumber(number, settings.cutStyle);
-
-  /// The episode number the user typed, in the episode style: 7 → `#07`.
-  String episodeNumberFor(int number) =>
-      formatEpisodeNumber(number, settings.episodeStyle);
-
   /// Adds [count] cuts from [start] up to an episode in the cut style
   /// (see [addCuts]).
   ({List<int> added, List<String> skipped}) addCutRun(
@@ -2351,16 +2344,6 @@ ORDER BY 7 DESC, 1, 2;''');
     return ids;
   });
 
-  /// The task's deadline: its own, else its part's for the stage.
-  ({DateTime? dueAt, bool fromPart}) dueFor(int taskId) {
-    final r = db.select(
-      'SELECT due_at, from_part FROM task_dues WHERE task_id = ?;',
-      [taskId],
-    ).first;
-    final ms = r['due_at'] as int?;
-    return (dueAt: ms == null ? null : _utc(ms), fromPart: r['from_part'] == 1);
-  }
-
   /// The live items of an episode × stage, in order, and whether each
   /// already has live work in that stage.
   List<({int id, String label, bool hasWork})> items(
@@ -3159,18 +3142,6 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   bool get hasGroupOrder =>
       db.select('SELECT 1 FROM group_order LIMIT 1;').isNotEmpty;
 
-  /// The pace (cuts per working day) for [group] as of now, using the
-  /// day start, rest weekdays and pace-end settings.
-  Pace? paceOf(PartGroup group) => paceFor(
-    group,
-    clock(),
-    dayStartMinutes: settings.dayStartMinutes,
-    restWeekdays: settings.restWeekdays,
-    daysOff: _daysOff(),
-    isHoliday: _restHoliday(),
-    endAt: settings.paceEnd,
-  );
-
   /// The public-holiday test when the user rests on holidays, else null.
   bool Function(DateTime)? _restHoliday() =>
       settings.restOnHolidays ? holidayTest(settings.holidayCountry) : null;
@@ -3290,7 +3261,7 @@ GROUP BY s.name;''',
 
   /// Recent cuts per working day by stage name (null without working
   /// days), the speed the plan signal compares against.
-  Map<String, double?> recentPerDay() => {
+  Map<String, double?> _recentPerDay() => {
     for (final u in usualPaces()) u.stageName: u.perDay,
   };
 
@@ -3332,7 +3303,7 @@ GROUP BY s.name;''',
     final off = _daysOff(from: now);
     final holiday = _restHoliday();
     final paceEnd = settings.paceEnd;
-    final recent = recentPerDay();
+    final recent = _recentPerDay();
     return {
       for (final g in groups)
         g.key: _signals(g, now, dayStart, rest, off, holiday, paceEnd, recent),
