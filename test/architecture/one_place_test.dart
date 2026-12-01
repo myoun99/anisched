@@ -1,0 +1,249 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/dart_sources.dart';
+import '../support/source_ledger.dart';
+
+/// One law, one place (CLAUDE.md 「고치는 방식」): what has been made
+/// the one place for something stays the only one. Each rule reads the
+/// sources under `lib/` for the thing done by hand outside its [home];
+/// what is still there is owed in its ledger, with a reason, and a
+/// ledger only shrinks.
+typedef Rule = ({
+  String name,
+  RegExp by,
+  Set<String> home,
+  Map<String, Owed> owed,
+  // A line that breaks the rule: the check must catch it.
+  String planted,
+});
+
+final rules = <Rule>[
+  (
+    name: 'the app\'s keys are heard in one place (AppKeys)',
+    by: RegExp(
+      r'\b(Shortcuts|CallbackShortcuts|KeyboardListener|RawKeyboardListener)\('
+      r'|\.addHandler\(|\bonKeyEvent:|\bonKey:',
+    ),
+    home: {'src/ui/undo.dart'},
+    owed: {
+      'src/ui/views/chart_controls.dart': (
+        1,
+        'Space held to pan the chart: a key being down, not a key that '
+            'runs an action',
+      ),
+      'src/ui/views/settings_view.dart': (
+        1,
+        'The settings row that waits for the next key combination to keep '
+            'it (keyChooser tells AppKeys)',
+      ),
+    },
+    planted: 'Shortcuts(shortcuts: {}, child: x)',
+  ),
+  (
+    name: 'lengths of time are worded in one place (unitsText)',
+    by: RegExp(r'\bS\.len[A-Z]\w*'),
+    home: {'src/ui/format.dart', 'src/ui/text/strings.dart'},
+    owed: {},
+    planted: r"Text('$h ${S.lenHours.t}')",
+  ),
+  (
+    name: 'colours are picked in one place (ColorPickButton)',
+    by: RegExp(r'\bcolorPresets\b|\b(showColorWheel|ColorWheel|WheelShape)\('),
+    home: {'src/ui/color_pick.dart', 'src/ui/palette.dart'},
+    owed: {},
+    planted: 'for (final c in colorPresets) Swatch(c)',
+  ),
+  (
+    name: 'a day is picked in one place (pickDay)',
+    by: RegExp(
+      r'\b(showDatePicker|showDateRangePicker|showInstantDatePicker'
+      r'|DatePickerDialog|CalendarDatePicker)\(',
+    ),
+    home: {'src/ui/due_button.dart', 'src/ui/instant.dart'},
+    owed: {},
+    planted: 'await showDatePicker(context: context)',
+  ),
+  (
+    name: 'a time of day is picked in one place (pickTime)',
+    by: RegExp(r'\b(showTimePicker|TimePickerDialog)\('),
+    home: {'src/ui/due_button.dart'},
+    owed: {},
+    planted: 'await showTimePicker(context: context)',
+  ),
+  (
+    name: 'one of a few is chosen with SegmentGroup, not a Material chooser',
+    by: RegExp(
+      r'\b(SegmentedButton|ToggleButtons|DropdownButton|DropdownMenu'
+      r'|DropdownButtonFormField)\b\s*[<(]',
+    ),
+    home: {},
+    owed: {},
+    planted: 'SegmentedButton<int>(segments: const [])',
+  ),
+  (
+    name: 'now comes from the clock given (ClockScope, an injected clock)',
+    by: RegExp(r'\bDateTime\.now\(\)'),
+    home: {'src/core/clock.dart'},
+    owed: {
+      'main.dart': (
+        1,
+        'The example catalogue is dated from the day it is filled in, '
+            'at start-up where no clock is given yet',
+      ),
+      'src/ui/due_button.dart': (
+        1,
+        'ClockScope.nowOf itself: the wall clock when no scope is above',
+      ),
+      'src/services/catalogue_reader_background.dart': (
+        1,
+        'The reader isolate has no clock passed in; it times its own '
+            'answers (data lane)',
+      ),
+      'src/services/document_files_io.dart': (
+        1,
+        'A unique temp file name while saving, not a time anyone reads',
+      ),
+      'src/services/schema.dart': (
+        1,
+        'A migration stamps the rows it creates with when it ran',
+      ),
+    },
+    planted: 'final now = DateTime.now();',
+  ),
+  (
+    // ・ (U+30FB) is a separator, not a word.
+    name: 'screen words live in the language table (S), not in the code',
+    by: RegExp('[぀-ヺー-ヿ㐀-鿿가-힣]+'),
+    home: {
+      'src/ui/text/strings.dart',
+      // Not screen text of the UI's making: names kept in the document
+      // and their seeds (data lane).
+      'src/models/catalogue.dart',
+      'src/models/holidays.dart',
+      'src/models/stage_names.dart',
+      'src/services/sample_data.dart',
+      'src/services/schema.dart',
+    },
+    owed: {
+      'src/ui/format.dart': (
+        39,
+        'Stage short names per language (SB · コンテ · 콘티 …): a table by '
+            'stage, to move into the language table',
+      ),
+      'src/ui/views/settings_view.dart': (
+        3,
+        'Each language named in itself (日本 · 한국 · 中文): the same in '
+            'every language, so not a row of the table',
+      ),
+    },
+    planted: "Text('저장')",
+  ),
+];
+
+void main() {
+  final sources = dartSources('lib');
+
+  for (final rule in rules) {
+    test(rule.name, () {
+      expectCountsMatchLedger(
+        countIn(sources, rule.by, home: rule.home),
+        rule.owed,
+        rule: rule.name,
+      );
+      for (final file in rule.home) {
+        expect(sources, contains(file), reason: 'the home is gone: $file');
+      }
+    });
+
+    test('${rule.name} — a planted one is caught', () {
+      final root = Directory.systemTemp.createTempSync('one_place');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File('${root.path}/src/ui/new_view.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+// ${rule.planted} — written about, not done
+/// ${rule.planted}
+final a = 1; /* ${rule.planted} */
+final b = ${rule.planted};
+''');
+      final found = countIn(dartSources(root.path), rule.by, home: rule.home);
+      expect(found, {'src/ui/new_view.dart': 1});
+      expect(
+        () => expectCountsMatchLedger(found, rule.owed, rule: rule.name),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+  }
+
+  group('the ledger', () {
+    const why = 'a reason long enough to say something';
+    const rule = 'rule';
+    test('more than owed fails; fewer fails too (it only shrinks)', () {
+      expectCountsMatchLedger({'a.dart': 2}, {'a.dart': (2, why)}, rule: rule);
+      for (final found in [
+        {'a.dart': 3},
+        {'a.dart': 1},
+        <String, int>{},
+        {'a.dart': 2, 'b.dart': 1},
+      ]) {
+        expect(
+          () =>
+              expectCountsMatchLedger(found, {'a.dart': (2, why)}, rule: rule),
+          throwsA(isA<TestFailure>()),
+          reason: '$found',
+        );
+      }
+    });
+
+    test('an exception without a real reason fails', () {
+      expect(
+        () => expectCountsMatchLedger(
+          {'a.dart': 1},
+          {'a.dart': (1, 'because')},
+          rule: rule,
+        ),
+        throwsA(isA<TestFailure>()),
+      );
+      expect(
+        () => expectSetMatchesLedger({'a'}, {'a': 'legacy'}, rule: rule),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+
+    test('a set: new ones and gone ones both fail', () {
+      expectSetMatchesLedger({'a'}, {'a': why}, rule: rule);
+      for (final found in [
+        {'a', 'b'},
+        <String>{},
+      ]) {
+        expect(
+          () => expectSetMatchesLedger(found, {'a': why}, rule: rule),
+          throwsA(isA<TestFailure>()),
+        );
+      }
+    });
+  });
+
+  test('comments are blanked, strings and line numbers kept', () {
+    expect(
+      withoutComments('''
+a = 'http://x'; // gone
+/* gone /* nested */ still gone */ b = "// kept";
+/// gone
+c = r'\\' ; // gone
+d = \'\'\'
+// kept
+\'\'\';'''),
+      '''
+a = 'http://x'; 
+ b = "// kept";
+
+c = r'\\' ; 
+d = \'\'\'
+// kept
+\'\'\';''',
+    );
+  });
+}

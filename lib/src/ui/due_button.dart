@@ -47,6 +47,13 @@ Future<DateTime?> pickDay(
   );
 }
 
+/// The one time-of-day picker, open on [initial].
+Future<TimeOfDay?> pickTime(
+  BuildContext context, {
+  required String title,
+  required TimeOfDay initial,
+}) => showTimePicker(context: context, initialTime: initial, helpText: title);
+
 class DueButton extends StatelessWidget {
   const DueButton({
     super.key,
