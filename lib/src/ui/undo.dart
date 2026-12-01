@@ -26,6 +26,10 @@ void Function(String action, List<String>? keys) saveShortcut = (a, keys) {
   };
 };
 
+/// The settings row that waits for a key combination, if any: while it
+/// holds the focus the next keys are its to keep, not the app's to run.
+FocusNode? keyChooser;
+
 /// `Ctrl+Shift+Z` as an activator; null when unreadable.
 SingleActivator? parseKeys(String text) {
   final parts = text.split('+');
@@ -68,20 +72,59 @@ String? keysOf(LogicalKeyboardKey key) {
   ].join('+');
 }
 
-class _KeyIntent extends Intent {
-  const _KeyIntent(this.action);
-
-  final String action;
+/// The physical key of a letter or digit [label] on a US layout, or
+/// null: what a non-Latin layout or an input method still reports when
+/// its logical key is a jamo or a kana (Ctrl+ㅋ is Ctrl+Z).
+PhysicalKeyboardKey? _physicalOf(String label) {
+  if (label.length != 1) return null;
+  final c = label.toUpperCase().codeUnitAt(0);
+  if (c >= 0x41 && c <= 0x5A) return PhysicalKeyboardKey(0x00070004 + c - 0x41);
+  if (c >= 0x31 && c <= 0x39) return PhysicalKeyboardKey(0x0007001e + c - 0x31);
+  if (c == 0x30) return PhysicalKeyboardKey.digit0;
+  return null;
 }
 
-/// Runs the action's callback. Undo and redo step aside while a text
-/// field has the focus: the keys go on to the field's own undo (its
-/// typing, not the app's).
-class _KeyAction extends Action<_KeyIntent> {
-  _KeyAction(this.runs);
+/// [event] with the keys held now is [keys] (`Ctrl+Shift+Z`): the same
+/// modifiers, and the same key — by what it types, or, where the layout
+/// types no Latin letter there (a Korean or Japanese input method, a
+/// Cyrillic layout), by where it sits.
+bool keysHit(String keys, KeyEvent event, HardwareKeyboard held) {
+  final want = parseKeys(keys);
+  if (want == null) return false;
+  if (want.control != held.isControlPressed ||
+      want.meta != held.isMetaPressed ||
+      want.shift != held.isShiftPressed ||
+      want.alt != held.isAltPressed) {
+    return false;
+  }
+  if (event.logicalKey == want.trigger) return true;
+  final typed = event.logicalKey.keyLabel;
+  final latin = typed.length == 1 && typed.codeUnitAt(0) < 0x80;
+  return !latin && event.physicalKey == _physicalOf(want.trigger.keyLabel);
+}
+
+/// The app's keys ([shortcutKeys]): each action id in [runs]
+/// ([ShortcutAction]) to its callback.
+///
+/// Heard from the keyboard itself, not through the focus (유저 2026-12-01:
+/// Ctrl+Z did nothing after a bar was dragged — whatever held the focus
+/// then stood outside the keys' reach): they work wherever the focus
+/// is, or with none. Two things still come first:
+/// - a text field being typed in keeps undo and redo (its typing, not
+///   the app's);
+/// - a dialog, a menu or a picker over the screen: the keys wait until
+///   it is gone.
+class AppKeys extends StatefulWidget {
+  const AppKeys({super.key, required this.runs, required this.child});
 
   final Map<String, VoidCallback> runs;
+  final Widget child;
 
+  @override
+  State<AppKeys> createState() => _AppKeysState();
+}
+
+class _AppKeysState extends State<AppKeys> {
   static const _fieldsOwn = {ShortcutAction.undo, ShortcutAction.redo};
 
   static bool get _typing {
@@ -92,43 +135,35 @@ class _KeyAction extends Action<_KeyIntent> {
   }
 
   @override
-  bool isEnabled(_KeyIntent intent) =>
-      runs.containsKey(intent.action) &&
-      !(_fieldsOwn.contains(intent.action) && _typing);
-
-  @override
-  Object? invoke(_KeyIntent intent) {
-    runs[intent.action]!();
-    return null;
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
   }
-}
-
-/// The app's keys over [child] ([shortcutKeys]): each action id in
-/// [runs] ([ShortcutAction]) to its callback. Holds a focus of its own
-/// so the keys work with nothing else focused.
-class AppKeys extends StatelessWidget {
-  const AppKeys({super.key, required this.runs, required this.child});
-
-  final Map<String, VoidCallback> runs;
-  final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      ValueListenableBuilder<Map<String, List<String>>>(
-        valueListenable: shortcutKeys,
-        builder: (context, keys, child) => Shortcuts(
-          shortcuts: {
-            for (final action in runs.keys)
-              for (final k in keys[action] ?? const <String>[])
-                ?parseKeys(k): _KeyIntent(action),
-          },
-          child: child!,
-        ),
-        child: Actions(
-          actions: {_KeyIntent: _KeyAction(runs)},
-          child: Focus(autofocus: true, child: child),
-        ),
-      );
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
+    // Something lies over this screen: its keys, not ours.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (keyChooser?.hasFocus ?? false) return false;
+    for (final MapEntry(key: action, value: run) in widget.runs.entries) {
+      for (final keys in shortcutKeys.value[action] ?? const <String>[]) {
+        if (!keysHit(keys, event, HardwareKeyboard.instance)) continue;
+        if (_fieldsOwn.contains(action) && _typing) return false;
+        run();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// ↶ ↷ for touch: icons only (the word is the tooltip), greyed with
