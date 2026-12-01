@@ -204,8 +204,8 @@ class Dashboard {
   // ---- this week ----
 
   /// This week so far and the whole week before, as statistics ranges
-  /// (the week start setting): [StatsSlice.handed], [StatsSlice.worked],
-  /// [StatsSlice.earned] per currency.
+  /// (the week start setting): [StatsSlice.handed] and
+  /// [StatsSlice.worked].
   final StatsSlice thisWeek;
   final StatsSlice lastWeek;
 

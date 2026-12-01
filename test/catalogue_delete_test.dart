@@ -116,11 +116,8 @@ void main() {
     expect(store.works().single, (
       id: work,
       title: '작품',
-      currency: 'JPY',
       clientId: null,
       color: null,
-      defaultRateUnit: RateUnit.fixed,
-      rounding: null,
       inUse: false,
     ));
     expect(store.clients(), isEmpty);

@@ -46,7 +46,6 @@ void main() {
     final w = store.createWork('W', clientId: client);
     final r = store.addEpisodeWithCuts(w, '#1', 'C001~C004', partLabel: 'A');
     final genga = stage(w, '원화');
-    store.setEpisodeRate(r.episodeId, genga, const Rate(RateUnit.fixed, 4000));
     final tasks = [
       for (final c in r.cutIds)
         store.addTask(genga, cutId: c, dueAt: DateTime(2026, 11, 4, 18)),
@@ -87,13 +86,9 @@ void main() {
     expect(s.total.handed, 4);
     expect(s.total.worked, const Duration(hours: 3));
     expect(s.total.perCut, const Duration(minutes: 90));
-    expect(s.total.earned, {'JPY': 16000});
-    expect(s.hourly['JPY'], closeTo(8000 / 3, 0.001)); // timed cuts only
     expect(s.periods, hasLength(7));
     expect([for (final p in s.periods) p.handed], [1, 0, 1, 1, 1, 0, 0]);
     expect(s.periods[0].worked, const Duration(hours: 2));
-    expect(s.periods[0].earned, {'JPY': 4000}); // paid when handed Mon
-    expect(s.periods[3].earned, {'JPY': 4000}); // cut 4, handed Thu
     expect(s.lateness, {-2: 1, 0: 1, 1: 1, 2: 1});
     expect(s.onTime, 2);
     expect(s.late, 2);
@@ -106,7 +101,7 @@ void main() {
     expect(s.days[5].planned, 0); // Sat, after the plan
     expect(s.lanes, 2);
     expect(s.stages.single.label, '원화');
-    expect(s.works.single.earned, {'JPY': 16000});
+    expect(s.works.single.handed, 4);
     expect(s.clients.single.label, 'Studio');
   });
 
@@ -157,26 +152,5 @@ void main() {
       bucket: StatsBucket.month,
     );
     expect(m.periods.single.start, DateTime(2026, 11));
-  });
-
-  test('the hourly rate leaves out paid work with no time on it', () {
-    final w = store.createWork('W');
-    final r = store.addEpisodeWithCuts(w, '#1', 'C001~C002');
-    final genga = stage(w, '원화');
-    store.setEpisodeRate(r.episodeId, genga, const Rate(RateUnit.fixed, 3000));
-    final timed = store.addTask(genga, cutId: r.cutIds[0]);
-    final untimed = store.addTask(genga, cutId: r.cutIds[1]);
-    timer.start(taskId: timed);
-    now = DateTime(2026, 11, 2, 11);
-    timer.stop();
-    store
-      ..setStatus(timed, TaskStatus.submitted)
-      ..setStatus(untimed, TaskStatus.submitted);
-    final s = store.stats(
-      from: DateTime(2026, 11, 2),
-      to: DateTime(2026, 11, 3),
-    );
-    expect(s.total.earned, {'JPY': 6000});
-    expect(s.hourly['JPY'], 3000);
   });
 }

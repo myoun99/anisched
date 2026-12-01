@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:sqlite3/common.dart';
 
-import '../models/catalogue.dart';
 import '../models/holidays.dart';
 import '../models/number_style.dart';
 import '../models/progress.dart';
@@ -14,7 +13,6 @@ class SettingsStore {
 
   final CommonDatabase db;
 
-  static const _secondsRounding = 'seconds_rounding';
   static const _dayStartMinutes = 'day_start_minutes';
   static const _dailyGoalMinutes = 'daily_goal_minutes';
   static const _restWeekdays = 'rest_weekdays';
@@ -30,14 +28,6 @@ class SettingsStore {
   static const _showHolidays = 'show_holidays';
   static const _restOnHolidays = 'rest_on_holidays';
   static const _episodeStyle = 'episode_style';
-
-  /// How per-second rates round a cut's length. Default: nearest second.
-  SecondsRounding get secondsRounding {
-    final v = _get(_secondsRounding);
-    return v == null ? SecondsRounding.nearest : SecondsRounding.fromDb(v);
-  }
-
-  set secondsRounding(SecondsRounding r) => _set(_secondsRounding, r.dbName);
 
   /// Minutes after midnight when a working day starts. Default: 0.
   int get dayStartMinutes => int.tryParse(_get(_dayStartMinutes) ?? '') ?? 0;

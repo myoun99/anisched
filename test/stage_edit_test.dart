@@ -127,14 +127,13 @@ void main() {
   });
 
   group('deleting a stage', () {
-    test('one that never had work goes, with its rates and dates', () async {
+    test('one that never had work goes, with its dates', () async {
       final history = UndoHistory.attach(db);
       addTearDown(history.detach);
       final ep = store.addEpisode(work, '1');
       final part = store.addPart(ep, 'A');
       final bg = store.addStage(work, 'BG');
       store
-        ..setEpisodeRate(ep, bg, const Rate(RateUnit.fixed, 100))
         ..setPartDue(part, bg, DateTime(2026, 12, 9))
         ..setPartKickoff(part, bg, DateTime(2026, 12, 2))
         ..pinLane('part:$part:$bg', 1);
@@ -143,7 +142,6 @@ void main() {
       await Future<void>.value();
       expect(names(), isNot(contains('BG')));
       for (final table in [
-        'episode_rates',
         'part_stage_dues',
         'part_stage_kickoffs',
         'due_revisions',
@@ -162,7 +160,6 @@ void main() {
       );
       expect(history.undo(), isTrue);
       expect(names(), contains('BG'));
-      expect(store.episodeRates(ep), {'BG': const Rate(RateUnit.fixed, 100)});
       // An id that is gone, again: nothing.
       store
         ..deleteStage(999)

@@ -28,29 +28,6 @@ void main() {
       expect(naturalSortKey('C010'), naturalSortKey('C10'));
     });
 
-    test('fixed and per-second pay', () {
-      expect(const Rate(RateUnit.fixed, 4000).payFor(), 4000);
-      // 3 s × 10000/s.
-      expect(
-        const Rate(RateUnit.perSecond, 10000).payFor(lengthMs: 3000),
-        30000,
-      );
-      expect(const Rate(RateUnit.perSecond, 10000).payFor(), isNull);
-    });
-
-    test('per-second rates round the length by the chosen mode', () {
-      const r = Rate(RateUnit.perSecond, 10000);
-      int? pay(int ms, SecondsRounding m) =>
-          r.payFor(lengthMs: ms, rounding: m);
-      // Default: nearest second, half up.
-      expect(r.payFor(lengthMs: 3500), 40000);
-      expect(r.payFor(lengthMs: 3499), 30000);
-      expect(pay(3500, SecondsRounding.exact), 35000);
-      expect(pay(3001, SecondsRounding.up), 40000);
-      expect(pay(3999, SecondsRounding.down), 30000);
-      expect(pay(3000, SecondsRounding.up), 30000);
-    });
-
     test('day range starts at the configured minute', () {
       final midnight = dayRange(DateTime(2026, 11, 28, 1), 0);
       expect(midnight.start, DateTime(2026, 11, 28));
@@ -59,37 +36,12 @@ void main() {
       expect(fiveAm.start, DateTime(2026, 11, 27, 5));
       expect(fiveAm.end, DateTime(2026, 11, 28, 5));
     });
-
-    test('billing period closes at month end by default', () {
-      final p = billingPeriod(2026, 2, null);
-      expect(p.start, DateTime(2026, 2));
-      expect(p.end, DateTime(2026, 3));
-    });
-
-    test('billing period with a 20th close spans months and years', () {
-      final p = billingPeriod(2026, 1, 20);
-      expect(p.start, DateTime(2025, 12, 21));
-      expect(p.end, DateTime(2026, 1, 21));
-    });
-
-    test('a 31st close in a short month closes on its last day', () {
-      final p = billingPeriod(2026, 3, 31);
-      expect(p.start, DateTime(2026, 3));
-      expect(p.end, DateTime(2026, 4));
-    });
   });
 
   group('CatalogueStore', () {
-    test('a new work gets the default stages in order, in yen', () {
+    test('a new work gets the default stages in order', () {
       final w = store.createWork('작품A');
       expect(store.stages(w).map((s) => s.name), defaultStageNames);
-      expect(
-        db
-            .select('SELECT currency FROM works WHERE id = ?', [w])
-            .first
-            .columnAt(0),
-        'JPY',
-      );
     });
 
     test('the revision moves with every write and with nothing else', () {
@@ -129,43 +81,16 @@ void main() {
       );
     });
 
-    test('rates: episode default per stage, task override wins', () {
+    test('retakes number 2, 3, …', () {
       final w = store.createWork('작품A');
       final ep = store.addEpisode(w, '#01');
       final lo = stageId(w, 'LO');
-      final genga = stageId(w, '원화');
-      store
-        ..setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 3000))
-        ..setEpisodeRate(ep, genga, const Rate(RateUnit.perSecond, 10000));
-      final cut = store.addCut(ep, 'C001', lengthMs: 3000);
-      final loTask = store.addTask(lo, cutId: cut);
-      final gengaTask = store.addTask(genga, cutId: cut);
-      expect(store.payFor(loTask), 3000);
-      expect(store.payFor(gengaTask), 30000);
-
-      final other = store.addCut(ep, 'C002');
-      final overridden = store.addTask(
-        lo,
-        cutId: other,
-        rate: const Rate(RateUnit.fixed, 5000),
-      );
-      expect(store.payFor(overridden), 5000);
-      // Per-second rate on a cut with no length yet.
-      expect(store.payFor(store.addTask(genga, cutId: other)), isNull);
-    });
-
-    test('retakes number 2, 3, … and are free unless paid', () {
-      final w = store.createWork('작품A');
-      final ep = store.addEpisode(w, '#01');
-      final lo = stageId(w, 'LO');
-      store.setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 3000));
       final task = store.addTask(lo, cutId: store.addCut(ep, 'C001'));
 
       store.setStatus(task, TaskStatus.submitted);
       expect(store.requestRetake(task), 2);
       expect(store.requestRetake(task), 3);
-      expect(store.requestRetake(task, paidAmount: 1000), 4);
-      expect(store.payFor(task), 4000);
+      expect(store.requestRetake(task), 4);
       expect(
         db
             .select('SELECT status FROM tasks WHERE id = ?', [task])
@@ -283,13 +208,13 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
     });
 
     test('pickers: clients, works, episodes', () {
-      final client = store.addClient('스튜디오 X', closingDay: 20);
+      final client = store.addClient('스튜디오 X');
       store.createWork('작품A', clientId: client);
       final b = store.createWork('작품B');
       store
         ..addEpisode(b, '#10')
         ..addEpisode(b, '#2');
-      expect(store.clients().single.closingDay, 20);
+      expect(store.clients().single.name, '스튜디오 X');
       expect(store.works().map((w) => w.title).toSet(), {'작품A', '작품B'});
       expect(store.episodes(b).map((e) => e.number), ['#02', '#10']);
     });
@@ -298,7 +223,6 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       final w = store.createWork('작품A');
       final ep = store.addEpisode(w, '#01');
       final lo = stageId(w, 'LO');
-      store.setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 1000));
       final part = store.addPart(ep, 'B');
       final c1 = store.addCut(ep, 'C1', partId: part);
       store.addCut(ep, 'C2', partId: part);
@@ -325,12 +249,6 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
         ..restore(ArchiveKind.cut, c1)
         ..restore(ArchiveKind.task, ids[1]);
       expect(visible(), 2);
-
-      // Archived work stops counting in monthly totals too.
-      store.setStatusMany(ids, TaskStatus.submitted);
-      expect(store.monthlyTotals(2026, 11)['JPY']!.total, 2000);
-      store.archive(ArchiveKind.work, w);
-      expect(store.monthlyTotals(2026, 11), isEmpty);
     });
 
     test('the trash lists what is archived, newest first', () {
@@ -543,73 +461,6 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       expect(db.select('SELECT * FROM works'), isEmpty);
     });
 
-    test('seconds rounding is a setting, nearest by default', () {
-      final w = store.createWork('작품A');
-      final ep = store.addEpisode(w, '#01');
-      final genga = stageId(w, '원화');
-      store.setEpisodeRate(ep, genga, const Rate(RateUnit.perSecond, 10000));
-      final task = store.addTask(
-        genga,
-        cutId: store.addCut(ep, 'C001', lengthMs: 3500),
-      );
-      expect(store.payFor(task), 40000);
-      store.settings.secondsRounding = SecondsRounding.down;
-      expect(store.payFor(task), 30000);
-      expect(CatalogueStore(db).settings.secondsRounding, SecondsRounding.down);
-    });
-
-    test('a work remembers its default rate unit, per cut by default', () {
-      final w = store.createWork('작품A');
-      expect(store.workSettings(w).defaultRateUnit, RateUnit.fixed);
-      store.setWorkDefaultRateUnit(w, RateUnit.perSecond);
-      expect(store.workSettings(w).defaultRateUnit, RateUnit.perSecond);
-    });
-
-    test('a work can override the app rounding', () {
-      final w = store.createWork('작품A');
-      final other = store.createWork('작품B');
-      int perSecondTask(int work) {
-        final ep = store.addEpisode(work, '#01');
-        final genga = stageId(work, '원화');
-        store.setEpisodeRate(ep, genga, const Rate(RateUnit.perSecond, 10000));
-        return store.addTask(
-          genga,
-          cutId: store.addCut(ep, 'C001', lengthMs: 3500),
-        );
-      }
-
-      final a = perSecondTask(w);
-      final b = perSecondTask(other);
-      store.setWorkRounding(w, SecondsRounding.exact);
-      expect(store.payFor(a), 35000);
-      expect(store.payFor(b), 40000); // app default: nearest
-      store.settings.secondsRounding = SecondsRounding.down;
-      expect(store.payFor(a), 35000); // the work's own wins
-      expect(store.payFor(b), 30000);
-      final byTask = {for (final r in store.taskRows()) r.id: r.pay};
-      expect(byTask, {a: 35000, b: 30000});
-      store.setWorkRounding(w, null);
-      expect(store.payFor(a), 30000);
-    });
-
-    test('a cut can carry its own rate inside a part', () {
-      final w = store.createWork('작품A');
-      final ep = store.addEpisode(w, '#01');
-      final lo = stageId(w, 'LO');
-      store.setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 2500));
-      final part = store.addPart(ep, 'B');
-      store
-        ..addCut(ep, 'C1', partId: part)
-        ..addCut(ep, 'C2', partId: part);
-      final ids = store.addTasksForPart(part, lo);
-      store.setTaskRate(ids[1], const Rate(RateUnit.fixed, 4000));
-      expect(store.payFor(ids[0]), 2500);
-      expect(store.payFor(ids[1]), 4000);
-      expect(store.partGroups().single.pay, 6500);
-      store.setTaskRate(ids[1], null);
-      expect(store.payFor(ids[1]), 2500);
-    });
-
     test('day start is a setting, midnight by default', () {
       expect(store.settings.dayStartMinutes, 0);
       store.settings.dayStartMinutes = 300;
@@ -739,49 +590,6 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       final cut = store.addCut(store.addEpisode(w, '#01'), 'C001');
       final task = store.addTask(stageId(w, 'LO'), cutId: cut);
       expect(dueFor(store, task), (dueAt: null, fromPart: false));
-    });
-  });
-
-  group('monthly totals', () {
-    test('count by completion date, per currency, per closing day', () {
-      db.execute("INSERT INTO clients (name, closing_day) VALUES ('X', 20)");
-      final client20 = db.lastInsertRowId;
-      final yen = store.createWork('엔 작품', clientId: client20);
-      final won = store.createWork('원 작품', currency: 'KRW');
-
-      int doneTask(int work, String cutNo, int rate, DateTime doneAt) {
-        final ep = store.addEpisode(work, '#$cutNo');
-        final lo = stageId(work, 'LO');
-        store.setEpisodeRate(ep, lo, Rate(RateUnit.fixed, rate));
-        final t = store.addTask(lo, cutId: store.addCut(ep, cutNo));
-        CatalogueStore(
-          db,
-          clock: () => doneAt,
-        ).setStatus(t, TaskStatus.submitted);
-        return t;
-      }
-
-      // Client closes on the 20th: Nov period = Oct 21 .. Nov 20.
-      doneTask(yen, 'C1', 3000, DateTime(2026, 10, 25, 12));
-      doneTask(yen, 'C2', 4000, DateTime(2026, 11, 20, 23));
-      doneTask(yen, 'C3', 9999, DateTime(2026, 11, 21, 1)); // December
-      // No client: calendar month.
-      doneTask(won, 'C4', 50000, DateTime(2026, 11, 1));
-      doneTask(won, 'C5', 99999, DateTime(2026, 10, 31, 23)); // October
-      // Handed in but unpriced.
-      final ep = store.addEpisode(won, '#x');
-      final t = store.addTask(
-        stageId(won, 'LO'),
-        cutId: store.addCut(ep, 'C6'),
-      );
-      CatalogueStore(
-        db,
-        clock: () => DateTime(2026, 11, 2),
-      ).setStatus(t, TaskStatus.submitted);
-
-      final totals = store.monthlyTotals(2026, 11);
-      expect(totals['JPY'], (total: 7000, unpriced: 0));
-      expect(totals['KRW'], (total: 50000, unpriced: 1));
     });
   });
 }

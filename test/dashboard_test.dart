@@ -34,7 +34,6 @@ void main() {
     final work = store.createWork('작품');
     lo = store.stages(work).firstWhere((s) => s.name == 'LO').id;
     final ep = store.addEpisode(work, '1');
-    store.setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 1000));
     partA = store.addPart(ep, 'A');
     partB = store.addPart(ep, 'B');
     partC = store.addPart(ep, 'C');
@@ -124,10 +123,8 @@ void main() {
       (d.thisWeek.handed, d.thisWeek.worked),
       (week.total.handed, week.total.worked),
     );
-    expect(d.thisWeek.earned, week.total.earned);
     final last = week.previous!.total;
     expect((d.lastWeek.handed, d.lastWeek.worked), (last.handed, last.worked));
-    expect(d.lastWeek.earned, last.earned);
     expect((d.thisWeek.handed, d.lastWeek.handed), (1, 1));
     expect(d.lastWeek.worked, const Duration(hours: 1));
   });

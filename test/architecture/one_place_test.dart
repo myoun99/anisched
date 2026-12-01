@@ -226,6 +226,17 @@ final rules = <Rule>[
   ),
 ];
 
+// 유저 2026-12-01: the app keeps schedules, not money — no rate,
+// pay, currency or rounding on any screen (the data goes in v28).
+final noMoney = RegExp(
+  r'\.(pay|earned|perHour|hourly|currency|unpriced|defaultRateUnit|'
+  r'ownRounding|secondsRounding|retakePay)\b'
+  r'|\b(monthlyTotals|MonthlyTotals|formatMoney|payFor|setEpisodeRate|'
+  'setTaskRate|episodeRates|workSettings|WorkSettings|setWorkCurrency|'
+  'setWorkDefaultRateUnit|setWorkRounding|setClientClosingDay|closingDay|'
+  r'Rate|RateUnit|SecondsRounding|Money)\b',
+);
+
 void main() {
   final sources = dartSources('lib');
 
@@ -261,16 +272,6 @@ final b = ${rule.planted};
     });
   }
 
-  // 유저 2026-12-01: the app keeps schedules, not money — no rate,
-  // pay, currency or rounding on any screen (the data goes in v28).
-  final noMoney = RegExp(
-    r'\.(pay|earned|perHour|hourly|currency|unpriced|defaultRateUnit|'
-    r'ownRounding|secondsRounding|retakePay)\b'
-    r'|\b(monthlyTotals|MonthlyTotals|formatMoney|payFor|setEpisodeRate|'
-    'setTaskRate|episodeRates|workSettings|WorkSettings|setWorkCurrency|'
-    'setWorkDefaultRateUnit|setWorkRounding|setClientClosingDay|closingDay|'
-    r'Rate|RateUnit|SecondsRounding|Money)\b',
-  );
   Map<String, String> ui(Map<String, String> all) => {
     for (final e in all.entries)
       if (e.key.startsWith('src/ui/')) e.key: e.value,

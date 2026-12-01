@@ -203,17 +203,10 @@ class RegistrationDraft {
     this.kickoffAt,
     this.dueAt,
     this.schedules = const {},
-    this.rates = const {},
   });
 
   final int workId;
   final int episodeId;
-
-  /// The rate typed on a stage's line (유저 2026-12-01), by stage name:
-  /// the episode's rate for that stage (`CatalogueStore.setEpisodeRate`)
-  /// — every cut of the episode in that stage is paid by it, those
-  /// registered before too. A stage missing here keeps the rate it has.
-  final Map<String, Rate> rates;
 
   /// Free text; an existing part of that label is reused; empty or null
   /// leaves the cuts outside any part.
@@ -382,7 +375,6 @@ Registered _register(CatalogueStore store, RegistrationDraft d) {
       for (final p in plan.values)
         if (p is CellReuse && p.stages.contains(name)) p.cutId,
     ];
-    if (d.rates[name] case final rate?) store.setEpisodeRate(ep, stage, rate);
     final own = tasksOf[name] = <int>[];
     for (final cut in cuts) {
       final task = store.addTask(stage, cutId: cut);
@@ -434,15 +426,12 @@ Registered _register(CatalogueStore store, RegistrationDraft d) {
 /// Registering work that is not per cut (유저 2026-11-29): the named
 /// items of one stage in one episode — 콘티 (A파트 콘티 · B파트 콘티), the
 /// characters of 캐릭터디자인.
-/// One line of an [ItemDraft]: the item's name, and its own rate and memo
-/// when the register screen gives them (유저 2026-11-29).
+/// One line of an [ItemDraft]: the item's name, and its memo when the
+/// register screen gives one (유저 2026-11-29).
 class ItemEntry {
-  const ItemEntry(this.label, {this.rate, this.memo});
+  const ItemEntry(this.label, {this.memo});
 
   final String label;
-
-  /// The task's own rate, over the episode's for the stage.
-  final Rate? rate;
   final String? memo;
 }
 
@@ -469,7 +458,7 @@ class ItemDraft {
 }
 
 /// Saves [d]: an item and its task per entry, each with the kickoff
-/// (today when none), deadline, and the entry's own rate and memo. A label the episode × stage already
+/// (today when none), deadline, and the entry's memo. A label the episode × stage already
 /// has with work, or that comes twice, is skipped and named back; an
 /// existing item without work is given it.
 Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
@@ -491,12 +480,7 @@ Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
       continue;
     }
     final item = known?.id ?? store.addItem(d.episodeId, stage, label);
-    final task = store.addTask(
-      stage,
-      itemId: item,
-      dueAt: d.dueAt,
-      rate: entry.rate,
-    );
+    final task = store.addTask(stage, itemId: item, dueAt: d.dueAt);
     if (entry.memo case final memo?) store.setTaskNote(task, memo);
     store.setTaskKickoff(task, d.kickoffAt ?? store.clock());
     tasks.add(task);

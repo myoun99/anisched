@@ -25,9 +25,6 @@ typedef DayInterval = ({
   int? taskId,
 });
 
-/// Monthly pay totals per currency (see [CatalogueStore.monthlyTotals]).
-typedef MonthlyTotals = Map<String, ({int total, int unpriced})>;
-
 /// Asynchronous reads for the views. The app uses
 /// [BackgroundCatalogueReader], which runs every query off the main
 /// isolate; writes stay on the main isolate's [CatalogueStore].
@@ -49,9 +46,6 @@ abstract interface class CatalogueReader {
     int dueWithinDays = 7,
     int dueLimit = 8,
   });
-
-  /// See [CatalogueStore.monthlyTotals].
-  Future<MonthlyTotals> monthlyTotals(int year, int month);
 
   /// See [CatalogueStore.stagePaces].
   Future<List<StagePace>> stagePaces();
@@ -111,15 +105,9 @@ abstract interface class CatalogueReader {
   Future<Map<int, StageKind>> stageKinds(int workId);
   Future<bool> workUsesScenes(int workId);
 
-  /// See [CatalogueStore.workSettings]: what a work's ⚙ shows.
-  Future<WorkSettings> workSettings(int workId);
-
   /// See [CatalogueStore.stagesWithWork]: the stages that can only be
   /// hidden, not deleted.
   Future<Set<int>> stagesWithWork(int workId);
-
-  /// See [CatalogueStore.episodeRates]: an episode's rates by stage name.
-  Future<Map<String, Rate>> episodeRates(int episodeId);
 
   /// See [CatalogueStore.presets]: the stage presets with their stages.
   Future<List<PresetRow>> presets();
@@ -364,10 +352,6 @@ class SyncCatalogueReader implements CatalogueReader {
   );
 
   @override
-  Future<MonthlyTotals> monthlyTotals(int year, int month) =>
-      _run(() => store.monthlyTotals(year, month));
-
-  @override
   Future<List<StagePace>> stagePaces() => _run(store.stagePaces);
 
   @override
@@ -441,16 +425,8 @@ class SyncCatalogueReader implements CatalogueReader {
       _run(() => store.workUsesScenes(workId));
 
   @override
-  Future<WorkSettings> workSettings(int workId) =>
-      _run(() => store.workSettings(workId));
-
-  @override
   Future<Set<int>> stagesWithWork(int workId) =>
       _run(() => store.stagesWithWork(workId));
-
-  @override
-  Future<Map<String, Rate>> episodeRates(int episodeId) =>
-      _run(() => store.episodeRates(episodeId));
 
   @override
   Future<List<PresetRow>> presets() => _run(store.presets);

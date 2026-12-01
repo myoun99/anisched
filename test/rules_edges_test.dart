@@ -21,7 +21,6 @@ TaskRow row(
   take: 1,
   workId: 1,
   workTitle: 'W',
-  currency: 'JPY',
   episodeId: 1,
   episodeNumber: '#1',
   stageId: 1,
@@ -93,11 +92,6 @@ void main() {
     expect(l.laneOf, {'a': 0, 'b': 1});
   });
 
-  test('exact per-second pay rounds the amount half up', () {
-    const rate = Rate(RateUnit.perSecond, 3);
-    expect(rate.payFor(lengthMs: 1500, rounding: SecondsRounding.exact), 5);
-  });
-
   test('ranges and runs stop exactly at the limit', () {
     final atLimit = parseCutNumbers('C1~C$maxCutRange');
     expect(atLimit.numbers, hasLength(maxCutRange));
@@ -123,7 +117,6 @@ void main() {
       stageName: 'LO',
       workId: 1,
       workTitle: 'W',
-      currency: 'JPY',
       groupKey: key,
       planStartAt: start,
       planEndAt: end,

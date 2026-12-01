@@ -102,29 +102,22 @@ void main() {
 
   test('clients, works and episodes can be edited', () {
     final c = store.addClient('A사');
-    store
-      ..renameClient(c, 'A스튜디오')
-      ..setClientClosingDay(c, 25);
+    store.renameClient(c, 'A스튜디오');
     expect(store.clients().single, (
       id: c,
       name: 'A스튜디오',
-      closingDay: 25,
       color: null,
       inUse: false,
     ));
     final w = store.createWork('가제');
     store
       ..renameWork(w, '본제')
-      ..setWorkClient(w, c)
-      ..setWorkCurrency(w, 'KRW');
+      ..setWorkClient(w, c);
     expect(store.works().single, (
       id: w,
       title: '본제',
-      currency: 'KRW',
       clientId: c,
       color: null,
-      defaultRateUnit: RateUnit.fixed,
-      rounding: null,
       inUse: false,
     ));
     final ep = store.addEpisode(w, '#1');
@@ -157,19 +150,18 @@ void main() {
     expect(sw.elapsedMilliseconds, lessThan(5000));
   });
 
-  test('shared cuts keep their own lengths and pay', () {
+  test('shared cuts keep their own lengths', () {
     final w = store.createWork('W');
     final r = store.addEpisodeWithCuts(w, '#1', 'C1~C3', partLabel: 'A');
     final genga = stage(w, '원화');
     store
-      ..setEpisodeRate(r.episodeId, genga, const Rate(RateUnit.perSecond, 1000))
       ..setCutLength(r.cutIds[0], 2000)
       ..setCutLength(r.cutIds[1], 3000)
       ..setCutLength(r.cutIds[2], 4000)
       ..addTasksForPart(r.partId!, genga)
       ..linkSharedCuts([r.cutIds[1], r.cutIds[2]]);
     final g = store.partGroups().single;
-    expect(g.pay, 2000 + 3000 + 4000);
+    expect(g.tasks.map((t) => t.lengthMs), [2000, 3000, 4000]);
     expect(g.tasks.map((t) => t.sharedLabel), [null, 'C002-003', 'C002-003']);
   });
 
@@ -338,7 +330,6 @@ void main() {
     final lo = stage(w, 'LO');
     store
       ..settings.restWeekdays = {}
-      ..setEpisodeRate(r.episodeId, lo, const Rate(RateUnit.fixed, 2500))
       ..addTasksForPart(r.partId!, lo)
       ..setPartDue(r.partId!, lo, DateTime(2026, 11, 28))
       ..linkSharedCuts([r.cutIds[1], r.cutIds[2]]);
@@ -348,9 +339,8 @@ void main() {
     var g = store.partGroups().single;
     expect(g.tasks, hasLength(3));
     expect(g.tasks.map((t) => t.sharedLabel), [null, 'C002-003', 'C002-003']);
-    // The card: two cuts. The pay: three.
+    // The card: two cuts.
     expect((g.total, g.toSubmit), (2, 2));
-    expect(g.pay, 7500);
     // Pace: two cuts over today and tomorrow.
     expect(paceOf(store, g)!.remaining, 2);
     expect(paceOf(store, g)!.perDay, 1);
@@ -366,13 +356,11 @@ void main() {
     expect((g.handed, g.total), (1, 2));
     expect(paceOf(store, g)!.remaining, 1);
 
-    // The recent pace counts the pair once; money counts each cut.
+    // The recent pace counts the pair once.
     expect(store.usualPaces().singleWhere((u) => u.stageName == 'LO').cuts, 1);
     store.setStatusMany(g.tasks.map((t) => t.id), TaskStatus.submitted);
-    expect(store.monthlyTotals(2026, 11)['JPY']!.total, 7500);
     final stats = store.stats(from: DateTime(2026, 11), to: DateTime(2026, 12));
     expect(stats.total.handed, 2);
-    expect(stats.total.earned['JPY'], 7500);
   });
 
   test('a shared pair is one cut per stage in the statistics', () {
@@ -406,27 +394,23 @@ void main() {
     );
   });
 
-  test('retaking one cut of a shared pair retakes the pair, each paid at '
-      'its own rate (유저 2026-11-28)', () {
+  test('retaking one cut of a shared pair retakes the pair (유저 '
+      '2026-11-28)', () {
     final w = store.createWork('W');
     final r = store.addEpisodeWithCuts(w, '#1', 'C1~C2', partLabel: 'B');
     final lo = stage(w, 'LO');
     store
-      ..setEpisodeRate(r.episodeId, lo, const Rate(RateUnit.fixed, 2500))
       ..addTasksForPart(r.partId!, lo)
       ..linkSharedCuts(r.cutIds);
     final tasks = store.partGroups().single.tasks.map((t) => t.id).toList();
     store.setStatus(tasks.first, TaskStatus.submitted);
 
-    expect(store.requestRetake(tasks.first, paidAmount: 2500), 2);
+    expect(store.requestRetake(tasks.first), 2);
     final g = store.partGroups().single;
     expect(g.tasks.map((t) => (t.status, t.take)), [
       (TaskStatus.retake, 2),
       (TaskStatus.retake, 2),
     ]);
-    expect(store.payFor(tasks.first), 5000);
-    expect(store.payFor(tasks.last), 5000);
-    expect(g.pay, 10000);
   });
 
   test('the cut list shows shared groups and, on request, archived cuts', () {

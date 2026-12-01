@@ -36,9 +36,7 @@ void main() {
     final ep = store.addEpisode(work, '1');
     part = store.addPart(ep, 'A');
     final cuts = store.addCuts(ep, ['1', '2', '3'], partId: part).added;
-    store
-      ..setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 1000))
-      ..linkSharedCuts([cuts[1], cuts[2]]);
+    store.linkSharedCuts([cuts[1], cuts[2]]);
     tasks = store.addTasksForPart(part, lo);
     store
       ..setPartDue(part, lo, DateTime(2026, 11, 30))
@@ -56,7 +54,6 @@ void main() {
       (root.cuts, root.finished, root.handed, root.worked),
       (stats.cuts, stats.finished, stats.handed, stats.worked),
     );
-    expect(root.earned, stats.earned);
     expect((root.withDue, root.onTime), (2, 2));
 
     final client = only(root);
@@ -73,31 +70,29 @@ void main() {
     expect(unit.key, startsWith('unit:part:$part:'));
     expect(unit.stageName, 'LO');
     expect((root.dueKept, root.dueTotal, root.retakes), (2, 2, 0));
-    expect(root.payByCurrency, root.earned);
     expect(unit.children.map((c) => c.label), ['C001', 'C002', 'C003']);
     final leaf = unit.children.first;
     expect(leaf.level, StatsLevel.cut);
     expect(leaf.key, startsWith('cut:'));
     expect(leaf.workedByStage, {'LO': const Duration(hours: 2)});
     expect(
-      (leaf.intervals, leaf.retakeRound, leaf.taskPay, leaf.status),
-      (1, 1, 1000, TaskStatus.submitted),
+      (leaf.intervals, leaf.retakeRound, leaf.status),
+      (1, 1, TaskStatus.submitted),
     );
   });
 
-  test('a shared pair is one cut above the leaves, two in pay; each leaf '
-      'counts its own', () {
+  test('a shared pair is one cut above the leaves; each leaf counts its '
+      'own', () {
     final partNode = only(
       only(only(only(store.statsTree(from: from, to: to)))),
     );
     expect((partNode.cuts, partNode.finished), (2, 2));
     // C001, and the pair once.
     expect(partNode.handed, 2);
-    expect(partNode.earned['JPY'], 3000); // the pair paid twice
-    expect(partNode.children.map((c) => (c.cuts, c.handed, c.earned['JPY'])), [
-      (1, 1, 1000),
-      (1, 1, 1000),
-      (1, 1, 1000),
+    expect(partNode.children.map((c) => (c.cuts, c.handed)), [
+      (1, 1),
+      (1, 1),
+      (1, 1),
     ]);
   });
 
@@ -111,14 +106,5 @@ void main() {
     expect(leaves.map((c) => c.intervals), [1, 0, 1]);
     expect(leaves.first.worked, const Duration(hours: 1));
     expect(root.firstWorkAt, DateTime(2026, 11).toUtc());
-  });
-
-  test('pay per hour: none without time, earned over time with it', () {
-    var root = store.statsTree(from: from, to: to);
-    expect(root.earned['JPY'], 3000);
-    expect(root.perHour, isEmpty);
-    interval(DateTime(2026, 11, 20, 9), const Duration(hours: 4), tasks[1]);
-    root = store.statsTree(from: from, to: to);
-    expect(root.perHour['JPY'], 750);
   });
 }

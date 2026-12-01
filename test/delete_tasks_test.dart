@@ -1,4 +1,3 @@
-import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
@@ -55,9 +54,7 @@ void main() {
     lo = stages['LO']!;
     genga = stages['원화']!;
     episode = store.addEpisode(work, '1');
-    store
-      ..setEpisodeRate(episode, lo, const Rate(RateUnit.fixed, 3000))
-      ..addEvent(episodeId: episode, date: now, title: '아후레코');
+    store.addEvent(episodeId: episode, date: now, title: '아후레코');
     part = store.addPart(episode, 'A');
     cuts = store.addCuts(episode, ['1', '2'], partId: part).added;
     loTasks = store.addTasksForPart(part, lo);
@@ -108,7 +105,6 @@ void main() {
       'part_stage_dues',
       'part_stage_plans',
       'part_stage_waits',
-      'episode_rates',
       'events',
       'lane_pins',
       'group_order',

@@ -5,10 +5,16 @@ import 'package:sqlite3/common.dart';
 /// One forward-only schema step. [version] is the `user_version` the
 /// database has after [apply] runs.
 class Migration {
-  const Migration(this.version, this.apply);
+  const Migration(this.version, this.apply, {this.rebuildsTables = false});
 
   final int version;
   final void Function(CommonDatabase db) apply;
+
+  /// The step rebuilds tables that others refer to: foreign keys are off
+  /// while it runs (else dropping the old table would delete or cascade
+  /// into the rows that refer to it), and checked whole before it commits
+  /// — [migrate].
+  final bool rebuildsTables;
 }
 
 /// Every migration, oldest first. Append only — never edit a shipped step;
@@ -63,6 +69,7 @@ CREATE TABLE work_intervals (
   const Migration(25, _v25Items),
   const Migration(26, _v26Scenes),
   const Migration(27, _v27WorkColor),
+  const Migration(28, _v28NoMoney, rebuildsTables: true),
 ];
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
@@ -227,6 +234,88 @@ ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1;''');
 /// cuts' own plans, which the card showed as one bar from the earliest
 /// start to the latest end, become that one card span.
 /// `part_stage_plans` and the tasks' `plan_*` columns stay, unused.
+/// 유저 2026-12-01: no pay in the app — it is for checking the schedule.
+/// Rates (`episode_rates`, a task's own `rate_*`), paid retakes' amounts
+/// (`retakes.paid` · `amount`), a work's currency, rate unit and seconds
+/// rounding, a client's closing day and the document's seconds rounding
+/// all go, with what they held. What stays: cut lengths, retakes (their
+/// takes and dates), timer time.
+///
+/// `tasks` and `retakes` have checks across those columns, so they are
+/// rebuilt (foreign keys off for the step — [Migration.rebuildsTables]);
+/// the other columns are dropped. One transaction: a failure leaves the
+/// document as it was.
+void _v28NoMoney(CommonDatabase db) {
+  _withViewsAside(db, () {
+    _rebuild(
+      db,
+      'tasks',
+      '''
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY,
+  stage_id INTEGER NOT NULL REFERENCES work_stages(id),
+  cut_id INTEGER REFERENCES cuts(id),
+  item_id INTEGER REFERENCES items(id),
+  status TEXT NOT NULL DEFAULT 'received' CHECK (status IN
+    ('received', 'in_progress', 'submitted', 'retake', 'done')),
+  received_at INTEGER,
+  due_at INTEGER,
+  submitted_at INTEGER,
+  done_at INTEGER,
+  note TEXT,
+  archived_at INTEGER,
+  plan_start_at INTEGER,
+  plan_end_at INTEGER,
+  kickoff_at INTEGER,
+  submitted_due_at INTEGER,
+  wait_state INTEGER CHECK (wait_state IN (0, 1)),
+  wait_reason TEXT,
+  wait_until INTEGER,
+  wait_since INTEGER,
+  handed_off_at INTEGER,
+  handed_off_note TEXT,
+  CHECK ((cut_id IS NULL) <> (item_id IS NULL))
+)''',
+      const [
+        'id', 'stage_id', 'cut_id', 'item_id', 'status', 'received_at', //
+        'due_at', 'submitted_at', 'done_at', 'note', 'archived_at',
+        'plan_start_at', 'plan_end_at', 'kickoff_at', 'submitted_due_at',
+        'wait_state', 'wait_reason', 'wait_until', 'wait_since',
+        'handed_off_at', 'handed_off_note',
+      ],
+    );
+    _rebuild(
+      db,
+      'retakes',
+      '''
+CREATE TABLE retakes (
+  id INTEGER PRIMARY KEY,
+  task_id INTEGER NOT NULL REFERENCES tasks(id),
+  take INTEGER NOT NULL CHECK (take >= 2),
+  received_at INTEGER,
+  due_at INTEGER,
+  submitted_at INTEGER,
+  note TEXT,
+  UNIQUE (task_id, take)
+)''',
+      const [
+        'id', 'task_id', 'take', 'received_at', 'due_at', 'submitted_at', //
+        'note',
+      ],
+    );
+    for (final sql in const [
+      'DROP TABLE episode_rates;',
+      'ALTER TABLE works DROP COLUMN currency;',
+      'ALTER TABLE works DROP COLUMN seconds_rounding;',
+      'ALTER TABLE works DROP COLUMN default_rate_unit;',
+      'ALTER TABLE clients DROP COLUMN closing_day;',
+      "DELETE FROM settings WHERE key = 'seconds_rounding';",
+    ]) {
+      db.execute(sql);
+    }
+  });
+}
+
 /// 유저 2026-11-30: a work may have its own colour — `works.color`, ARGB
 /// as `clients.color`; NULL = none (the work shows its client's colour, or
 /// the one the UI assigns).
@@ -975,15 +1064,83 @@ void migrate(CommonDatabase db, {List<Migration>? steps}) {
       throw StateError('Migration versions must be contiguous from 1.');
     }
     if (step.version <= current) continue;
-    db.execute('BEGIN IMMEDIATE;');
+    // Foreign keys can only be switched outside a transaction.
+    final keysWereOn = db.select('PRAGMA foreign_keys;').first.columnAt(0) == 1;
+    if (step.rebuildsTables) db.execute('PRAGMA foreign_keys = OFF;');
     try {
-      step.apply(db);
-      db.userVersion = step.version;
-      db.execute('COMMIT;');
-    } catch (_) {
-      db.execute('ROLLBACK;');
-      rethrow;
+      db.execute('BEGIN IMMEDIATE;');
+      try {
+        step.apply(db);
+        if (step.rebuildsTables) {
+          final broken = db.select('PRAGMA foreign_key_check;');
+          if (broken.isNotEmpty) {
+            throw StateError(
+              'Migration ${step.version} left ${broken.length} rows '
+              'referring to nothing (first: ${broken.first}).',
+            );
+          }
+        }
+        db.userVersion = step.version;
+        db.execute('COMMIT;');
+      } catch (_) {
+        db.execute('ROLLBACK;');
+        rethrow;
+      }
+    } finally {
+      if (step.rebuildsTables && keysWereOn) {
+        db.execute('PRAGMA foreign_keys = ON;');
+      }
     }
+  }
+}
+
+/// Rebuilds [table] as [create] (a `CREATE TABLE` naming it [table]),
+/// copying [columns] across, with its indexes as they were — inside a
+/// [Migration.rebuildsTables] step. The views are dropped and made again
+/// around it by the step ([_withViewsAside]), as SQLite asks.
+void _rebuild(
+  CommonDatabase db,
+  String table,
+  String create,
+  List<String> columns,
+) {
+  final indexes = [
+    for (final r in db.select(
+      "SELECT sql FROM sqlite_master WHERE type = 'index' "
+      'AND tbl_name = ? AND sql IS NOT NULL;',
+      [table],
+    ))
+      r['sql'] as String,
+  ];
+  final temp = '${table}_rebuilt';
+  final list = columns.join(', ');
+  db
+    ..execute(
+      create.replaceFirst('CREATE TABLE $table ', 'CREATE TABLE $temp '),
+    )
+    ..execute('INSERT INTO $temp ($list) SELECT $list FROM $table;')
+    ..execute('DROP TABLE $table;')
+    ..execute('ALTER TABLE $temp RENAME TO $table;');
+  for (final sql in indexes) {
+    db.execute(sql);
+  }
+}
+
+/// Runs [body] with every view dropped, then makes them again as they were
+/// — renaming or dropping a table a view reads is refused otherwise.
+void _withViewsAside(CommonDatabase db, void Function() body) {
+  final views = [
+    for (final r in db.select(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'view' ORDER BY rowid;",
+    ))
+      (name: r['name'] as String, sql: r['sql'] as String),
+  ];
+  for (final v in views.reversed) {
+    db.execute('DROP VIEW "${v.name}";');
+  }
+  body();
+  for (final v in views) {
+    db.execute(v.sql);
   }
 }
 
