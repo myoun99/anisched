@@ -527,6 +527,12 @@ class _StatsViewState extends State<StatsView> {
         for (final w in s.works)
           _BarRow(
             label: w.label ?? '—',
+            // A work with a colour of its own: a chip with its band, as
+            // a client's.
+            lead: switch (w.workColor) {
+              final color? => ColorChip(w.label ?? '—', Color(color)),
+              null => null,
+            },
             value: '${w.finished}/${w.cuts} cut',
             bar: _Track(
               parts: [
