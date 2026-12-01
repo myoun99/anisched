@@ -13,6 +13,7 @@ import 'fit_text.dart';
 import 'fold.dart';
 import 'hold.dart';
 import 'format.dart';
+import 'palette.dart';
 import 'selection.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -261,10 +262,7 @@ class PartLine extends StatelessWidget {
     // (유저 2026-11-30); one without has none — the name keeps the line's
     // inset either way, so the names line up down the list.
     return ColorBand(
-      color: switch (g.workColor) {
-        final argb? => Color(argb),
-        null => null,
-      },
+      color: ownColor(g.workColor),
       radius: 0,
       gap: lineInset - ColorBand.width,
       child: _titleWords(c, b),

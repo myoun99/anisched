@@ -123,10 +123,7 @@ class _RegisterViewState extends State<RegisterView> {
 
   /// A work's own colour; null when it has none (it then goes by its
   /// client's — the picker shows an empty square).
-  Color? _workColor(int id) => switch (_workColors[id]) {
-    final argb? => Color(argb),
-    null => null,
-  };
+  Color? _workColor(int id) => ownColor(_workColors[id]);
 
   PickOption<int>? _work;
   PickOption<int>? _episode;

@@ -595,10 +595,7 @@ class _TimelineLabel extends StatelessWidget {
           // without, so names line up.
           Expanded(
             child: ColorBand(
-              color: switch (g.workColor) {
-                final argb? => Color(argb),
-                null => null,
-              },
+              color: ownColor(g.workColor),
               radius: 0,
               gap: 6,
               child: Column(

@@ -87,11 +87,6 @@ final rules = <Rule>[
     by: RegExp(r'\bDateTime\.now\(\)'),
     home: {'src/core/clock.dart'},
     owed: {
-      'main.dart': (
-        1,
-        'The example catalogue is dated from the day it is filled in, '
-            'at start-up where no clock is given yet',
-      ),
       'src/ui/due_button.dart': (
         1,
         'ClockScope.nowOf itself: the wall clock when no scope is above',
@@ -109,6 +104,59 @@ final rules = <Rule>[
     planted: 'final now = DateTime.now();',
   ),
   (
+    name:
+        'a work\'s or a client\'s colour is read and drawn in one place '
+        '(palette · ColorBand/ColorChip · ColorPickButton)',
+    by: RegExp(
+      r'\b(workColorOf|clientColorOf|ownColor)\('
+      r'|\.(workColor|clientColor)\b'
+      r'|\bColor\((?!0x)[A-Za-z_]',
+    ),
+    home: {
+      'src/ui/palette.dart',
+      'src/ui/client_chip.dart',
+      'src/ui/color_pick.dart',
+      // The document's own fields and sums of them (data lane).
+      'src/models/progress.dart',
+      'src/models/stats.dart',
+      'src/models/work_time.dart',
+      'src/services/catalogue_store.dart',
+    },
+    owed: {
+      'src/ui/views/work_time_card.dart': (
+        6,
+        'workKeyColor, the card\'s one function from a key to its colour, '
+            'and the day list handing a stretch\'s colour to its row',
+      ),
+      'src/ui/part_line.dart': (
+        2,
+        'The list line hands its work\'s colour to ColorBand (one read)',
+      ),
+      'src/ui/views/timeline_view.dart': (
+        2,
+        'The schedule label hands its work\'s colour to ColorBand (one read)',
+      ),
+      'src/ui/views/stats_view.dart': (
+        2,
+        'The works table hands a work\'s colour to ColorChip (one read)',
+      ),
+      'src/ui/views/register_view.dart': (
+        2,
+        'The register\'s pickers give each preset line its colour for '
+            'ColorPickButton',
+      ),
+      'src/ui/client_pick.dart': (
+        1,
+        'The client picker gives each line its colour for ColorPickButton',
+      ),
+      'src/ui/shell.dart': (
+        1,
+        'The shell makes the client tags (name and colour) the views show',
+      ),
+    },
+    planted: 'Container(color: Color(argb))',
+  ),
+  (
     // ・ (U+30FB) is a separator, not a word.
     name: 'screen words live in the language table (S), not in the code',
     by: RegExp('[぀-ヺー-ヿ㐀-鿿가-힣]+'),
@@ -123,11 +171,6 @@ final rules = <Rule>[
       'src/services/schema.dart',
     },
     owed: {
-      'src/ui/format.dart': (
-        39,
-        'Stage short names per language (SB · コンテ · 콘티 …): a table by '
-            'stage, to move into the language table',
-      ),
       'src/ui/views/settings_view.dart': (
         3,
         'Each language named in itself (日本 · 한국 · 中文): the same in '

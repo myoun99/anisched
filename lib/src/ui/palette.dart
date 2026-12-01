@@ -63,6 +63,9 @@ Color stageColor(String stageName) => switch (stageColorOf(stageName)) {
   null => stageTones[_stable(stageName) % stageTones.length],
 };
 
+/// A colour kept in the document ([argb]) as a colour; none for none.
+Color? ownColor(int? argb) => argb == null ? null : Color(argb);
+
 /// A client's colour: its own, else a swatch by its id.
 Color clientColorOf(int clientId, [int? argb]) => argb != null
     ? Color(argb)

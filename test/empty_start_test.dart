@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 Future<CatalogueStore> pumpEmpty(
   WidgetTester t, {
-  void Function(CatalogueStore)? onSample,
+  void Function(CatalogueStore, DateTime)? onSample,
 }) async {
   final store = CatalogueStore(openAppDatabase(':memory:'));
   await t.pumpWidget(
@@ -40,7 +40,7 @@ void main() {
   testWidgets('the sample fills the document and the list shows it', (t) async {
     await pumpEmpty(
       t,
-      onSample: (s) {
+      onSample: (s, _) {
         final w = s.createWork('예시 작품');
         final e = s.addEpisode(w, '1');
         final stage = s.stages(w).first.id;

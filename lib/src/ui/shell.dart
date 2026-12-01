@@ -95,7 +95,7 @@ class AppShell extends StatefulWidget {
 
   /// Fills an empty document with example work (the web preview's first
   /// run); null offers only 등록.
-  final void Function(CatalogueStore store)? onSample;
+  final void Function(CatalogueStore store, DateTime now)? onSample;
 
   final AppView initialView;
 
@@ -1054,7 +1054,9 @@ class _AppShellState extends State<AppShell> {
       final store = widget.store;
       return EmptyStart(
         onRegister: () => _select(AppView.register),
-        onSample: sample == null || store == null ? null : () => _write(sample),
+        onSample: sample == null || store == null
+            ? null
+            : () => _write((s) => sample(s, widget.clock())),
       );
     }
     final now = widget.clock();
