@@ -410,7 +410,8 @@ class BackgroundCatalogueReader implements CatalogueReader {
       reply.send(('$e', '$st'));
       return;
     }
-    var now = DateTime.now();
+    // Every query brings the caller's clock; nothing reads it before.
+    late DateTime now;
     final store = CatalogueStore(db, clock: () => now);
     final inbox = RawReceivePort();
     inbox.handler = (Object? message) {

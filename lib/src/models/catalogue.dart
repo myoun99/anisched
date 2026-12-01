@@ -141,21 +141,35 @@ String naturalSortKey(String label) =>
   );
 }
 
-/// The local `[start, end)` of the working day [date] falls on, when days
-/// begin [dayStartMinutes] after midnight (0 = midnight).
+// ---- where a working day begins: the one place (a ratchet holds it) ----
+
+/// When the working day named by the local date [day] begins: days begin
+/// [dayStartMinutes] after midnight (0 = midnight).
+DateTime workDayStart(DateTime day, int dayStartMinutes) => DateTime(
+  day.year,
+  day.month,
+  day.day,
+).add(Duration(minutes: dayStartMinutes));
+
+/// The working day (a local date) [t] belongs to: before the day start
+/// it is still the day before.
+DateTime workDayOf(DateTime t, int dayStartMinutes) {
+  final local = t.toLocal();
+  final midnight = DateTime(local.year, local.month, local.day);
+  return local.isBefore(workDayStart(midnight, dayStartMinutes))
+      ? DateTime(local.year, local.month, local.day - 1)
+      : midnight;
+}
+
+/// The local `[start, end)` of the working day [date] falls on.
 ({DateTime start, DateTime end}) dayRange(DateTime date, int dayStartMinutes) {
-  final local = date.toLocal();
-  var day = DateTime(local.year, local.month, local.day);
-  if (local.isBefore(day.add(Duration(minutes: dayStartMinutes)))) {
-    day = DateTime(day.year, day.month, day.day - 1);
-  }
+  final day = workDayOf(date, dayStartMinutes);
   return (
-    start: day.add(Duration(minutes: dayStartMinutes)),
-    end: DateTime(
-      day.year,
-      day.month,
-      day.day + 1,
-    ).add(Duration(minutes: dayStartMinutes)),
+    start: workDayStart(day, dayStartMinutes),
+    end: workDayStart(
+      DateTime(day.year, day.month, day.day + 1),
+      dayStartMinutes,
+    ),
   );
 }
 

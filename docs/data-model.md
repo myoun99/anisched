@@ -406,7 +406,7 @@
   키 id: `stage:<공정 이름>` · `work:<id>` · `client:<id>` · `none`(작업 없는 타이머 시간, 거래처 기준에선 거래처 없는 작품도).
   날마다 `kind`(`WorkDayKind` plain · rest · off · holiday — 차트 `DayKind` 와 같은 규칙: 쉬는 날 > 공휴일 > 쉬는 요일, 공휴일은 문서가 보일 때만) · `holiday`(이름).
   쌓는 막대용 `workTime.parts(day, by)` → `[(key, worked)]`(범례 순서 그대로). 작품 키의 `color` = 작품 색 → 없으면 그 작품 거래처 색 → 없으면 null(UI 배정) — 아래 「작품 색」.
-- 하루 경계 = 설정 「하루 시작」(`dayRange` — 대시보드 「오늘」과 같은 함수). 그 시각을 넘는 구간은 `splitByWorkDay` 로 날짜마다 쪼갬.
+- 하루 경계 = 설정 「하루 시작」(`dayRange` — 대시보드 「오늘」과 같은 함수). 하루 시작 계산은 models/catalogue.dart 한 곳(`workDayStart` · `workDayOf` · `dayRange`) — 밖에서 `+ Duration(minutes: dayStart)` 를 직접 쓰면 래칫이 잡음. 그 시각을 넘는 구간은 `splitByWorkDay` 로 날짜마다 쪼갬.
   작업일의 이름 = **시작한 날짜**(토 02:00 은 금요일 작업일) — 쉬는 날 · 공휴일의 날짜와 같은 달력 날짜라 그대로 맞춰 씀.
   합 = `stats(from, to).total.worked`(테스트). 도는 타이머는 지금까지.
 - `workDay(day:)` → `WorkDayDetail`: 그 작업일의 `start`·`end`(하루 시작부터 24시간), `stretches`(잘린 구간 — 시작·끝·running · 카드 key · 컷/항목 이름 ·

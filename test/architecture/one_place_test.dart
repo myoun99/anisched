@@ -91,18 +91,14 @@ final rules = <Rule>[
         1,
         'ClockScope.nowOf itself: the wall clock when no scope is above',
       ),
-      'src/services/catalogue_reader_background.dart': (
-        1,
-        'The reader isolate has no clock passed in; it times its own '
-            'answers (data lane)',
-      ),
       'src/services/document_files_io.dart': (
         1,
         'A unique temp file name while saving, not a time anyone reads',
       ),
       'src/services/schema.dart': (
         1,
-        'A migration stamps the rows it creates with when it ran',
+        'Migration v12 stamps the revisions it makes with when it ran: '
+            'migrate() is given no clock, and nothing shows the stamp',
       ),
     },
     planted: 'final now = DateTime.now();',
