@@ -6,6 +6,8 @@ import 'package:anisched/src/services/work_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   group('deriveStatus', () {
     Map<TaskStatus, int> c(List<TaskStatus> l) {
@@ -342,7 +344,7 @@ void main() {
         db.execute("DELETE FROM settings WHERE key = 'rest_weekdays'");
         expect(store.settings.restWeekdays, {6, 7});
         final part = partWithCuts('B', ['C1', 'C2', 'C3'], lo, 4); // Tue
-        final p = store.paceOf(store.partGroups().single)!;
+        final p = paceOf(store, store.partGroups().single)!;
         expect(p.workDays, 3); // Fri, Mon, Tue
         expect(p.perDay, 1);
         expect(part, isPositive);
@@ -355,7 +357,7 @@ void main() {
           ..addRestDays(DateTime(2026, 12, 4), title: '병원')
           // A global event that is not a day off counts as a working day.
           ..addEvent(date: DateTime(2026, 12, 3), title: '회의');
-        final p = store.paceOf(store.partGroups().single)!;
+        final p = paceOf(store, store.partGroups().single)!;
         // 11/27..12/6 is 10 days; minus 11/30, 12/1, 12/2 and 12/4.
         expect(p.workDays, 6);
         expect(store.restDays().map((d) => d.title), ['', '', '', '병원']);
@@ -383,7 +385,7 @@ void main() {
             end: DateTime(2026, 12, 8), // Tuesday
           )
           ..settings.restWeekdays = {6, 7};
-        final p = store.paceOf(store.partGroups().single)!;
+        final p = paceOf(store, store.partGroups().single)!;
         expect(p.startsLater, isTrue);
         expect(p.workDays, 2); // Mon, Tue
         expect(p.perDay, 1);
@@ -393,7 +395,7 @@ void main() {
       test('an end that falls on a day off counts only working days', () {
         partWithCuts('B', ['C1', 'C2'], lo, 1); // Sat 11/28
         store.settings.restWeekdays = {6, 7};
-        final p = store.paceOf(store.partGroups().single)!;
+        final p = paceOf(store, store.partGroups().single)!;
         expect(p.workDays, 1); // today only
         expect(p.today, 2);
       });
@@ -410,7 +412,7 @@ void main() {
               end: DateTime(2026, 12, 13),
             )
             ..settings.restWeekdays = {6, 7};
-          final p = store.paceOf(store.partGroups().single)!;
+          final p = paceOf(store, store.partGroups().single)!;
           expect(p.workDays, 0);
           expect(p.behind, isTrue);
           expect(p.today, 0); // the plan has not started
@@ -464,7 +466,7 @@ void main() {
           ..setStatus(ids[0], TaskStatus.submitted)
           ..setStatus(ids[1], TaskStatus.submitted)
           ..requestRetake(ids[0]); // back in hand
-        final p = store.paceOf(store.partGroups().single)!;
+        final p = paceOf(store, store.partGroups().single)!;
         expect(p.remaining, 5); // all but the submitted one
         expect(p.workDays, 3); // Fri, Sat, Sun
         expect(p.perDay, closeTo(5 / 3, 1e-9));
@@ -474,10 +476,10 @@ void main() {
       test('rest weekdays are skipped and ask nothing that day', () {
         final part = partWithCuts('B', ['C1', 'C2', 'C3', 'C4'], lo, 4); // Tue
         store.settings.restWeekdays = {6, 7};
-        var p = store.paceOf(store.partGroups().single)!;
+        var p = paceOf(store, store.partGroups().single)!;
         expect(p.workDays, 3); // Fri, Mon, Tue
         now = DateTime(2026, 11, 28, 10); // Saturday
-        p = store.paceOf(store.partGroups().single)!;
+        p = paceOf(store, store.partGroups().single)!;
         expect(p.workDays, 2);
         expect(p.today, 0);
         expect(part, isPositive);
@@ -491,19 +493,19 @@ void main() {
           start: DateTime(2026, 12, 7),
           end: DateTime(2026, 12, 8),
         );
-        var p = store.paceOf(store.partGroups().single)!;
+        var p = paceOf(store, store.partGroups().single)!;
         expect(p.startsLater, isTrue);
         expect(p.workDays, 2);
         expect(p.perDay, 2);
         expect(p.today, 0);
         store.settings.paceEnd = PaceEnd.due; // to the deadline instead
-        p = store.paceOf(store.partGroups().single)!;
+        p = paceOf(store, store.partGroups().single)!;
         expect(p.workDays, 11); // 12/7 .. 12/17
       });
 
       test('past the end: no working day, behind, everything today', () {
         partWithCuts('B', ['C1', 'C2'], lo, -1);
-        final p = store.paceOf(store.partGroups().single)!;
+        final p = paceOf(store, store.partGroups().single)!;
         expect(p.workDays, 0);
         expect(p.perDay, isNull);
         expect(p.behind, isTrue);
@@ -512,7 +514,7 @@ void main() {
 
       test('no end date, no pace', () {
         store.addTask(lo, cutId: store.addCut(ep, 'C1'));
-        expect(store.paceOf(store.partGroups().single), isNull);
+        expect(paceOf(store, store.partGroups().single), isNull);
       });
 
       test('today sums every open group, even ones not listed', () {
@@ -664,7 +666,7 @@ void main() {
           PlanSignal plan({double? recent}) => planSignal(
             only(),
             now: now,
-            pace: store.paceOf(only()),
+            pace: paceOf(store, only()),
             recentPerDay: recent,
           );
 
@@ -780,10 +782,10 @@ void main() {
         store.settings.restWeekdays = {};
         final part = partWithCuts('B', ['C1', 'C2', 'C3'], lo, 2);
         // Kickoff defaulted to today: 3 cuts over today .. +2 days.
-        expect(store.paceOf(store.partGroups().single)!.perDay, 1);
+        expect(paceOf(store, store.partGroups().single)!.perDay, 1);
         // Kickoff tomorrow: 3 cuts over 2 days, nothing asked today.
         store.setPartKickoff(part, lo, now.add(const Duration(days: 1)));
-        var pace = store.paceOf(store.partGroups().single)!;
+        var pace = paceOf(store, store.partGroups().single)!;
         expect(pace.perDay, 1.5);
         expect(pace.startsLater, isTrue);
         expect(pace.today, 0);
@@ -795,7 +797,7 @@ void main() {
           start: now,
           end: now.add(const Duration(days: 5)),
         );
-        pace = store.paceOf(store.partGroups().single)!;
+        pace = paceOf(store, store.partGroups().single)!;
         expect(pace.startsLater, isFalse);
         expect(pace.workDays, 6);
         // D stays on the deadline whatever the kickoff.

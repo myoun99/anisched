@@ -7,6 +7,8 @@ import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 /// A card's work plan in several spans (유저 2026-11-29), each its own bar.
 void main() {
   test('v23: each plan becomes one span, with its lane', () {
@@ -130,7 +132,7 @@ INSERT INTO tasks (id, stage_id, cut_id, storyboard_id, plan_start_at,
       store
         ..addPlanSpan(card, day(11, 30), endOf(12, 1)) // 2 days
         ..addPlanSpan(card, day(12, 5), endOf(12, 7)); // 3 days
-      Pace pace() => store.paceOf(store.partGroups().first)!;
+      Pace pace() => paceOf(store, store.partGroups().first)!;
 
       var p = pace(); // 11/28: before the first
       expect((p.remaining, p.workDays, p.startsLater), (4, 5, true));

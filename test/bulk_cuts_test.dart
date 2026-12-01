@@ -1,10 +1,13 @@
 import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/cut_numbers.dart';
+import 'package:anisched/src/models/number_style.dart';
 import 'package:anisched/src/models/stage_names.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+
+import 'support/store_reads.dart';
 
 void main() {
   late Database db;
@@ -301,8 +304,8 @@ void main() {
       cut: (prefix: 'C', digits: 3),
       episode: (prefix: '#', digits: 2),
     ));
-    expect(store.cutNumberFor(1), 'C001');
-    expect(store.episodeNumberFor(7), '#07');
+    expect(formatCutNumber(1, store.settings.cutStyle), 'C001');
+    expect(formatEpisodeNumber(7, store.settings.episodeStyle), '#07');
     final ep = store.addEpisode(w, '#1');
     store.addCutRun(ep, start: 98, count: 3);
     expect(numbers(ep), ['C098', 'C099', 'C100']);
@@ -311,8 +314,8 @@ void main() {
     store.settings
       ..cutStyle = (prefix: '', digits: 4)
       ..episodeStyle = (prefix: 'EP', digits: 3);
-    expect(store.cutNumberFor(12), '0012');
-    expect(store.episodeNumberFor(7), 'EP007');
+    expect(formatCutNumber(12, store.settings.cutStyle), '0012');
+    expect(formatEpisodeNumber(7, store.settings.episodeStyle), 'EP007');
     final other = store.addEpisode(store.createWork('V'), '#1');
     store.addCutRun(other, start: 1, count: 2);
     expect(numbers(other), ['0001', '0002']);
@@ -347,8 +350,8 @@ void main() {
     expect((g.total, g.toSubmit), (2, 2));
     expect(g.pay, 7500);
     // Pace: two cuts over today and tomorrow.
-    expect(store.paceOf(g)!.remaining, 2);
-    expect(store.paceOf(g)!.perDay, 1);
+    expect(paceOf(store, g)!.remaining, 2);
+    expect(paceOf(store, g)!.perDay, 1);
 
     // One cut of the pair handed in hands in the pair: 1 of 2.
     store.setStatus(g.tasks[1].id, TaskStatus.submitted);
@@ -359,7 +362,7 @@ void main() {
       TaskStatus.submitted,
     ]);
     expect((g.handed, g.total), (1, 2));
-    expect(store.paceOf(g)!.remaining, 1);
+    expect(paceOf(store, g)!.remaining, 1);
 
     // The recent pace counts the pair once; money counts each cut.
     expect(store.usualPaces().singleWhere((u) => u.stageName == 'LO').cuts, 1);

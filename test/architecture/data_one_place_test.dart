@@ -110,6 +110,26 @@ final rules = <Rule>[
     planted: 'final clash = !a.end.isBefore(b.start);',
     plantedIn: 'src/ui/new_view.dart',
   ),
+  (
+    name:
+        'the views read through the reader, not on the store (the reads '
+        'the reader has)',
+    by: RegExp(
+      r'\b(store|st)\s*\??\s*\.(restDays|deletionSummary|stageKinds|stages'
+      r'|taskRows|workUsesScenes)\b',
+    ),
+    within: RegExp(r'^(src/ui/|main\.dart)'),
+    home: {},
+    owed: {
+      'src/ui/shell.dart': (
+        6,
+        'Debt (UI lane): the shell still reads these six on the store, on '
+            'the main isolate; the reader has them since 2026-12-01',
+      ),
+    },
+    planted: 'final rows = store.taskRows(includeDone: true);',
+    plantedIn: 'src/ui/new_view.dart',
+  ),
 ];
 
 /// Files of the data side holding words of a language: none are screen
@@ -135,29 +155,10 @@ const wordsInData = {
 
 /// The store's public reads with no counterpart on the reader. The
 /// views read through the reader (off the main isolate where there is
-/// one); a read is here because nothing outside asks for it, a write
-/// asks for it inside its own transaction, or it is a debt.
+/// one); a read is here because nothing outside asks for it or a write
+/// asks for it inside its own transaction. (A view reading the store
+/// where the reader has the member is the last rule above.)
 const readsNotOnReader = {
-  // Debts: read on the store by the shell, on the main isolate.
-  'restDays':
-      'Debt: the shell reads the days off on the store while reloading; '
-      'to move behind the reader',
-  'deletionSummary':
-      'Debt: the delete confirmation counts on the store; to move behind '
-      'the reader',
-  'stageKinds':
-      'Debt: the register screen reads a work\'s stage kinds on the store; '
-      'to move behind the reader',
-  'stages':
-      'Debt in the shell (register screen); also read by register inside '
-      'its own write, which stays',
-  'taskRows':
-      'Debt: the shell reads every row for the selection tool on the '
-      'store; to move behind the reader',
-  'workUsesScenes':
-      'Debt: handed to the register screen as a call on the store; to '
-      'move behind the reader',
-  // Not debts.
   'revision':
       'total_changes() of the writing connection: the reader\'s own '
       'connection counts differently, so it cannot answer',
@@ -172,16 +173,12 @@ const readsNotOnReader = {
   'presetStages': 'Asked by the store\'s own writes and by tests only',
   'presets': 'No view lists stage presets yet; the store and tests only',
   'roleStageIds': 'Asked by the store\'s own applyRole and by tests only',
-  'cutNumberFor': 'Asked by the store\'s own cut writes and by tests only',
-  'episodeNumberFor':
-      'Asked by the store\'s own episode writes and by tests only',
-  'dueFor': 'No view asks: the rows carry their deadline; tests only',
-  'payFor': 'No view asks: the rows carry their pay; tests only',
-  'paceOf': 'No view asks: the board carries every pace; tests only',
   'usualPaces': 'No view asks: the board carries the paces; tests only',
-  'recentPerDay': 'Asked by the store\'s own signals and by tests only',
   'workDefaultRateUnit':
       'Asked by the store\'s own rate writes and by tests only',
+  'payFor':
+      'Asked by the store\'s own unit totals and by tests; the rows carry '
+      'each task\'s pay for the views',
   'inUse': 'The pickers\' rows carry it; asked by the store and tests only',
 };
 

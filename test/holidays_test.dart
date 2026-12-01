@@ -3,6 +3,8 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 List<String> listed(HolidayCountry c, int year) => [
   for (final h in holidaysOf(c, year))
     '${h.date.month}/${h.date.day} ${h.name}',
@@ -104,7 +106,7 @@ void main() {
       ..addCut(ep, 'C1', partId: part)
       ..setPartDue(part, lo, DateTime(2026, 9, 24, 23, 59))
       ..addTasksForPart(part, lo);
-    int days() => store.paceOf(store.partGroups().single)!.workDays;
+    int days() => paceOf(store, store.partGroups().single)!.workDays;
     expect(store.settings.holidayCountry, HolidayCountry.japan);
     expect(store.settings.showHolidays, isTrue);
     expect(store.settings.restOnHolidays, isFalse);
