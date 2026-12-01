@@ -261,6 +261,47 @@ final b = ${rule.planted};
     });
   }
 
+  // 유저 2026-12-01: the app keeps schedules, not money — no rate,
+  // pay, currency or rounding on any screen (the data goes in v28).
+  final noMoney = RegExp(
+    r'\.(pay|earned|perHour|hourly|currency|unpriced|defaultRateUnit|'
+    r'ownRounding|secondsRounding|retakePay)\b'
+    r'|\b(monthlyTotals|MonthlyTotals|formatMoney|payFor|setEpisodeRate|'
+    'setTaskRate|episodeRates|workSettings|WorkSettings|setWorkCurrency|'
+    'setWorkDefaultRateUnit|setWorkRounding|setClientClosingDay|closingDay|'
+    r'Rate|RateUnit|SecondsRounding|Money)\b',
+  );
+  Map<String, String> ui(Map<String, String> all) => {
+    for (final e in all.entries)
+      if (e.key.startsWith('src/ui/')) e.key: e.value,
+  };
+  test('no money on any screen', () {
+    expectCountsMatchLedger(
+      countIn(ui(sources), noMoney),
+      const {},
+      rule: 'no rate, pay, currency or rounding in lib/src/ui',
+    );
+  });
+  test('no money on any screen — a planted one is caught', () {
+    expect(
+      countIn(
+        ui({'src/ui/x.dart': 'final a = g.pay; final b = Rate(1);'}),
+        noMoney,
+      ),
+      {'src/ui/x.dart': 2},
+    );
+    expect(
+      countIn(
+        ui({
+          'src/ui/x.dart': withoutComments('// g.pay\nfinal r = t.retakeRate;'),
+        }),
+        noMoney,
+      ),
+      const <String, int>{},
+      reason: 'not in comments; retakeRate is not money',
+    );
+  });
+
   group('the ledger', () {
     const why = 'a reason long enough to say something';
     const rule = 'rule';

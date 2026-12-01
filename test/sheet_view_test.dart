@@ -102,11 +102,17 @@ void main() {
     // The line names its part and cut range (the second line), no more.
     expect(find.text('A파트 · C012, C014, C015, C021'), findsOneWidget);
     expect(find.byKey(Key('details-${a.key}')), findsNothing);
-    expect(find.textContaining('¥18,000', findRichText: true), findsNothing);
+    expect(find.textContaining('여유', findRichText: true), findsNothing);
+    expect(find.textContaining('¥'), findsNothing, reason: 'no money anywhere');
     await t.tap(find.byKey(Key('line-${a.key}')));
     await t.pump();
     expect(find.byKey(Key('details-${a.key}')), findsOneWidget);
-    expect(find.textContaining('¥18,000', findRichText: true), findsOneWidget);
+    expect(find.textContaining('여유', findRichText: true), findsWidgets);
+    expect(
+      find.textContaining('¥', findRichText: true),
+      findsNothing,
+      reason: 'no rate in the details (유저 2026-12-01)',
+    );
     await t.tap(find.byKey(Key('line-${a.key}')));
     await t.pump();
     expect(find.byKey(Key('details-${a.key}')), findsNothing);

@@ -15,8 +15,6 @@ enum StatsColumn {
   cuts,
   worked,
   perCut,
-  pay,
-  hourly,
   dueKept,
   retakes;
 
@@ -24,20 +22,15 @@ enum StatsColumn {
     cuts => 'cut',
     worked => S.kWorked.t,
     perCut => S.kPerCut.t,
-    pay => S.colPay.t,
-    hourly => S.kHourly.t,
     dueKept => S.kOnTime.t,
     retakes => S.colRetakes.t,
   };
 
-  /// The value a sort goes by (several currencies: their sum, a rough
-  /// order only).
+  /// The value a sort goes by.
   num sortValue(StatsNode n) => switch (this) {
     cuts => n.cuts,
     worked => n.worked.inSeconds,
     perCut => n.perCut?.inSeconds ?? -1,
-    pay => n.earned.values.fold(0, (a, b) => a + b),
-    hourly => n.perHour.values.fold(0.0, (a, b) => a + b),
     dueKept => n.onTimeRate ?? -1,
     retakes => n.retaken,
   };
@@ -46,19 +39,10 @@ enum StatsColumn {
     cuts => '${n.cuts}',
     worked => formatWorked(n.worked),
     perCut => n.perCut == null ? '—' : formatWorked(n.perCut!),
-    pay => moneyText(n.earned),
-    hourly => moneyText({
-      for (final e in n.perHour.entries) e.key: e.value.round(),
-    }),
     dueKept => n.withDue == 0 ? '—' : '${n.onTime}/${n.withDue}',
     retakes => '${n.retaken}',
   };
 }
-
-/// Amounts in several currencies side by side: 「¥12,000 · ₩30,000」.
-String moneyText(Money m) => m.isEmpty
-    ? '—'
-    : [for (final e in m.entries) formatMoney(e.key, e.value)].join(' · ');
 
 /// The statistics as a table that opens down the tree: only the rows in
 /// sight are built. A column's head sorts by it, within each level (a
@@ -335,7 +319,7 @@ class _StatsTreeTableState extends State<StatsTreeTable> {
                   ),
               ],
             ),
-          // A cut: its stage and time, timer runs, take, pay and state.
+          // A cut: its stage and time, timer runs, take and state.
           if (n.level == StatsLevel.cut)
             Wrap(
               spacing: 12,
