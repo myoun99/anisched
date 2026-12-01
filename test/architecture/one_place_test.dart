@@ -105,6 +105,29 @@ final rules = <Rule>[
   ),
   (
     name:
+        'menus and dialogs open through instant.dart (at once, no fade): '
+        'AppMenu · showAppMenu · showInstantDialog',
+    by: RegExp(
+      r'\b(showDialog|showMenu|showModalBottomSheet|showGeneralDialog)\b\s*[<(]'
+      r'|\bPopupMenuButton\b|\bMenuAnchor\(',
+    ),
+    home: {'src/ui/instant.dart'},
+    owed: {
+      'src/ui/document_menu.dart': (
+        1,
+        'The file menu is a MenuAnchor: lines with their keys, and recents '
+            'asked afresh when it opens',
+      ),
+      'src/ui/views/chart_month.dart': (
+        1,
+        'The ruler rows menu is a MenuAnchor: check lines that stay open '
+            'while they are switched',
+      ),
+    },
+    planted: 'PopupMenuButton<int>(itemBuilder: (_) => [])',
+  ),
+  (
+    name:
         'which bars overlap and which overflow is judged in one place '
         '(models/lanes.dart; the work chart draws ahead by calling it)',
     by: RegExp(r'\b(layoutLanes|settledPins|LaneLayout)\('),

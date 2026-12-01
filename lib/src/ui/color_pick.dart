@@ -5,6 +5,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+
+import 'instant.dart';
+
 import 'package:flutter/services.dart';
 
 import 'palette.dart';
@@ -69,7 +72,7 @@ class ColorPickButton extends StatelessWidget {
     final c = AppColors.of(context);
     final color = this.color;
     final custom = color != null && !colorPresets.contains(color);
-    return PopupMenuButton<Object>(
+    return AppMenu<Object>(
       key: menuKey,
       tooltip: tooltip ?? '',
       onSelected: (picked) async {
@@ -158,7 +161,7 @@ class ColorPickButton extends StatelessWidget {
 
 /// Any colour, picked on the wheel from [initial]; null when backed out.
 Future<Color?> showColorWheel(BuildContext context, Color initial) =>
-    showDialog<Color>(
+    showInstantDialog<Color>(
       context: context,
       builder: (context) => _WheelDialog(initial),
     );
