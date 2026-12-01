@@ -480,6 +480,7 @@ class _SettingsViewState extends State<SettingsView> {
                   setStages: (id, stages) =>
                       _set((s) => s.setRoleStages(id, stages)),
                   delete: (id) => _set((s) => s.deleteRole(id)),
+                  reorder: (ids) => _set((s) => s.reorderRoles(ids)),
                   onUndo: widget.onUndo,
                 ),
         ),
