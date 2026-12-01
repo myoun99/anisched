@@ -120,13 +120,7 @@ final rules = <Rule>[
     ),
     within: RegExp(r'^(src/ui/|main\.dart)'),
     home: {},
-    owed: {
-      'src/ui/shell.dart': (
-        6,
-        'Debt (UI lane): the shell still reads these six on the store, on '
-            'the main isolate; the reader has them since 2026-12-01',
-      ),
-    },
+    owed: {},
     planted: 'final rows = store.taskRows(includeDone: true);',
     plantedIn: 'src/ui/new_view.dart',
   ),

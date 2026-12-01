@@ -119,9 +119,8 @@ class _TimerBarState extends State<TimerBar> {
       if (s == TaskStatus.submitted) (TaskStatus.inProgress, S.backToWork.t),
     ];
     if (back.isEmpty) return;
-    final picked = await showMenu<TaskStatus>(
+    final picked = await showAppMenu<TaskStatus>(
       context: context,
-      popUpAnimationStyle: instant,
       position: RelativeRect.fromLTRB(at.left, at.top - 8, at.right, at.top),
       items: [
         for (final (st, label) in back)

@@ -33,3 +33,48 @@ Future<DateTime?> showInstantDatePicker({
 /// (the value is already kept by its onChanged); pass to `onTapOutside`.
 void unfocusOutside(PointerDownEvent _) =>
     FocusManager.instance.primaryFocus?.unfocus();
+
+/// The app's one drop-down menu: it opens at once (no fade) and says
+/// nothing on hover unless given a [tooltip] — written once here, so no
+/// menu forgets either.
+class AppMenu<T> extends StatelessWidget {
+  const AppMenu({
+    super.key,
+    required this.itemBuilder,
+    required this.onSelected,
+    required this.child,
+    this.tooltip = '',
+    this.menuPadding,
+    this.constraints,
+  });
+
+  final PopupMenuItemBuilder<T> itemBuilder;
+  final PopupMenuItemSelected<T> onSelected;
+  final Widget child;
+  final String tooltip;
+  final EdgeInsetsGeometry? menuPadding;
+  final BoxConstraints? constraints;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<T>(
+    tooltip: tooltip,
+    popUpAnimationStyle: instant,
+    menuPadding: menuPadding,
+    constraints: constraints,
+    onSelected: onSelected,
+    itemBuilder: itemBuilder,
+    child: child,
+  );
+}
+
+/// The same menu opened by hand at [position].
+Future<T?> showAppMenu<T>({
+  required BuildContext context,
+  required RelativeRect position,
+  required List<PopupMenuEntry<T>> items,
+}) => showMenu<T>(
+  context: context,
+  popUpAnimationStyle: instant,
+  position: position,
+  items: items,
+);

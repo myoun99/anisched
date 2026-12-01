@@ -204,10 +204,8 @@ class _StatsViewState extends State<StatsView> {
                   onTap: () => statsAsTable.value = !table,
                 ),
               ),
-              PopupMenuButton<StatsRange>(
+              AppMenu<StatsRange>(
                 key: const Key('stats-range'),
-                tooltip: '',
-                popUpAnimationStyle: instant,
                 onSelected: (r) => _pick(range: r),
                 itemBuilder: (_) => [
                   for (final r in StatsRange.values)
