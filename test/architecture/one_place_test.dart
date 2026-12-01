@@ -105,6 +105,19 @@ final rules = <Rule>[
   ),
   (
     name:
+        'which bars overlap and which overflow is judged in one place '
+        '(models/lanes.dart; the work chart draws ahead by calling it)',
+    by: RegExp(r'\b(layoutLanes|settledPins|LaneLayout)\('),
+    home: {
+      'src/models/lanes.dart',
+      'src/services/catalogue_store.dart',
+      'src/ui/views/work_view.dart',
+    },
+    owed: {},
+    planted: 'final l = layoutLanes(spans, 2)',
+  ),
+  (
+    name:
         'a work\'s or a client\'s colour is read and drawn in one place '
         '(palette · ColorBand/ColorChip · ColorPickButton)',
     by: RegExp(
