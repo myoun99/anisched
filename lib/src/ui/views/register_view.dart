@@ -16,6 +16,7 @@ import '../cut_add_tools.dart';
 import '../date_span.dart';
 import '../sliding_row.dart';
 import '../fold.dart';
+import '../work_stages.dart';
 import '../instant.dart';
 import '../item_lines.dart';
 import '../../models/stage_names.dart';
@@ -175,6 +176,7 @@ class _RegisterViewState extends State<RegisterView> {
     void Function(T value, Color color)? recolor,
     void Function(T value)? uncolor,
     bool Function(T value)? editable,
+    List<Widget> Function(T value)? extras,
   }) {
     final write = widget.onWrite;
     if (write == null) return null;
@@ -192,6 +194,7 @@ class _RegisterViewState extends State<RegisterView> {
       recolor: recolor,
       uncolor: uncolor,
       editable: editable,
+      extras: extras,
       onUndo: widget.onUndo,
     );
   }
@@ -200,8 +203,16 @@ class _RegisterViewState extends State<RegisterView> {
   bool? _paint;
   final _scrollKey = GlobalKey();
 
-  List<String> get _allStages =>
-      {for (final r in widget.roles) ...r.stages}.toList();
+  /// The stages that can be checked (유저 2026-12-01): the picked work's
+  /// own, in its order, then the roles' others; with no work picked yet,
+  /// the roles' alone.
+  List<String> get _allStages => {
+    if (_work != null) ..._workStages,
+    for (final r in widget.roles) ...r.stages,
+  }.toList();
+
+  /// The picked work's stage names, in order ([_readWork]).
+  List<String> _workStages = const [];
 
   void _refold() => setState(() {});
 
@@ -240,6 +251,7 @@ class _RegisterViewState extends State<RegisterView> {
       _episode = null;
       _part = null;
       _kinds = const {};
+      _workStages = const [];
     });
     await _readWork(scenes: true);
     if (!mounted) return;
@@ -469,6 +481,7 @@ class _RegisterViewState extends State<RegisterView> {
     setState(() {
       if (scenes) _setScenes(uses);
       _kinds = {for (final st in stages) st.name: ?kinds[st.id]};
+      _workStages = [for (final st in stages) st.name];
     });
   }
 
@@ -981,6 +994,35 @@ class _RegisterViewState extends State<RegisterView> {
               tools: _tools<int>(
                 inUse: (id) => _used[(CatalogueKind.work, id)] ?? true,
                 rename: (s, id, name) => s.renameWork(id, name),
+                // ⚙: the work's own stage list (유저 2026-12-01).
+                extras: switch ((r, widget.onWrite)) {
+                  (final reader?, final write?) => (id) => [
+                    IconButton(
+                      key: Key('work-settings-$id'),
+                      tooltip: S.workStages.t,
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.settings_outlined, size: 18),
+                      onPressed: () => unawaited(
+                        showWorkStages(
+                          context,
+                          workId: id,
+                          title: S.workStages.t,
+                          reader: reader,
+                          write: (body) {
+                            write(body);
+                            if (_work?.value == id) unawaited(_readWork());
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                  _ => null,
+                },
                 delete: (s, id) => s.deleteWork(id),
                 after: (id, name) {
                   if (_work?.value != id) return;
