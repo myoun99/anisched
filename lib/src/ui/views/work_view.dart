@@ -577,9 +577,8 @@ class _WorkViewState extends State<WorkView> {
     final label = g == null ? s.key : workBarLabel(g);
     // The stage's colour; work past the lanes is ringed red.
     final color = g == null ? stageTones.first : stageColor(g.stageName);
-    // Past the lanes, or overlapping in its own lane: ringed red.
-    final over =
-        overflow.contains(s.key) || widget.lanes!.overlapping.contains(s.key);
+    // Past the lanes: ringed red.
+    final over = overflow.contains(s.key);
     return ChartBar(
       key: Key('work-bar-${s.key}'),
       window: window,

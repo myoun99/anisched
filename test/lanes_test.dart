@@ -155,15 +155,47 @@ void main() {
       expect(l.laneOf, {'late': 0, 'early': 0});
     });
 
-    test('clashing pins stay and are marked; pins past the count overflow', () {
+    // 유저 2026-12-01: no two bars share days in a lane.
+    test('of two pins clashing in a lane the later start overflows; pins '
+        'past the count overflow', () {
       final l = layoutLanes(
         [s('a', 1, 5), s('b', 3, 4), s('c', 1, 1), s('d', 9, 9)],
         2,
-        pinned: {'a': 0, 'b': 0, 'c': 7, 'd': 0},
+        pinned: {'a': 0, 'b': 0, 'c': overflowPin, 'd': 0},
       );
-      expect((l.laneOf['a'], l.laneOf['b'], l.laneOf['d']), (0, 0, 0));
-      expect(l.overlapping, {'a', 'b'});
-      expect(l.overflow, {'c'});
+      expect((l.laneOf['a'], l.laneOf['d']), (0, 0));
+      expect(l.overflow, {'b', 'c'});
+      expect(l.pinned, {'a', 'b', 'c', 'd'});
+      // Lane 1 is free, but a pinned bar never goes to another lane by
+      // itself; an unpinned one does.
+      expect(l.laneOf['b'], greaterThanOrEqualTo(2));
+      final free = layoutLanes(
+        [s('a', 1, 5), s('b', 3, 4)],
+        2,
+        pinned: {'a': 0},
+      );
+      expect(free.laneOf, {'a': 0, 'b': 1});
+    });
+
+    test('the bar just moved gives way, wherever it starts', () {
+      final bars = [s('a', 1, 5), s('b', 3, 9), s('c', 10, 12)];
+      const pins = {'a': 0, 'b': 0, 'c': 0};
+      // Nothing known: the earlier keeps the lane, each later one that
+      // meets a bar already there goes.
+      expect(layoutLanes(bars, 2, pinned: pins).overflow, {'b'});
+      expect(layoutLanes(bars, 2, pinned: pins, moved: {'a'}).overflow, {'a'});
+      expect(layoutLanes(bars, 2, pinned: pins, moved: {'b'}).overflow, {'b'});
+      // Both moved: the later start again.
+      expect(layoutLanes(bars, 2, pinned: pins, moved: {'a', 'b'}).overflow, {
+        'b',
+      });
+      // Two bars sent to the overflow rows that overlap take a row each.
+      final two = layoutLanes(
+        [s('x', 1, 9), s('a', 1, 5), s('b', 3, 9)],
+        1,
+        pinned: {'x': 0, 'a': 0, 'b': 0},
+      );
+      expect((two.laneOf['a'], two.laneOf['b']), (1, 2));
     });
 
     test('the store saves pins by group key and can clear them', () {
@@ -190,9 +222,17 @@ void main() {
       store
         ..pinLane(keys[0], 1)
         ..pinLane(keys[1], 1);
+      // Dropped onto the other bar: the dropped one goes to the overflow
+      // rows and is held there.
       final both = store.calendarLayout().layout;
-      expect(both.overflow, isEmpty);
-      expect(both.overlapping, keys.toSet());
+      expect(both.laneOf[keys[0]], 1);
+      expect(both.overflow, {keys[1]});
+      expect(
+        db.select('SELECT lane FROM lane_pins WHERE group_key = ?;', [
+          keys[1],
+        ]).single['lane'],
+        overflowPin,
+      );
       store.clearLanePins();
       lanes = store.calendarLayout().layout.laneOf;
       expect(lanes.values.toSet(), {0, 1});

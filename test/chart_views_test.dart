@@ -199,10 +199,11 @@ void main() {
       });
     });
 
-    testWidgets('bars overlapping in their own lane are ringed red', (t) async {
+    testWidgets('a bar dropped onto another in a lane goes to the overflow '
+        'rows, ringed red', (t) async {
       final store = sampleCatalogue(now);
       final first = layoutOf(store);
-      // Two bars that overlap, pinned to the same lane.
+      // Two bars that overlap, pinned to the same lane one after the other.
       final a = first.spans[0];
       final b = first.spans.firstWhere(
         (s) =>
@@ -213,7 +214,8 @@ void main() {
       store.pinLane(a.key, 0);
       store.pinLane(b.key, 0);
       final lanes = layoutOf(store);
-      expect(lanes.overlapping, containsAll([a.key, b.key]));
+      expect(lanes.laneOf[a.key], 0);
+      expect(lanes.overflow, contains(b.key));
       await pumpIn(
         t,
         const Size(1440, 900),
@@ -225,19 +227,12 @@ void main() {
         ),
       );
       final red = Theme.of(t.element(find.byType(WorkView))).colorScheme.error;
-      for (final k in [a.key, b.key]) {
-        final bar = t.widget<ChartBar>(find.byKey(Key('work-bar-$k')));
-        expect(bar.outline, red);
-        // Split, one above the other (유저 2026-11-29), still red.
-        expect(bar.tracks, 2, reason: k);
-      }
-      expect(
-        {
-          for (final k in [a.key, b.key])
-            t.widget<ChartBar>(find.byKey(Key('work-bar-$k'))).track,
-        },
-        {0, 1},
-      );
+      ChartBar bar(String k) =>
+          t.widget<ChartBar>(find.byKey(Key('work-bar-$k')));
+      // No splitting the lane (유저 2026-12-01): the one that was there
+      // keeps it whole.
+      expect((bar(a.key).outline, bar(b.key).outline), (null, red));
+      expect(bar(a.key).tracks, 1);
     });
 
     testWidgets('a long-press drag onto another lane pins the bar', (t) async {
