@@ -333,11 +333,6 @@ class _StatsViewState extends State<StatsView> {
     final extended = s.extensions.entries
         .where((e) => e.key > 0)
         .fold(0, (n, e) => n + e.value);
-    List<String> money(Map<String, num> m) => [
-      for (final e in m.entries) formatMoney(e.key, e.value.round()),
-    ];
-    final earned = money(t.earned);
-    final hourly = money(s.hourly);
     return [
       _Kpi(
         label: S.kHanded.t,
@@ -366,14 +361,6 @@ class _StatsViewState extends State<StatsView> {
           t.perCut?.inMinutes,
           p?.total.perCut?.inMinutes,
           lowerIsBetter: true,
-        ),
-      ),
-      _Kpi(
-        label: S.kHourly.t,
-        value: hourly.isEmpty ? '—' : '${hourly.first}/h',
-        note: Text(
-          hourly.skip(1).map((h) => '$h/h').join(' · '),
-          style: TextStyle(color: c.muted),
         ),
       ),
       _Kpi(
@@ -406,14 +393,6 @@ class _StatsViewState extends State<StatsView> {
               : (p!.total.retakeRate! * 100).round(),
           lowerIsBetter: true,
           points: true,
-        ),
-      ),
-      _Kpi(
-        label: S.kEarned.t,
-        value: earned.isEmpty ? '—' : earned.first,
-        note: Text(
-          earned.skip(1).join(' · '),
-          style: TextStyle(color: c.muted),
         ),
       ),
     ];
@@ -558,10 +537,7 @@ class _StatsViewState extends State<StatsView> {
               final t? => ColorChip.of(t),
               null => null,
             },
-            value: [
-              '${x.handed} cut',
-              for (final e in x.earned.entries) formatMoney(e.key, e.value),
-            ].join(' · '),
+            value: '${x.handed} cut',
             bar: _Track(parts: [(x.handed / _nz(top), c.submitted)]),
           ),
       ]),

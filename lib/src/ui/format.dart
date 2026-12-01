@@ -82,23 +82,6 @@ String unitsText(List<(int, S)> units) {
   ].join(tight ? '' : ' ');
 }
 
-/// Money with its currency sign and thousands separators: ¥4,500, ₩900,000.
-String formatMoney(String currency, int amount) {
-  final sign = switch (currency) {
-    'JPY' => '¥',
-    'KRW' => '₩',
-    'USD' => r'$',
-    _ => '$currency ',
-  };
-  final digits = amount.abs().toString();
-  final b = StringBuffer(amount < 0 ? '-' : '');
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) b.write(',');
-    b.write(digits[i]);
-  }
-  return '$sign$b';
-}
-
 /// 「11/28(토)」 in local time.
 String formatDate(DateTime? d) {
   if (d == null) return '—';
@@ -109,15 +92,6 @@ String formatDate(DateTime? d) {
     Lang.en => '${l.month}/${l.day} $wd',
     _ => '${l.month}/${l.day}($wd)',
   };
-}
-
-/// Sum of pay per currency, in first-seen order. No conversion.
-Map<String, int> totalsByCurrency(Iterable<PartGroup> groups) {
-  final out = <String, int>{};
-  for (final g in groups) {
-    out[g.currency] = (out[g.currency] ?? 0) + g.pay;
-  }
-  return out;
 }
 
 /// 「B파트」, 「파트 없음」 for an episode's loose cuts, or the items' labels.

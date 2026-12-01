@@ -24,7 +24,7 @@ import '../fit_text.dart';
 import '../cut_add_tools.dart';
 
 /// The user's settings: rest weekdays, days off, parallel lanes, when a
-/// day starts, per-second rounding, usual speeds and this month's pay.
+/// day starts, usual speeds, stage lists, notation and keys.
 /// Segmented rows share their width evenly.
 class SettingsView extends StatefulWidget {
   const SettingsView({
@@ -50,13 +50,13 @@ class SettingsView extends StatefulWidget {
   /// Reads and writes the settings; null shows defaults, read-only.
   final CatalogueStore? store;
 
-  /// For this month's totals.
+  /// For the stage presets.
   final CatalogueReader? reader;
 
   /// Usual speeds by stage name.
   final Map<String, StagePace> paces;
 
-  /// Bumped by the shell after writes elsewhere; reloads the totals.
+  /// Bumped by the shell after writes elsewhere; reloads the presets.
   final int refresh;
 
   /// Called after a setting is written, so the views reload.
@@ -67,36 +67,24 @@ class SettingsView extends StatefulWidget {
 }
 
 class _SettingsViewState extends State<SettingsView> {
-  MonthlyTotals _totals = const {};
-
-  /// The stage presets (a work's stage list), read with the totals.
+  /// The stage presets (a work's stage list).
   List<PresetRow> _presets = const [];
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadTotals());
+    unawaited(_loadPresets());
   }
 
   @override
   void didUpdateWidget(SettingsView old) {
     super.didUpdateWidget(old);
-    if (old.refresh != widget.refresh) unawaited(_loadTotals());
+    if (old.refresh != widget.refresh) unawaited(_loadPresets());
   }
 
-  Future<void> _loadTotals() async {
-    final r = widget.reader;
-    if (r == null) return;
-    final (t, presets) = await (
-      r.monthlyTotals(widget.now.year, widget.now.month),
-      r.presets(),
-    ).wait;
-    if (mounted) {
-      setState(() {
-        _totals = t;
-        _presets = presets;
-      });
-    }
+  Future<void> _loadPresets() async {
+    final presets = await widget.reader?.presets();
+    if (mounted && presets != null) setState(() => _presets = presets);
   }
 
   void _set(void Function(CatalogueStore s) write) {
@@ -106,7 +94,7 @@ class _SettingsViewState extends State<SettingsView> {
     setState(() {});
     widget.onChanged?.call();
     // The presets are this view's own read.
-    unawaited(_loadTotals());
+    unawaited(_loadPresets());
   }
 
   @override
@@ -116,7 +104,6 @@ class _SettingsViewState extends State<SettingsView> {
     final rest = s?.restWeekdays ?? {DateTime.saturday, DateTime.sunday};
     final dayStart = s?.dayStartMinutes ?? 0;
     final goal = s?.dailyGoalMinutes;
-    final rounding = s?.secondsRounding ?? SecondsRounding.nearest;
     final weekdays = weekdayNames();
     final display = _Group(
       icon: Icons.palette_outlined,
@@ -361,60 +348,6 @@ class _SettingsViewState extends State<SettingsView> {
       ],
     );
     final notation = _notation(context);
-    final pay = _Group(
-      icon: Icons.payments_outlined,
-      title: S.rate.t,
-      children: [
-        _Field(
-          icon: Icons.exposure_outlined,
-          label: S.rounding.t,
-          child: _FillRow(
-            children: [
-              for (final (r, l) in [
-                (SecondsRounding.nearest, S.rNearest.t),
-                (SecondsRounding.up, S.rUp.t),
-                (SecondsRounding.down, S.rDown.t),
-                (SecondsRounding.exact, S.rExact.t),
-              ])
-                SegmentButton(
-                  label: l,
-                  selected: rounding == r,
-                  onTap: () => _set((st) => st.settings.secondsRounding = r),
-                ),
-            ],
-          ),
-        ),
-        _Field(
-          icon: Icons.task_alt,
-          label: S.monthHanded.t,
-          child: Column(
-            spacing: 6,
-            children: [
-              for (final e in _totals.entries)
-                _Line(
-                  children: [
-                    Text(
-                      formatMoney(e.key, e.value.total),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    if (e.value.unpriced > 0)
-                      Flexible(
-                        child: FitText(
-                          S.unpriced.f({'n': e.value.unpriced}),
-                          style: TextStyle(color: c.muted),
-                        ),
-                      ),
-                  ],
-                ),
-              if (_totals.isEmpty)
-                _Line(
-                  children: [Text('—', style: TextStyle(color: c.muted))],
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
     // The app's keys (undo, redo, the file menu): this device's,
     // editable; on a device with no keyboard the group shows and does no
     // harm.
@@ -486,7 +419,7 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       ],
     );
-    final groups = [display, restDays, workLines, stages, notation, pay, keys];
+    final groups = [display, restDays, workLines, stages, notation, keys];
     return ColoredBox(
       color: c.panel,
       child: OwnScroll(

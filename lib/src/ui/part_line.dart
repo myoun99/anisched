@@ -399,7 +399,7 @@ String perDayText(Pace? pace) {
   return '$shown/day';
 }
 
-/// What opens under a line: dates, plan, pace, pay, time and the cuts.
+/// What opens under a line: dates, plan, pace, time and the cuts.
 class PartDetails extends StatelessWidget {
   const PartDetails({
     super.key,
@@ -602,7 +602,6 @@ class PartDetails extends StatelessWidget {
     final facts = <(String, String)>[
       (S.slack.t, slack == null ? '—' : S.days.f({'n': slack})),
       (S.perDay.t, perDay == null ? '—' : '${perDay.toStringAsFixed(1)} cut'),
-      (S.rate.t, formatMoney(g.currency, g.pay)),
       (S.time.t, formatWorked(g.worked)),
       if (usual != null)
         (

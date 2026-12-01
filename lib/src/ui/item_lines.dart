@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/registration.dart';
-import '../models/catalogue.dart';
 import 'cut_add_tools.dart';
 import 'instant.dart';
 import 'name_lines.dart';
@@ -11,33 +10,24 @@ import 'widgets.dart';
 
 /// One line of an item stage's list as typed (the register screen's
 /// 「등록할 콘티」, 「등록할 캐릭터디자인」): its name, and on opening the
-/// line its own rate and memo.
+/// line its memo.
 class ItemLine {
   ItemLine([this.label = '']);
 
   String label;
-
-  /// In the currency's smallest unit; null takes the episode's rate.
-  int? rate;
   String memo = '';
 
-  ItemLine copy() => ItemLine(label)
-    ..rate = rate
-    ..memo = memo;
+  ItemLine copy() => ItemLine(label)..memo = memo;
 
   /// What registering takes; null for a line with no name.
   ItemEntry? get entry => label.trim().isEmpty
       ? null
-      : ItemEntry(
-          label.trim(),
-          rate: rate == null ? null : Rate(RateUnit.fixed, rate!),
-          memo: memo.trim().isEmpty ? null : memo.trim(),
-        );
+      : ItemEntry(label.trim(), memo: memo.trim().isEmpty ? null : memo.trim());
 }
 
 /// An item stage's lines, one name each (유저 2026-11-29): a number, the
 /// name, ✕ to drop it; an empty line at the end takes the next. A line's
-/// ⌄ opens its rate and memo under it (shut at first). Every item stage
+/// ⌄ opens its memo under it (shut at first). Every item stage
 /// on the register screen is this one widget, under its own title.
 class ItemLines extends StatefulWidget {
   const ItemLines({
@@ -91,14 +81,12 @@ class _ItemLinesState extends State<ItemLines> {
       tools: (i) => [
         IconButton(
           key: Key('item-${widget.id}-$i-open'),
-          tooltip: '${S.rate.t} · ${S.memo.t}',
+          tooltip: S.memo.t,
           visualDensity: VisualDensity.compact,
           icon: Icon(
             _open == i ? Icons.expand_less : Icons.expand_more,
             size: 18,
-            color: lines[i].rate != null || lines[i].memo.isNotEmpty
-                ? null
-                : c.faint,
+            color: lines[i].memo.isNotEmpty ? null : c.faint,
           ),
           onPressed: () => setState(() => _open = _open == i ? null : i),
         ),
@@ -107,7 +95,7 @@ class _ItemLinesState extends State<ItemLines> {
     );
   }
 
-  /// A line's rate (blank: the episode's) and memo.
+  /// A line's memo.
   Widget _details(BuildContext context, int i, ItemLine line) => Padding(
     key: Key('item-${widget.id}-$i-details'),
     padding: const EdgeInsets.fromLTRB(26, 2, 0, 8),
@@ -116,17 +104,6 @@ class _ItemLinesState extends State<ItemLines> {
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _LineField(
-          fieldKey: Key('item-${widget.id}-$i-rate'),
-          label: S.rate.t,
-          initial: line.rate?.toString() ?? '',
-          digits: true,
-          width: 90,
-          onChanged: (v) {
-            line.rate = int.tryParse(v);
-            widget.onChanged();
-          },
-        ),
         _LineField(
           fieldKey: Key('item-${widget.id}-$i-memo'),
           label: S.memo.t,
@@ -142,7 +119,7 @@ class _ItemLinesState extends State<ItemLines> {
   );
 }
 
-/// A small labelled pill field for a line's rate or memo.
+/// A small labelled pill field for a line's memo.
 class _LineField extends StatefulWidget {
   const _LineField({
     required this.fieldKey,
@@ -150,14 +127,12 @@ class _LineField extends StatefulWidget {
     required this.initial,
     required this.width,
     required this.onChanged,
-    this.digits = false,
   });
 
   final Key fieldKey;
   final String label;
   final String initial;
   final double width;
-  final bool digits;
   final ValueChanged<String> onChanged;
 
   @override
@@ -188,7 +163,8 @@ class _LineFieldState extends State<_LineField> {
             fieldKey: widget.fieldKey,
             controller: _ctl,
             width: widget.width,
-            digits: widget.digits,
+            // A memo is words.
+            digits: false,
             onChanged: widget.onChanged,
           ),
         ),

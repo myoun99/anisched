@@ -64,20 +64,6 @@ void main() {
     expect(formatLength(null), '—');
   });
 
-  test('formatMoney uses the currency sign and separators', () {
-    expect(formatMoney('JPY', 4500), '¥4,500');
-    expect(formatMoney('KRW', 900000), '₩900,000');
-    expect(formatMoney('JPY', 0), '¥0');
-    expect(formatMoney('EUR', 1234567), 'EUR 1,234,567');
-  });
-
-  test('totals keep currencies apart', () {
-    final groups = sampleCatalogue(DateTime(2026, 11, 27)).partGroups();
-    final totals = totalsByCurrency(groups);
-    expect(totals.keys, ['JPY', 'KRW']);
-    expect(totals['KRW'], 900000);
-  });
-
   test('an items card reads as its items, a part by its label', () {
     final groups = sampleCatalogue(DateTime(2026, 11, 27)).partGroups();
     final conte = groups.firstWhere((g) => g.kind == GroupKind.items);
