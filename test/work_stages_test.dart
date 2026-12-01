@@ -82,10 +82,43 @@ void main() {
     await t.pumpAndSettle();
     expect(names(), [...before.take(n - 2), '촬영 체크', ...before.skip(n - 2)]);
 
-    // Taken out: archived, gone from the list.
+    // Taken out: never had work, so deleted for good.
     await t.tap(find.byKey(Key('item-$id-${n - 2}-drop')));
     await t.pumpAndSettle();
     expect(names(), before);
+    expect(find.byKey(const Key('stage-hidden')), findsNothing);
+    expect(
+      store.db.select('SELECT 1 FROM work_stages WHERE name = ?;', ['촬영 체크']),
+      isEmpty,
+    );
+
+    // A name it already has: refused, and said.
+    await t.enterText(find.byKey(Key('item-$id-1-name')), before.first);
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(names(), before);
+    expect(find.byKey(const Key('stage-name-taken')), findsOneWidget);
+
+    // One with work: hidden instead, and said.
+    final used = store
+        .stages(work.id)
+        .firstWhere(
+          (s) => store.db.select('SELECT 1 FROM tasks WHERE stage_id = ?;', [
+            s.id,
+          ]).isNotEmpty,
+        );
+    final at = names().indexOf(used.name);
+    await t.ensureVisible(find.byKey(Key('item-$id-$at-drop')));
+    await t.tap(find.byKey(Key('item-$id-$at-drop')));
+    await t.pumpAndSettle();
+    expect(names(), isNot(contains(used.name)));
+    expect(find.byKey(const Key('stage-hidden')), findsOneWidget);
+    expect(
+      store.db.select('SELECT archived_at FROM work_stages WHERE id = ?;', [
+        used.id,
+      ]).single['archived_at'],
+      isNotNull,
+    );
     await t.tap(find.byKey(const Key('work-stages-done')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('work-stages')), findsNothing);

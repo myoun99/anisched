@@ -8,6 +8,7 @@ import '../services/catalogue_store.dart';
 import 'format.dart';
 import 'instant.dart';
 import 'name_lines.dart';
+import 'notice.dart';
 import 'text/strings.dart';
 import 'theme.dart';
 
@@ -75,11 +76,51 @@ class _WorkStagesState extends State<_WorkStages> {
     );
   }
 
-  /// Drawn as [next] at once, written, and read again.
+  /// Drawn as [next] at once, written, and read again. A name the work
+  /// already has (or an empty one) is refused: said, and the list read
+  /// back as it is.
   void _change(List<_Stage> next, void Function(CatalogueStore store) write) {
     setState(() => _stages = next);
-    widget.write(write);
+    var refused = false;
+    widget.write((store) {
+      try {
+        write(store);
+      } on ArgumentError {
+        refused = true;
+      }
+    });
+    if (refused) {
+      showNotice(
+        context,
+        S.nameTaken.t,
+        key: const Key('stage-name-taken'),
+        icon: Icons.error_outline,
+      );
+    }
     unawaited(_read());
+  }
+
+  /// Taken out: deleted when it never had work; otherwise hidden
+  /// (archived, its work kept) — and said so.
+  void _remove(List<_Stage> stages, int i) {
+    final s = stages[i];
+    var hidden = false;
+    _change([...stages]..removeAt(i), (store) {
+      try {
+        store.deleteStage(s.id);
+      } on StateError {
+        hidden = true;
+        store.archive(ArchiveKind.stage, s.id);
+      }
+    });
+    if (hidden) {
+      showNotice(
+        context,
+        S.stageHidden.t,
+        key: const Key('stage-hidden'),
+        icon: Icons.visibility_off_outlined,
+      );
+    }
   }
 
   @override
@@ -123,13 +164,7 @@ class _WorkStagesState extends State<_WorkStages> {
                       ...stages,
                       (id: -1, name: name, kind: defaultStageKind(name)),
                     ], (store) => store.addStage(widget.workId, name)),
-                    onRemove: (i) {
-                      final s = stages[i];
-                      _change(
-                        [...stages]..removeAt(i),
-                        (store) => store.archive(ArchiveKind.stage, s.id),
-                      );
-                    },
+                    onRemove: (i) => _remove(stages, i),
                     onMove: (from, to) {
                       final next = [...stages];
                       next.insert(to, next.removeAt(from));
