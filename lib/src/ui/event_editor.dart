@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../models/progress.dart';
+import 'due_button.dart';
 import 'format.dart';
 import 'instant.dart';
 import 'text/strings.dart';
@@ -96,12 +97,12 @@ class _EventEditorState extends State<_EventEditor> {
   }
 
   Future<void> _pickTime() async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: _time == null
+    final t = await pickTime(
+      context,
+      title: S.eventTime.t,
+      initial: _time == null
           ? const TimeOfDay(hour: 10, minute: 0)
           : TimeOfDay(hour: _time! ~/ 60, minute: _time! % 60),
-      helpText: S.eventTime.t,
     );
     if (t != null) setState(() => _time = t.hour * 60 + t.minute);
   }
