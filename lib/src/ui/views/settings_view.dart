@@ -649,20 +649,31 @@ class _ShortcutRowState extends State<_ShortcutRow> {
 
   @override
   void dispose() {
+    _wait(false);
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Waiting for keys or not; [keyChooser] tells the app's keys.
+  void _wait(bool on) {
+    _waiting = on;
+    if (on) {
+      keyChooser = _focus;
+    } else if (keyChooser == _focus) {
+      keyChooser = null;
+    }
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (!_waiting || e is! KeyDownEvent) return KeyEventResult.ignored;
     if (e.logicalKey == LogicalKeyboardKey.escape) {
-      setState(() => _waiting = false);
+      setState(() => _wait(false));
       return KeyEventResult.handled;
     }
     final keys = keysOf(e.logicalKey);
     if (keys == null) return KeyEventResult.handled; // a modifier: wait on
     saveShortcut(widget.action, [keys]);
-    setState(() => _waiting = false);
+    setState(() => _wait(false));
     return KeyEventResult.handled;
   }
 
@@ -683,7 +694,7 @@ class _ShortcutRowState extends State<_ShortcutRow> {
               child: OutlinedButton(
                 key: Key('keys-${widget.action}'),
                 onPressed: () {
-                  setState(() => _waiting = true);
+                  setState(() => _wait(true));
                   _focus.requestFocus();
                 },
                 child: Text(
