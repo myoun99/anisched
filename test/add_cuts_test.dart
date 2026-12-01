@@ -185,7 +185,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('add-items')), findsOneWidget);
     expect(find.text('콘티 추가'), findsWidgets);
-    await t.enterText(find.byKey(const Key('item-콘티-new-name')), 'B파트');
+    await t.enterText(find.byKey(const Key('item-콘티-0-name')), 'B파트');
     await t.pump();
     await t.tap(find.byKey(const Key('add-items-ok')));
     await t.pumpAndSettle();

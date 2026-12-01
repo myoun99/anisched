@@ -215,6 +215,15 @@ final rules = <Rule>[
     },
     planted: "Text('저장')",
   ),
+  (
+    name:
+        'a list of names is edited a line each in one place (NameLines): '
+        'no other list of text fields',
+    by: RegExp(r'<TextEditingController>\s*[\[{]|List<TextEditingController>'),
+    home: {'src/ui/name_lines.dart'},
+    owed: {},
+    planted: 'final _fields = <TextEditingController>[];',
+  ),
 ];
 
 void main() {

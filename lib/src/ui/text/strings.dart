@@ -418,6 +418,26 @@ enum S {
   cutName('Cut name', 'カット名', '컷 이름', 'Nom du cut', 'cut 名'),
   episode('Episode', '話数', '화수', 'Épisode', '集数'),
   roles('Roles', '担当', '담당', 'Rôles', '负责'),
+  // Settings > stages (유저 2026-12-01): a preset is 「the work's stage
+  // list」 (once, as the work is made), a role 「the stages I take on」
+  // (each time work is registered).
+  presetLists(
+    'A work\'s stage list',
+    '作品の工程リスト',
+    '작품의 공정 목록',
+    'Étapes d\'une œuvre',
+    '作品的工序列表',
+  ),
+  myStages('Stages I take on', '担当する工程', '내가 맡는 공정', 'Mes étapes', '我负责的工序'),
+  presetBasic('Basic', '基本', '기본', 'Base', '基本'),
+  forNewWorks('For new works', '新しい作品の既定', '새 작품의 기본', 'Par défaut', '新作品默认'),
+  editStageLists(
+    'Edit stage lists',
+    '工程リストを編集',
+    '공정 목록 편집',
+    'Modifier les listes',
+    '编辑工序列表',
+  ),
   stagesN('{n} stages', '工程 {n}', '공정 {n}개', '{n} étapes', '{n} 个工序'),
   reuseAdds(
     'Existing cut: adds {stages}',

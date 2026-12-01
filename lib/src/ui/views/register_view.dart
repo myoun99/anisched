@@ -16,6 +16,7 @@ import '../cut_add_tools.dart';
 import '../date_span.dart';
 import '../sliding_row.dart';
 import '../fold.dart';
+import '../instant.dart';
 import '../item_lines.dart';
 import '../../models/stage_names.dart';
 import '../fit_text.dart';
@@ -44,6 +45,7 @@ class RegisterView extends StatefulWidget {
     this.roles = const [],
     this.onCreateClient,
     this.onCreateWork,
+    this.onEditPresets,
     this.onCreateEpisode,
     this.onRegister,
     this.preview,
@@ -76,7 +78,13 @@ class RegisterView extends StatefulWidget {
   final List<RoleRow> roles;
 
   final int Function(String name)? onCreateClient;
-  final int Function(String title, int? clientId)? onCreateWork;
+
+  /// A new work, its stages copied from [presetId] (null: the default
+  /// preset).
+  final int Function(String title, int? clientId, int? presetId)? onCreateWork;
+
+  /// Takes the user to settings, where the presets are edited.
+  final VoidCallback? onEditPresets;
   final int Function(int workId, String number)? onCreateEpisode;
 
   /// Saves the form in one step: the cuts for the cut stages (null when
@@ -201,6 +209,7 @@ class _RegisterViewState extends State<RegisterView> {
   void initState() {
     super.initState();
     Folds.newCuts.addListener(_refold);
+    unawaited(_readPresets());
     if (widget.roles.isNotEmpty) _stages.addAll(widget.roles.first.stages);
   }
 
@@ -211,7 +220,10 @@ class _RegisterViewState extends State<RegisterView> {
       _stages.addAll(widget.roles.first.stages);
     }
     // The document was read again: a stage's kind may have changed.
-    if (!identical(old.roles, widget.roles)) unawaited(_readWork());
+    if (!identical(old.roles, widget.roles)) {
+      unawaited(_readWork());
+      unawaited(_readPresets());
+    }
   }
 
   @override
@@ -364,6 +376,83 @@ class _RegisterViewState extends State<RegisterView> {
   Map<String, StageKind> _kinds = const {};
 
   StageKind _kindOf(String stage) => _kinds[stage] ?? defaultStageKind(stage);
+
+  /// The stage presets, for a new work's stage list; the one picked for
+  /// the next new work (null: the default).
+  List<PresetRow> _presets = const [];
+  int? _preset;
+
+  /// The preset menu's last line (settings), as its value.
+  static const _editPresets = -1;
+
+  Future<void> _readPresets() async {
+    final p = await widget.reader?.presets();
+    if (!mounted || p == null) return;
+    setState(() {
+      _presets = p;
+      if (!p.any((x) => x.id == _preset)) _preset = null;
+    });
+  }
+
+  /// Beside 「새로 만들기」 in the work list: which stage list the new
+  /// work takes — only when there is more than one to take (유저
+  /// 2026-12-01: one preset, the screen as before). Making and editing
+  /// them is settings' ([onEditPresets]).
+  Widget? _presetChip() {
+    if (_presets.length < 2) return null;
+    return StatefulBuilder(
+      builder: (context, setLocal) {
+        final on =
+            _presets.where((p) => p.id == _preset).firstOrNull ??
+            _presets.firstWhere(
+              (p) => p.isDefault,
+              orElse: () => _presets.first,
+            );
+        return AppMenu<int?>(
+          key: const Key('new-work-preset'),
+          tooltip: S.presetLists.t,
+          onSelected: (id) {
+            if (id == _editPresets) {
+              // The work list closes; settings opens.
+              Navigator.of(context).pop();
+              widget.onEditPresets?.call();
+              return;
+            }
+            setState(() => _preset = id);
+            setLocal(() {});
+          },
+          itemBuilder: (_) => [
+            for (final p in _presets)
+              CheckedPopupMenuItem<int?>(
+                key: Key('new-work-preset-${p.id}'),
+                value: p.id,
+                checked: p.id == on.id,
+                child: Text(
+                  '${presetText(p.name, p.seedKey)}  ${p.stages.length}',
+                ),
+              ),
+            if (widget.onEditPresets != null)
+              PopupMenuItem<int?>(
+                key: const Key('new-work-preset-edit'),
+                value: _editPresets,
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    const Icon(Icons.settings_outlined, size: 18),
+                    Text(S.editStageLists.t),
+                  ],
+                ),
+              ),
+          ],
+          child: ToolbarButton(
+            label: presetText(on.name, on.seedKey),
+            selected: true,
+            dropdown: true,
+          ),
+        );
+      },
+    );
+  }
 
   /// Reads the picked work's stage kinds — and, just picked ([scenes]),
   /// whether it counts its cuts by scene.
@@ -872,6 +961,7 @@ class _RegisterViewState extends State<RegisterView> {
             PickField<int>(
               key: const Key('pick-work'),
               current: _work?.value,
+              createWith: _presetChip(),
               label: S.title.t,
               width: fw,
               value: _work?.title,
@@ -922,7 +1012,11 @@ class _RegisterViewState extends State<RegisterView> {
               onCreate: widget.onCreateWork == null
                   ? null
                   : (name) async => (
-                      value: widget.onCreateWork!(name, _client?.value),
+                      value: widget.onCreateWork!(
+                        name,
+                        _client?.value,
+                        _preset,
+                      ),
                       title: name,
                       note: null,
                     ),

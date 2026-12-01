@@ -57,10 +57,11 @@ void main() {
     // Both kinds checked: the cut grid and the list, one under the other.
     expect(find.byKey(const Key('reg-sec-cuts')), findsOneWidget);
     expect(find.text('등록할 캐릭터디자인'), findsOneWidget);
-    final add = find.byKey(const Key('item-캐릭터디자인-new-name'));
-    for (final n in ['리코', '유이']) {
-      await t.ensureVisible(add);
-      await t.enterText(add, n);
+    // The empty line at the end is the next line's field.
+    Finder add(int n) => find.byKey(Key('item-캐릭터디자인-$n-name'));
+    for (final (i, n) in ['리코', '유이'].indexed) {
+      await t.ensureVisible(add(i));
+      await t.enterText(add(i), n);
       await t.pump();
     }
     expect(find.byKey(const Key('item-캐릭터디자인-1')), findsOneWidget);
@@ -71,8 +72,8 @@ void main() {
     await t.enterText(find.byKey(const Key('item-캐릭터디자인-0-memo')), '정면');
     await t.pump();
     // ✕ drops a line.
-    await t.ensureVisible(add);
-    await t.enterText(add, '하루토');
+    await t.ensureVisible(add(2));
+    await t.enterText(add(2), '하루토');
     await t.pump();
     await tapIn(t, find.byKey(const Key('item-캐릭터디자인-2-drop')));
     expect(find.byKey(const Key('item-캐릭터디자인-2')), findsNothing);
