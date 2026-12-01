@@ -4,7 +4,7 @@
 /// figure the tab shows, so the background reader can run it in one go.
 library;
 
-import 'catalogue.dart' show TaskStatus, dayRange;
+import 'catalogue.dart' show TaskStatus, dayRange, workDayOf, workDayStart;
 import 'progress.dart' show StagePace;
 import 'work_interval.dart';
 
@@ -346,18 +346,6 @@ class Stats {
   final Map<String, double> hourly = {};
 }
 
-/// The local work-day date [t] belongs to (the day starts at
-/// [dayStartMinutes] past midnight).
-DateTime workDayOf(DateTime t, int dayStartMinutes) {
-  // [dayRange]'s rule, with two dates built instead of five (it runs for
-  // every fact and stretch of a year's statistics).
-  final local = t.toLocal();
-  final midnight = DateTime(local.year, local.month, local.day);
-  return local.isBefore(midnight.add(Duration(minutes: dayStartMinutes)))
-      ? DateTime(local.year, local.month, local.day - 1)
-      : midnight;
-}
-
 /// Folds [facts] and [intervals] into [Stats] for the work days
 /// `[from, to)` (local dates): the periods, the facts (counts, deadlines,
 /// pay), the timer (time, heatmap, groups worked per day), the planned
@@ -674,8 +662,8 @@ class _StatsFold {
     DateTime now,
   ) {
     final factOf = {for (final f in facts) f.taskId: f};
-    final rangeStart = s.from.add(Duration(minutes: dayStartMinutes));
-    final rangeEnd = s.to.add(Duration(minutes: dayStartMinutes));
+    final rangeStart = workDayStart(s.from, dayStartMinutes);
+    final rangeEnd = workDayStart(s.to, dayStartMinutes);
     final workedGroups = <DateTime, Set<String>>{};
     for (final i in intervals) {
       var a = i.start.toLocal();
