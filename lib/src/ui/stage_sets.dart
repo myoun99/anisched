@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'format.dart';
@@ -62,6 +63,21 @@ class StageSets extends StatefulWidget {
 
 class _StageSetsState extends State<StageSets> {
   int? _open;
+
+  /// A set's stages as just written, drawn ahead of the document's
+  /// answer (the lines stay as typed and dragged meanwhile).
+  final _ahead = <int, List<String>>{};
+
+  @override
+  void didUpdateWidget(StageSets old) {
+    super.didUpdateWidget(old);
+    // The document answered for a set: its stages are the answer's.
+    final was = {for (final s in old.sets) s.id: s.stages};
+    _ahead.removeWhere(
+      (id, _) =>
+          !widget.sets.any((s) => s.id == id && listEquals(s.stages, was[id])),
+    );
+  }
 
   Future<void> _add() async {
     final name = await askName(context, title: widget.title, icon: Icons.add);
@@ -147,7 +163,7 @@ class _StageSetsState extends State<StageSets> {
                     option: (
                       value: set.id,
                       title: set.name,
-                      note: '${set.stages.length}',
+                      note: '${(_ahead[set.id] ?? set.stages).length}',
                     ),
                     current: _open == set.id,
                     tools: tools,
@@ -172,8 +188,12 @@ class _StageSetsState extends State<StageSets> {
   /// [set]'s stages, a line each; every change is written whole.
   Widget _stages(StageSet set) {
     final w = widget.writes;
-    final names = set.stages;
-    void write(List<String> next) => w?.setStages(set.id, next);
+    final names = _ahead[set.id] ?? set.stages;
+    void write(List<String> next) {
+      setState(() => _ahead[set.id] = next);
+      w?.setStages(set.id, next);
+    }
+
     return IgnorePointer(
       ignoring: w == null,
       child: NameLines(

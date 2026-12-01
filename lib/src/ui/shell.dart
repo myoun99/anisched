@@ -1250,6 +1250,8 @@ class _AppShellState extends State<AppShell> {
         paces: _paces,
         refresh: _refresh,
         onChanged: () => _reloadAll(drawn: true),
+        roles: _roles,
+        onUndo: widget.store == null ? null : _undo,
       ),
     };
   }
