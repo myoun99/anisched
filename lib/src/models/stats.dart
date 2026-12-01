@@ -129,10 +129,16 @@ class StatsPeriod {
 
 /// Figures for one group (stage name, work, client).
 class StatsSlice {
-  StatsSlice(this.key, this.label);
+  StatsSlice(this.key, this.label, {this.clientColor, this.workColor});
 
   final Object? key;
   final String? label;
+
+  /// The colours of what the slice is of (ARGB, null when none is set): a
+  /// client's slice has its client's, a work's slice both — its own
+  /// (유저 2026-11-30) and its client's. Null on stage slices and totals.
+  final int? clientColor;
+  final int? workColor;
 
   /// Tasks first handed in the range (2026-11-28 유저: 완료와 제출 합침 —
   /// the old `done` count is this).
@@ -209,8 +215,8 @@ class StatsNode extends StatsSlice {
     String super.key,
     super.label, {
     this.clientId,
-    this.clientColor,
-    this.workColor,
+    super.clientColor,
+    super.workColor,
     this.stageName,
   });
 
@@ -221,12 +227,8 @@ class StatsNode extends StatsSlice {
   @override
   String get key => super.key! as String;
 
+  /// [workColor] is null on the client level.
   final int? clientId;
-  final int? clientColor;
-
-  /// The work's own colour, null when none is set (and on the client
-  /// level).
-  final int? workColor;
 
   /// The unit's and the cut's stage.
   final String? stageName;
@@ -434,10 +436,18 @@ class _StatsFold {
         f.stageName,
         () => StatsSlice(f.stageName, f.stageName),
       ),
-      works.putIfAbsent(f.workId, () => StatsSlice(f.workId, f.workTitle)),
+      works.putIfAbsent(
+        f.workId,
+        () => StatsSlice(
+          f.workId,
+          f.workTitle,
+          clientColor: f.clientColor,
+          workColor: f.workColor,
+        ),
+      ),
       clients.putIfAbsent(
         f.clientId,
-        () => StatsSlice(f.clientId, f.clientName),
+        () => StatsSlice(f.clientId, f.clientName, clientColor: f.clientColor),
       ),
       ..._pathOf(f),
     ];

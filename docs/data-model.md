@@ -422,7 +422,7 @@
 
 - `works.color`(ARGB, null = 안 정함 — 정해도 되고 안 정해도 됨). 회사 색과 같은 길.
 - 쓰기: `createWork(..., color:)` · `setWorkColor(workId, color)`(null = 지움). **불투명 ARGB 만**(`0xFF000000`–`0xFFFFFFFF`), 아니면 `ArgumentError`. 실행 취소 한 단계.
-- 읽기: `works()`/`searchWorks` 행(`WorkRow.color`) · `TaskRow.workColor` · `PartGroup.workColor` · `StatsFact`/`StatsNode.workColor`(작품 층부터 아래, 거래처 층은 null) · `WorkStretch.workColor`.
+- 읽기: `works()`/`searchWorks` 행(`WorkRow.color`) · `TaskRow.workColor` · `PartGroup.workColor` · `StatsFact`/`StatsNode.workColor`(작품 층부터 아래, 거래처 층은 null) · 통계 줄 `Stats.works[i].workColor`/`.clientColor` · `Stats.clients[i].clientColor`(`StatsSlice` — 공정 줄 · 합계는 null) · `WorkStretch.workColor`.
   어디서나 `clientColor` 는 그대로 따로 실림 — 무엇을 쓸지는 화면이 고름.
 - 작업 시간만 합쳐서 줌: `keys(WorkTimeBy.work)` 의 `color` = 작품 색 ?? 거래처 색 ?? null.
 
