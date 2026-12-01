@@ -231,6 +231,26 @@ LaneLayout layoutLanes(
   );
 }
 
+/// [pinned] once the bars have given way (유저 2026-12-01: bars never
+/// share days in a lane): a bar pinned to a lane where it would overlap
+/// another is pinned to the overflow rows ([overflowPin]) instead — of
+/// the two, the one in [moved], else the later start ([layoutLanes]).
+/// What the document writes after a change, and what a view draws ahead
+/// of it.
+Map<String, int> settledPins(
+  List<Span> spans,
+  int lanes, {
+  required Map<String, int> pinned,
+  Set<String> moved = const {},
+}) {
+  final layout = layoutLanes(spans, lanes, pinned: pinned, moved: moved);
+  return {
+    ...pinned,
+    for (final key in layout.overflow)
+      if ((pinned[key] ?? lanes) < lanes) key: overflowPin,
+  };
+}
+
 /// Bars sharing one row, split only where they overlap (유저 2026-11-29,
 /// as a calendar's day view): each run of bars that overlap one another
 /// shares the row's height in [of] tracks, each bar on its [track]; a
