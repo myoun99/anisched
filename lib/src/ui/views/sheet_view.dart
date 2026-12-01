@@ -15,7 +15,7 @@ import '../widgets.dart';
 import '../text/strings.dart';
 
 /// One line per part × stage: name, progress and one date signal. Everything
-/// else (dates, plan, pace, pay, time, cuts) opens under the line on demand.
+/// else (dates, plan, pace, time, cuts) opens under the line on demand.
 /// Done work is hidden unless asked for.
 class SheetView extends StatefulWidget {
   const SheetView({

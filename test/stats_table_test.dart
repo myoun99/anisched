@@ -97,13 +97,13 @@ void main() {
     final store = await pumpTable(t, 390);
     expect(find.byKey(const Key('stats-sort-cuts')), findsOneWidget);
     expect(find.byKey(const Key('stats-sort-worked')), findsOneWidget);
-    expect(find.byKey(const Key('stats-sort-pay')), findsNothing);
+    expect(find.byKey(const Key('stats-sort-dueKept')), findsNothing);
     final first = treeOf(store).children.first;
     await open(t, first);
     final line = find.byKey(Key('stats-open-${keyOf(first)}'));
     expect(line, findsOneWidget);
     expect(
-      find.descendant(of: line, matching: find.textContaining('금액')),
+      find.descendant(of: line, matching: find.textContaining('마감')),
       findsOneWidget,
     );
   });

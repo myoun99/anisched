@@ -1,6 +1,6 @@
 // The register screen by the checked stages' kind (유저 2026-11-29): the
 // cut grid for cut stages; for an item stage (콘티, 캐릭터디자인) its own
-// 「등록할 …」 list of names, a line's rate and memo opened under it.
+// 「등록할 …」 list of names, a line's memo opened under it.
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/cut_add_tools.dart';
@@ -49,7 +49,7 @@ void main() {
     expect(after.map((x) => x.itemLabel), contains('콘티'));
   });
 
-  testWidgets('캐릭터디자인: names line by line, a line\'s rate and memo; '
+  testWidgets('캐릭터디자인: names line by line, a line\'s memo; '
       'with cuts too, one register', (t) async {
     final store = await pumpRegister(t, const Size(1280, 900));
     await pickEpisode(t, '#94');
@@ -65,10 +65,10 @@ void main() {
       await t.pump();
     }
     expect(find.byKey(const Key('item-캐릭터디자인-1')), findsOneWidget);
-    // Shut at first; opened, rate and memo.
-    expect(find.byKey(const Key('item-캐릭터디자인-0-rate')), findsNothing);
+    // Shut at first; opened, its memo (no rate: 유저 2026-12-01).
+    expect(find.byKey(const Key('item-캐릭터디자인-0-memo')), findsNothing);
     await tapIn(t, find.byKey(const Key('item-캐릭터디자인-0-open')));
-    await t.enterText(find.byKey(const Key('item-캐릭터디자인-0-rate')), '3000');
+    expect(find.byKey(const Key('item-캐릭터디자인-0-rate')), findsNothing);
     await t.enterText(find.byKey(const Key('item-캐릭터디자인-0-memo')), '정면');
     await t.pump();
     // ✕ drops a line.
@@ -89,13 +89,6 @@ void main() {
     expect(cd.map((x) => x.itemLabel).toSet(), {'리코', '유이'});
     final riko = cd.firstWhere((x) => x.itemLabel == '리코');
     expect(riko.note, '정면');
-    expect(
-      store
-          .partGroups()
-          .firstWhere((g) => g.tasks.any((x) => x.id == riko.id))
-          .pay,
-      greaterThanOrEqualTo(3000),
-    );
     expect(find.byKey(const Key('registered-snack')), findsOneWidget);
     expect(find.textContaining('캐릭터디자인 2'), findsOneWidget);
     expect(find.textContaining('2 cut'), findsWidgets);
