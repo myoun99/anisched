@@ -119,6 +119,8 @@ void main() {
       currency: 'JPY',
       clientId: null,
       color: null,
+      defaultRateUnit: RateUnit.fixed,
+      rounding: null,
       inUse: false,
     ));
     expect(store.clients(), isEmpty);

@@ -500,7 +500,10 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       expect(store.partGroups().single.stageName, '동화 체크');
       store.restore(ArchiveKind.stage, end);
       expect(names(), contains('동화 체크'));
-      expect(store.presetStages(store.defaultPresetId()), defaultStageNames);
+      expect(
+        store.presets().firstWhere((p) => p.isDefault).stages,
+        defaultStageNames,
+      );
     });
 
     test('search: part of a name, recently used first, literal % and _', () {
@@ -557,9 +560,9 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
 
     test('a work remembers its default rate unit, per cut by default', () {
       final w = store.createWork('작품A');
-      expect(store.workDefaultRateUnit(w), RateUnit.fixed);
+      expect(store.workSettings(w).defaultRateUnit, RateUnit.fixed);
       store.setWorkDefaultRateUnit(w, RateUnit.perSecond);
-      expect(store.workDefaultRateUnit(w), RateUnit.perSecond);
+      expect(store.workSettings(w).defaultRateUnit, RateUnit.perSecond);
     });
 
     test('a work can override the app rounding', () {
@@ -617,7 +620,10 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
 
   group('stage presets', () {
     test('the default preset starts as the factory list', () {
-      expect(store.presetStages(store.defaultPresetId()), defaultStageNames);
+      expect(
+        store.presets().firstWhere((p) => p.isDefault).stages,
+        defaultStageNames,
+      );
     });
 
     test('new works copy the edited preset; old works keep theirs', () {

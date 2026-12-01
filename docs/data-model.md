@@ -77,6 +77,13 @@
 
 ### 단가 · 합계
 
+- **단가의 길(유저 2026-12-01)**: 화 × 공정 단가(`episode_rates`) 하나 + 컷(작업)마다의 덮어쓰기(`tasks.rate_*`). 카드(파트 × 공정) 단위 단가는 없음 —
+  등록 화면의 공정 줄 단가(`RegistrationDraft.rates` — 공정 이름 → `Rate`)와 카드 상세의 단가 칸은 **둘 다 `setEpisodeRate`**(null = 지움)라 같은 화 · 같은 공정의 카드가 함께 바뀜.
+  읽기: `PartGroup.rate`(화 × 공정) · `TaskRow.episodeRate` / `ownRate` / `rate`(적용 중) · `episodeRates(화)`(공정 이름 → 단가, 등록 화면 미리 채움). 금액 음수는 `ArgumentError`.
+  `register` 는 한 번의 쓰기(`store.batch` — 던지면 아무것도 안 남음, undo 한 단계).
+- **작품 설정 한 묶음**: `workSettings(workId)` → `(currency, defaultRateUnit, ownRounding, rounding)`; 쓰기는 하나씩 `setWorkCurrency`(대문자 3글자) · `setWorkDefaultRateUnit` · `setWorkRounding`(null = 문서 설정 따름).
+- **프리셋 · 담당**: `presets()` 는 공정 목록까지(`PresetRow.stages`) · `roles()` 도 같음. 기본 프리셋은 못 지움(다른 것을 기본으로 한 뒤), 이름을 바꾸면 `seedKey` 가 사라져 그 이름 그대로 남음, 담당을 지워도 작품 · 작업은 그대로.
+
 - 단가 방식은 작품에 따라 **공정별 컷당**(기본) 또는 **공정별 초당**. 한 컷에 둘이 더해지지는 않는다.
   공정별 기본 금액은 앱이 박아 두지 않는다(유저가 화수마다 입력).
 - 작업의 단가 = 작업에 직접 넣은 단가(`setTaskRate`, 컷 × 공정마다) → 없으면 그 화수의 그 공정 기본 단가

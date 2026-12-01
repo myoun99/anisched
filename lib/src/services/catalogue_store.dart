@@ -62,16 +62,6 @@ class CatalogueStore {
               .first['id']
           as int;
 
-  /// The preset's stage names in order.
-  List<String> presetStages(int presetId) => [
-    for (final r in db.select(
-      'SELECT name FROM stage_preset_items WHERE preset_id = ? '
-      'ORDER BY position, id;',
-      [presetId],
-    ))
-      r['name'] as String,
-  ];
-
   /// Replaces the preset's stages with [names], in order.
   void setPresetStages(int presetId, List<String> names) => _transaction(() {
     db.execute('DELETE FROM stage_preset_items WHERE preset_id = ?;', [
@@ -323,6 +313,20 @@ class CatalogueStore {
         'VALUES (?, ?, ?);',
         [roleId, names[i], i],
       );
+    }
+  });
+
+  /// Puts the roles in the order of [roleIds] — every role, once each.
+  void reorderRoles(List<int> roleIds) => _transaction(() {
+    final all = {for (final r in db.select('SELECT id FROM roles;')) r['id']};
+    if (roleIds.length != all.length || !all.containsAll(roleIds)) {
+      throw ArgumentError('Give every role exactly once.');
+    }
+    for (var i = 0; i < roleIds.length; i++) {
+      db.execute('UPDATE roles SET position = ? WHERE id = ?;', [
+        i,
+        roleIds[i],
+      ]);
     }
   });
 
@@ -586,10 +590,17 @@ ORDER BY sort_key, id;''')) {
     return color;
   }
 
-  void setWorkCurrency(int workId, String currency) => db.execute(
-    'UPDATE works SET currency = ? WHERE id = ?;',
-    [currency, workId],
-  );
+  /// The currency of the work's pay: a three-letter code in capitals
+  /// (`JPY`). Amounts are not converted.
+  void setWorkCurrency(int workId, String currency) {
+    if (!RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {
+      throw ArgumentError.value(currency, 'currency', 'not a 3-letter code');
+    }
+    db.execute('UPDATE works SET currency = ? WHERE id = ?;', [
+      currency,
+      workId,
+    ]);
+  }
 
   /// Renames an episode (its number keeps sorting naturally) and sets or
   /// clears its title.
@@ -994,6 +1005,7 @@ LIMIT ?;''',
     for (final r in db.select(
       '''
 SELECT w.id, w.title, w.currency, w.client_id, w.color,
+  w.default_rate_unit, w.seconds_rounding,
   COALESCE((SELECT MAX(MAX(COALESCE(t.submitted_at, 0),
                            COALESCE(t.received_at, 0)))
             FROM work_stages s JOIN tasks t ON t.stage_id = s.id
@@ -1015,6 +1027,11 @@ LIMIT ?;''',
     currency: r['currency'] as String,
     clientId: r['client_id'] as int?,
     color: r['color'] as int?,
+    defaultRateUnit: RateUnit.fromDb(r['default_rate_unit'] as String),
+    rounding: switch (r['seconds_rounding']) {
+      final String own => SecondsRounding.fromDb(own),
+      _ => null,
+    },
     inUse: r['in_use'] == 1,
   );
 
@@ -1038,7 +1055,8 @@ LIMIT ?;''',
   /// Live works, newest first.
   List<WorkRow> works() => [
     for (final r in db.select(
-      'SELECT id, title, currency, client_id, color, '
+      'SELECT id, title, currency, client_id, color, default_rate_unit, '
+      'seconds_rounding, '
       '${_inUseSql(CatalogueKind.work, 'works.id')} AS in_use FROM works '
       'WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC;',
     ))
@@ -2386,12 +2404,47 @@ ORDER BY 7 DESC, 1, 2;''');
     return db.lastInsertRowId;
   }
 
-  void setEpisodeRate(int episodeId, int stageId, Rate rate) => db.execute(
-    'INSERT INTO episode_rates (episode_id, stage_id, unit, amount) '
-    'VALUES (?, ?, ?, ?) ON CONFLICT (episode_id, stage_id) '
-    'DO UPDATE SET unit = excluded.unit, amount = excluded.amount;',
-    [episodeId, stageId, rate.unit.dbName, rate.amount],
-  );
+  /// Sets the rate of an episode for a stage — what every task of that
+  /// episode × stage is paid by unless it has its own ([setTaskRate]);
+  /// null removes it. The registration screen's rate and a card's are
+  /// this one (유저 2026-12-01).
+  void setEpisodeRate(int episodeId, int stageId, Rate? rate) {
+    if (rate == null) {
+      return db.execute(
+        'DELETE FROM episode_rates WHERE episode_id = ? AND stage_id = ?;',
+        [episodeId, stageId],
+      );
+    }
+    _checkRate(rate);
+    db.execute(
+      'INSERT INTO episode_rates (episode_id, stage_id, unit, amount) '
+      'VALUES (?, ?, ?, ?) ON CONFLICT (episode_id, stage_id) '
+      'DO UPDATE SET unit = excluded.unit, amount = excluded.amount;',
+      [episodeId, stageId, rate.unit.dbName, rate.amount],
+    );
+  }
+
+  /// An episode's rates, by stage name — what the registration screen
+  /// shows before anything is typed.
+  Map<String, Rate> episodeRates(int episodeId) => {
+    for (final r in db.select(
+      'SELECT s.name, r.unit, r.amount FROM episode_rates r '
+      'JOIN work_stages s ON s.id = r.stage_id '
+      'WHERE r.episode_id = ? AND s.archived_at IS NULL;',
+      [episodeId],
+    ))
+      r['name'] as String: _rate(r['unit'], r['amount'])!,
+  };
+
+  static Rate? _rate(Object? unit, Object? amount) => unit == null
+      ? null
+      : Rate(RateUnit.fromDb(unit as String), amount! as int);
+
+  static void _checkRate(Rate rate) {
+    if (rate.amount < 0) {
+      throw ArgumentError.value(rate.amount, 'rate', 'below zero');
+    }
+  }
 
   /// Adds a task for one stage of a cut or an item (exactly one).
   int addTask(
@@ -2724,6 +2777,8 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        p.id AS part_id, p.label AS part_label, p.planned_cut_count,
        COALESCE(t.rate_unit, r.unit) AS unit,
        COALESCE(t.rate_amount, r.amount) AS amount,
+       t.rate_unit AS own_unit, t.rate_amount AS own_amount,
+       r.unit AS episode_unit, r.amount AS episode_amount,
        (SELECT COALESCE(MAX(take), 1) FROM retakes WHERE task_id = t.id)
          AS take,
        (SELECT COALESCE(SUM(amount), 0) FROM retakes
@@ -2847,6 +2902,8 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
             r['extra'] as int,
             _rounding(r['seconds_rounding'], rounding),
           ),
+          episodeRate: _rate(r['episode_unit'], r['episode_amount']),
+          ownRate: _rate(r['own_unit'], r['own_amount']),
           worked: Duration(milliseconds: r['worked_ms'] as int),
           ownDueRevisions: r['own_revs'] as int,
           partDueRevisions: r['part_revs'] as int,
@@ -3914,14 +3971,24 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
     _replacePlan(card, start, end);
   }
 
-  /// The rate unit preselected when entering this work's rates.
-  RateUnit workDefaultRateUnit(int workId) => RateUnit.fromDb(
-    db.select('SELECT default_rate_unit FROM works WHERE id = ?;', [
-          workId,
-        ]).first['default_rate_unit']
-        as String,
-  );
+  /// The work's own settings ([WorkSettings]); each has its own write —
+  /// [setWorkCurrency], [setWorkDefaultRateUnit], [setWorkRounding].
+  WorkSettings workSettings(int workId) {
+    final r = db.select(
+      'SELECT currency, default_rate_unit, seconds_rounding FROM works '
+      'WHERE id = ?;',
+      [workId],
+    ).first;
+    final own = r['seconds_rounding'] as String?;
+    return (
+      currency: r['currency'] as String,
+      defaultRateUnit: RateUnit.fromDb(r['default_rate_unit'] as String),
+      ownRounding: own == null ? null : SecondsRounding.fromDb(own),
+      rounding: _rounding(own, settings.secondsRounding),
+    );
+  }
 
+  /// The rate unit preselected when a rate of this work is typed.
   void setWorkDefaultRateUnit(int workId, RateUnit unit) => db.execute(
     'UPDATE works SET default_rate_unit = ? WHERE id = ?;',
     [unit.dbName, workId],
@@ -3938,10 +4005,13 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
 
   /// Gives one task (one stage of one cut) its own rate; null goes back to
   /// the episode's rate for the stage.
-  void setTaskRate(int taskId, Rate? rate) => db.execute(
-    'UPDATE tasks SET rate_unit = ?, rate_amount = ? WHERE id = ?;',
-    [rate?.unit.dbName, rate?.amount, taskId],
-  );
+  void setTaskRate(int taskId, Rate? rate) {
+    if (rate != null) _checkRate(rate);
+    db.execute(
+      'UPDATE tasks SET rate_unit = ?, rate_amount = ? WHERE id = ?;',
+      [rate?.unit.dbName, rate?.amount, taskId],
+    );
+  }
 
   /// Sets the work's own seconds rounding; null follows the app setting.
   void setWorkRounding(int workId, SecondsRounding? rounding) => db.execute(
@@ -3958,19 +4028,30 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
         }
       });
 
-  /// Stage presets as (id, name, isDefault), default first, then by name.
-  List<PresetRow> presets() => [
+  /// The stage presets with their stages, the default first, then by
+  /// name.
+  List<PresetRow> presets() {
+    final stages = <int, List<String>>{};
     for (final r in db.select(
-      'SELECT id, name, seed_key, is_default FROM stage_presets '
-      'ORDER BY is_default DESC, name, id;',
-    ))
-      (
-        id: r['id'] as int,
-        name: r['name'] as String,
-        seedKey: r['seed_key'] as String?,
-        isDefault: r['is_default'] == 1,
-      ),
-  ];
+      'SELECT preset_id, name FROM stage_preset_items '
+      'ORDER BY preset_id, position, id;',
+    )) {
+      (stages[r['preset_id'] as int] ??= []).add(r['name'] as String);
+    }
+    return [
+      for (final r in db.select(
+        'SELECT id, name, seed_key, is_default FROM stage_presets '
+        'ORDER BY is_default DESC, name, id;',
+      ))
+        (
+          id: r['id'] as int,
+          name: r['name'] as String,
+          seedKey: r['seed_key'] as String?,
+          isDefault: r['is_default'] == 1,
+          stages: stages[r['id'] as int] ?? const [],
+        ),
+    ];
+  }
 
   /// Adds a preset with [stages] in order, and returns its id.
   int createPreset(String name, List<String> stages) => _transaction(() {
