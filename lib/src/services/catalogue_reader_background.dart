@@ -289,6 +289,10 @@ class BackgroundCatalogueReader implements CatalogueReader {
       _ask((s) => s.workSettings(workId));
 
   @override
+  Future<Set<int>> stagesWithWork(int workId) =>
+      _ask((s) => s.stagesWithWork(workId));
+
+  @override
   Future<Map<String, Rate>> episodeRates(int episodeId) =>
       _ask((s) => s.episodeRates(episodeId));
 
