@@ -27,7 +27,11 @@ class PresetTools<T> {
     this.uncolor,
     this.onUndo,
     this.editable,
+    this.extras,
   });
+
+  /// More buttons on a line, before its rename (a preset's ★).
+  final List<Widget> Function(T value)? extras;
 
   /// Lines that take the tools; null: all (a 「none」 line takes none).
   final bool Function(T value)? editable;
@@ -65,10 +69,15 @@ class PickField<T> extends StatelessWidget {
     this.width = 220,
     this.current,
     this.tools,
+    this.createWith,
   });
 
   /// Rename, delete and recolour on each line of the list; null: none.
   final PresetTools<T>? tools;
+
+  /// Beside 「새로 만들기」: how the new one is made (a work's stage
+  /// list); null: nothing.
+  final Widget? createWith;
 
   /// The picked item's value, so the list opens centred on it.
   final T? current;
@@ -95,6 +104,7 @@ class PickField<T> extends StatelessWidget {
       current: current,
       onCreate: onCreate,
       tools: tools,
+      createWith: createWith,
     );
     if (picked != null) onPicked(picked);
   }
@@ -154,6 +164,7 @@ Future<PickOption<T>?> showCenteredPicker<T>({
   Future<PickOption<T>?> Function(String name)? onCreate,
   bool searchable = true,
   PresetTools<T>? tools,
+  Widget? createWith,
 }) => showInstantDialog<PickOption<T>>(
   context: context,
   builder: (_) => _PickDialog<T>(
@@ -163,6 +174,7 @@ Future<PickOption<T>?> showCenteredPicker<T>({
     onCreate: onCreate,
     searchable: searchable,
     tools: tools,
+    createWith: createWith,
   ),
 );
 
@@ -174,9 +186,11 @@ class _PickDialog<T> extends StatefulWidget {
     this.onCreate,
     this.searchable = true,
     this.tools,
+    this.createWith,
   });
 
   final PresetTools<T>? tools;
+  final Widget? createWith;
   final String title;
   final Future<List<PickOption<T>>> Function(String query) search;
   final T? current;
@@ -359,6 +373,7 @@ class _PickDialogState<T> extends State<_PickDialog<T>> {
                         ? S.createNew.t
                         : S.createNamed.f({'name': typed}),
                   ),
+                  trailing: widget.createWith,
                   onTap: _create,
                 ),
               ),
@@ -508,6 +523,7 @@ class _PresetLineState<T> extends State<PresetLine<T>> {
                           widget.onChanged();
                         },
                 ),
+              if (edits && name == null) ...?tools.extras?.call(o.value),
               if (edits) ...[
                 _icon(
                   'preset-rename',

@@ -215,6 +215,11 @@ String stageText(String stored) {
   return check == null ? work : '$work/${_checkWords[check]!.t}';
 }
 
+/// A stage preset as shown: the one the app seeded and the user has not
+/// renamed ([PresetRow.seedKey]) in the screen's language.
+String presetText(String name, String? seedKey) =>
+    seedKey == 'basic' ? S.presetBasic.t : name;
+
 /// A role (담당) as shown: one the app seeded and the user has not renamed
 /// ([RoleRow.seedKey], a stage axis id) in the screen's language, from
 /// the stage words; any other by its name as typed.

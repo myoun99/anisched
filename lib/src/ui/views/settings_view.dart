@@ -14,6 +14,7 @@ import '../../services/catalogue_store.dart';
 import '../../services/settings_store.dart';
 import '../../models/number_style.dart';
 import '../pick_field.dart';
+import '../stage_sets.dart';
 import '../../services/device_settings.dart';
 import '../format.dart';
 import '../theme.dart';
@@ -34,7 +35,15 @@ class SettingsView extends StatefulWidget {
     this.paces = const {},
     this.refresh = 0,
     this.onChanged,
+    this.roles = const [],
+    this.onUndo,
   });
+
+  /// The roles (담당), edited under 「공정」.
+  final List<RoleRow> roles;
+
+  /// The app's undo, offered after a role or a preset is deleted.
+  final VoidCallback? onUndo;
 
   final DateTime now;
 
@@ -60,6 +69,9 @@ class SettingsView extends StatefulWidget {
 class _SettingsViewState extends State<SettingsView> {
   MonthlyTotals _totals = const {};
 
+  /// The stage presets (a work's stage list), read with the totals.
+  List<PresetRow> _presets = const [];
+
   @override
   void initState() {
     super.initState();
@@ -75,8 +87,16 @@ class _SettingsViewState extends State<SettingsView> {
   Future<void> _loadTotals() async {
     final r = widget.reader;
     if (r == null) return;
-    final t = await r.monthlyTotals(widget.now.year, widget.now.month);
-    if (mounted) setState(() => _totals = t);
+    final (t, presets) = await (
+      r.monthlyTotals(widget.now.year, widget.now.month),
+      r.presets(),
+    ).wait;
+    if (mounted) {
+      setState(() {
+        _totals = t;
+        _presets = presets;
+      });
+    }
   }
 
   void _set(void Function(CatalogueStore s) write) {
@@ -85,6 +105,8 @@ class _SettingsViewState extends State<SettingsView> {
     write(s);
     setState(() {});
     widget.onChanged?.call();
+    // The presets are this view's own read.
+    unawaited(_loadTotals());
   }
 
   @override
@@ -411,7 +433,59 @@ class _SettingsViewState extends State<SettingsView> {
           _ShortcutRow(action: action, label: label),
       ],
     );
-    final groups = [display, restDays, workLines, notation, pay, keys];
+    // 공정 (유저 2026-12-01): the stages I take on, a role each — edited
+    // with the one device the presets use ([StageSets]).
+    final stages = _Group(
+      icon: Icons.account_tree_outlined,
+      title: S.stage.t,
+      children: [
+        StageSets(
+          key: const Key('stage-presets'),
+          id: 'presets',
+          title: S.presetLists.t,
+          sets: [
+            for (final p in _presets)
+              (
+                id: p.id,
+                name: presetText(p.name, p.seedKey),
+                stages: p.stages,
+                isDefault: p.isDefault,
+              ),
+          ],
+          writes: widget.store == null
+              ? null
+              : StageSetWrites(
+                  create: (name) => _set((s) => s.createPreset(name, const [])),
+                  rename: (id, name) => _set((s) => s.renamePreset(id, name)),
+                  setStages: (id, stages) =>
+                      _set((s) => s.setPresetStages(id, stages)),
+                  delete: (id) => _set((s) => s.deletePreset(id)),
+                  makeDefault: (id) => _set((s) => s.setDefaultPreset(id)),
+                  onUndo: widget.onUndo,
+                ),
+        ),
+        StageSets(
+          key: const Key('stage-roles'),
+          id: 'roles',
+          title: S.myStages.t,
+          sets: [
+            for (final r in widget.roles)
+              (id: r.id, name: roleText(r), stages: r.stages, isDefault: false),
+          ],
+          writes: widget.store == null
+              ? null
+              : StageSetWrites(
+                  create: (name) => _set((s) => s.createRole(name, const [])),
+                  rename: (id, name) => _set((s) => s.renameRole(id, name)),
+                  setStages: (id, stages) =>
+                      _set((s) => s.setRoleStages(id, stages)),
+                  delete: (id) => _set((s) => s.deleteRole(id)),
+                  onUndo: widget.onUndo,
+                ),
+        ),
+      ],
+    );
+    final groups = [display, restDays, workLines, stages, notation, pay, keys];
     return ColoredBox(
       color: c.panel,
       child: OwnScroll(
