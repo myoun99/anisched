@@ -2336,12 +2336,7 @@ ORDER BY 7 DESC, 1, 2;''');
   /// tasks kept).
   void deleteStage(int stageId) => _transaction(() {
     if (_stageWork(stageId) == null) return;
-    final used = db.select(
-      'SELECT EXISTS (SELECT 1 FROM tasks WHERE stage_id = ?1) '
-      'OR EXISTS (SELECT 1 FROM items WHERE stage_id = ?1) AS used;',
-      [stageId],
-    );
-    if (used.first['used'] == 1) {
+    if (_stagesWithWork('id = ?', [stageId]).isNotEmpty) {
       throw StateError('stage $stageId has work; archive it instead.');
     }
     for (final table in [..._partStageTables, 'episode_rates']) {
@@ -2352,6 +2347,24 @@ ORDER BY 7 DESC, 1, 2;''');
     }
     db.execute('DELETE FROM work_stages WHERE id = ?;', [stageId]);
   });
+
+  /// The stages of [workId] that have had work — a task (put-away ones
+  /// count) or an item: these cannot be deleted, only hidden
+  /// ([deleteStage]).
+  Set<int> stagesWithWork(int workId) =>
+      _stagesWithWork('work_id = ?', [workId]);
+
+  /// The one rule of [deleteStage] and [stagesWithWork]: the stages
+  /// matching [where] (on `work_stages`) that a task or an item names.
+  Set<int> _stagesWithWork(String where, List<Object?> args) => {
+    for (final r in db.select(
+      'SELECT id FROM work_stages s WHERE $where '
+      'AND (EXISTS (SELECT 1 FROM tasks WHERE stage_id = s.id) '
+      'OR EXISTS (SELECT 1 FROM items WHERE stage_id = s.id));',
+      args,
+    ))
+      r['id'] as int,
+  };
 
   int? _stageWork(int stageId) =>
       db.select('SELECT work_id FROM work_stages WHERE id = ?;', [

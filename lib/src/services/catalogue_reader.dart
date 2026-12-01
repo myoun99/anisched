@@ -114,6 +114,10 @@ abstract interface class CatalogueReader {
   /// See [CatalogueStore.workSettings]: what a work's ⚙ shows.
   Future<WorkSettings> workSettings(int workId);
 
+  /// See [CatalogueStore.stagesWithWork]: the stages that can only be
+  /// hidden, not deleted.
+  Future<Set<int>> stagesWithWork(int workId);
+
   /// See [CatalogueStore.episodeRates]: an episode's rates by stage name.
   Future<Map<String, Rate>> episodeRates(int episodeId);
 
@@ -439,6 +443,10 @@ class SyncCatalogueReader implements CatalogueReader {
   @override
   Future<WorkSettings> workSettings(int workId) =>
       _run(() => store.workSettings(workId));
+
+  @override
+  Future<Set<int>> stagesWithWork(int workId) =>
+      _run(() => store.stagesWithWork(workId));
 
   @override
   Future<Map<String, Rate>> episodeRates(int episodeId) =>
