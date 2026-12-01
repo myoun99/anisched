@@ -94,8 +94,12 @@ class _StageSetsState extends State<StageSets> {
       editable: (_) => w != null,
       rename: w?.rename ?? (_, _) {},
       delete: w?.delete ?? (_) {},
-      // The default cannot go: another is starred first.
-      inUse: (id) => widget.sets.any((s) => s.id == id && s.isDefault),
+      // The default cannot go (another is starred first), nor the last
+      // one (유저 2026-12-01).
+      inUse: (id) =>
+          widget.sets.length < 2 ||
+          widget.sets.any((s) => s.id == id && s.isDefault),
+      keptWhy: (id) => widget.sets.length < 2 ? S.keptLast.t : S.keptDefault.t,
       onUndo: w?.onUndo,
       extras: w?.makeDefault == null
           ? null

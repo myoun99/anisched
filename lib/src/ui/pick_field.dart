@@ -28,7 +28,12 @@ class PresetTools<T> {
     this.onUndo,
     this.editable,
     this.extras,
+    this.keptWhy,
   });
+
+  /// Why a line in use cannot be deleted (its delete's tooltip); null:
+  /// 「사용 중」.
+  final String Function(T value)? keptWhy;
 
   /// More buttons on a line, before its rename (a preset's ★).
   final List<Widget> Function(T value)? extras;
@@ -535,7 +540,9 @@ class _PresetLineState<T> extends State<PresetLine<T>> {
                 ),
                 // In use: greyed, its tooltip says why.
                 Tooltip(
-                  message: used ? S.inUse.t : S.remove.t,
+                  message: used
+                      ? tools.keptWhy?.call(o.value) ?? S.inUse.t
+                      : S.remove.t,
                   child: _icon(
                     'preset-delete',
                     Icons.delete_outline,

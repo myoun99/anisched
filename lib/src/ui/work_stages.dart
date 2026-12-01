@@ -1,0 +1,192 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../models/catalogue.dart';
+import '../services/catalogue_reader.dart';
+import '../services/catalogue_store.dart';
+import 'format.dart';
+import 'instant.dart';
+import 'name_lines.dart';
+import 'text/strings.dart';
+import 'theme.dart';
+
+/// A work's own stage list, edited from its line in the work list (유저
+/// 2026-12-01): renamed, put in order, added, taken out (archived — its
+/// work stays), and each stage's kind — by cut, or a list of names.
+/// The same line editor as the presets and the roles ([NameLines]).
+Future<void> showWorkStages(
+  BuildContext context, {
+  required int workId,
+  required String title,
+  required CatalogueReader reader,
+  required void Function(void Function(CatalogueStore store) write) write,
+}) => showInstantDialog<void>(
+  context: context,
+  builder: (_) =>
+      _WorkStages(workId: workId, title: title, reader: reader, write: write),
+);
+
+typedef _Stage = ({int id, String name, StageKind kind});
+
+class _WorkStages extends StatefulWidget {
+  const _WorkStages({
+    required this.workId,
+    required this.title,
+    required this.reader,
+    required this.write,
+  });
+
+  final int workId;
+  final String title;
+  final CatalogueReader reader;
+  final void Function(void Function(CatalogueStore store) write) write;
+
+  @override
+  State<_WorkStages> createState() => _WorkStagesState();
+}
+
+class _WorkStagesState extends State<_WorkStages> {
+  List<_Stage> _stages = const [];
+  int _asked = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    final n = ++_asked;
+    final (stages, kinds) = await (
+      widget.reader.stages(widget.workId),
+      widget.reader.stageKinds(widget.workId),
+    ).wait;
+    if (!mounted || n != _asked) return;
+    setState(
+      () => _stages = [
+        for (final s in stages)
+          (
+            id: s.id,
+            name: s.name,
+            kind: kinds[s.id] ?? defaultStageKind(s.name),
+          ),
+      ],
+    );
+  }
+
+  /// Drawn as [next] at once, written, and read again.
+  void _change(List<_Stage> next, void Function(CatalogueStore store) write) {
+    setState(() => _stages = next);
+    widget.write(write);
+    unawaited(_read());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final stages = _stages;
+    // A plain dialog: an AlertDialog sizes itself by its content's
+    // intrinsic width, which a list that can be dragged cannot give.
+    return Dialog(
+      key: const Key('work-stages'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 560),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Text(
+                widget.title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: NameLines(
+                    id: 'work-${widget.workId}',
+                    count: stages.length,
+                    nameAt: (i) => stages[i].name,
+                    nameShown: stageText,
+                    renameOnLeave: true,
+                    onRename: (i, name) {
+                      final s = stages[i];
+                      _change(
+                        [...stages]..[i] = (id: s.id, name: name, kind: s.kind),
+                        (store) => store.renameStage(s.id, name),
+                      );
+                    },
+                    onAdd: (name) => _change([
+                      ...stages,
+                      (id: -1, name: name, kind: defaultStageKind(name)),
+                    ], (store) => store.addStage(widget.workId, name)),
+                    onRemove: (i) {
+                      final s = stages[i];
+                      _change(
+                        [...stages]..removeAt(i),
+                        (store) => store.archive(ArchiveKind.stage, s.id),
+                      );
+                    },
+                    onMove: (from, to) {
+                      final next = [...stages];
+                      next.insert(to, next.removeAt(from));
+                      _change(
+                        next,
+                        (store) => store.reorderStages(widget.workId, [
+                          for (final s in next) s.id,
+                        ]),
+                      );
+                    },
+                    tools: (i) {
+                      final s = stages[i];
+                      final items = s.kind == StageKind.item;
+                      return [
+                        IconButton(
+                          key: Key('work-stage-kind-${s.id}'),
+                          tooltip: items ? S.kindItem.t : S.kindCut.t,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: s.id < 0
+                              ? null
+                              : () {
+                                  final kind = items
+                                      ? StageKind.cut
+                                      : StageKind.item;
+                                  _change(
+                                    [...stages]
+                                      ..[i] = (
+                                        id: s.id,
+                                        name: s.name,
+                                        kind: kind,
+                                      ),
+                                    (store) => store.setStageKind(s.id, kind),
+                                  );
+                                },
+                          icon: Icon(
+                            items ? Icons.list_alt : Icons.movie_outlined,
+                            size: 18,
+                            color: c.muted,
+                          ),
+                        ),
+                      ];
+                    },
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const Key('work-stages-done'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(S.ok.t),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
