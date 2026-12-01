@@ -626,17 +626,12 @@ class _AppShellState extends State<AppShell> {
     _write((store) => store.setGroupOrder(order), drawn: true);
   }
 
-  /// A card's bar dropped on [lane] of the work chart: drawn there at
-  /// once, as [_reorder] does.
+  /// A card's bar dropped on [lane] of the work chart: drawn at once
+  /// where the document will put it (the overflow rows, if it overlaps
+  /// a bar of that lane), as [_reorder] does.
   void _pinLane(String key, int lane) {
-    if (_lanes case final l?) {
-      _lanes = LaneLayout(
-        spans: l.spans,
-        laneOf: {...l.laneOf, key: lane},
-        lanes: l.lanes,
-        busyDays: l.busyDays,
-        pinned: {...l.pinned, key},
-      );
+    if (_lanes case final l? when l.laneOf.containsKey(key)) {
+      _lanes = lanesWithPin(l, key, lane);
     }
     _write((s) => s.pinLane(key, lane), drawn: true);
   }
@@ -998,25 +993,40 @@ class _AppShellState extends State<AppShell> {
         );
       });
 
-  void _updateSpan(int id, DateTime start, DateTime end) => _write((store) {
-    final a = _startOf(start);
-    store.updatePlanSpan(id, a, _endOf(end.isBefore(a) ? start : end));
-  });
+  void _updateSpan(int id, DateTime start, DateTime end) {
+    _drawDates('span:$id', start, end);
+    _write((store) {
+      final a = _startOf(start);
+      store.updatePlanSpan(id, a, _endOf(end.isBefore(a) ? start : end));
+    }, drawn: true);
+  }
+
+  /// The work chart's bar [key] drawn on its new dates ahead of the
+  /// document's answer — on the overflow rows if it now overlaps a bar
+  /// of its lane, as the document will have it.
+  void _drawDates(String key, DateTime start, DateTime end) {
+    if (_lanes case final l? when l.laneOf.containsKey(key)) {
+      _lanes = lanesWithDates(l, key, start, end.isBefore(start) ? start : end);
+    }
+  }
 
   /// A bar with no stretch (a card the estimate has not reached: its
   /// production dates stand in) given dates: the card's one stretch.
-  void _plan(PartGroup g, DateTime start, DateTime end) => _write((store) {
-    final a = _startOf(start);
-    // An end picked before the start ends on the start day.
-    final b = _endOf(end.isBefore(a) ? start : end);
-    if (g.kind == GroupKind.part) {
-      store.setPartPlan(g.partId!, g.stageId, start: a, end: b);
-    } else {
-      for (final t in g.tasks) {
-        store.setTaskPlan(t.id, start: a, end: b);
+  void _plan(PartGroup g, DateTime start, DateTime end) {
+    _drawDates(g.key, start, end);
+    _write((store) {
+      final a = _startOf(start);
+      // An end picked before the start ends on the start day.
+      final b = _endOf(end.isBefore(a) ? start : end);
+      if (g.kind == GroupKind.part) {
+        store.setPartPlan(g.partId!, g.stageId, start: a, end: b);
+      } else {
+        for (final t in g.tasks) {
+          store.setTaskPlan(t.id, start: a, end: b);
+        }
       }
-    }
-  });
+    }, drawn: true);
+  }
 
   void _select(AppView v) {
     if (v != _view) setState(() => _view = v);
@@ -1132,15 +1142,7 @@ class _AppShellState extends State<AppShell> {
         onDropCard: writable
             ? (g, lane, a, b) => _addSpan(g, a, b, lane: lane)
             : null,
-        onSpan: writable
-            ? (id, a, b) => _write(
-                (s) => s.updatePlanSpan(
-                  id,
-                  _startOf(a),
-                  _endOf(b.isBefore(_startOf(a)) ? a : b),
-                ),
-              )
-            : null,
+        onSpan: writable ? _updateSpan : null,
         laneNames: widget.store?.lanes() ?? const [],
         onAddLane: writable ? () => _write((s) => s.addLane()) : null,
         onEditLane: writable

@@ -304,19 +304,13 @@ class _WorkViewState extends State<WorkView> {
               rows: rulerRows[RulerTab.work]!,
             ),
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
-      bars: (context, i, window) {
-        // A lane's bars that overlap (pinned there together) split the
-        // lane's height into tracks ([rowTracks]); the rest keep it all.
-        final here = [
-          for (final s in lanes.spans)
-            if (lanes.laneOf[s.key] == rows[i]) s,
-        ];
-        final tracks = rowTracks(here);
-        return [
-          for (final s in here)
-            _bar(s, window, lanes.overflow, red, tracks[s.key]),
-        ];
-      },
+      // Bars never share days in a lane: one that would goes to the
+      // overflow rows ([layoutLanes]).
+      bars: (context, i, window) => [
+        for (final s in lanes.spans)
+          if (lanes.laneOf[s.key] == rows[i])
+            _bar(s, window, lanes.overflow, red),
+      ],
       rowTint: (i) =>
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
       rowWrap: (i, child) => _trayTarget(
@@ -326,15 +320,26 @@ class _WorkViewState extends State<WorkView> {
         DragTarget<String>(
           key: Key('lane-${rows[i]}'),
           onAcceptWithDetails: (d) => widget.onPin?.call(d.data, rows[i]),
-          builder: (context, candidates, _) => candidates.isEmpty
-              ? child
-              : DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    color: c.selected.withValues(alpha: 0.5),
-                  ),
-                  child: child,
-                ),
+          builder: (context, candidates, _) {
+            final key = candidates.firstOrNull;
+            if (key == null) return child;
+            // Dropped here it would overlap a bar of this lane, and go
+            // to the overflow rows: shown before it is let go.
+            final over =
+                rows[i] < lanes.lanes &&
+                lanes.laneOf.containsKey(key) &&
+                lanesWithPin(lanes, key, rows[i]).overflow.contains(key);
+            return DecoratedBox(
+              key: Key(over ? 'lane-drop-over' : 'lane-drop'),
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                color: over
+                    ? red.withValues(alpha: 0.18)
+                    : c.selected.withValues(alpha: 0.5),
+              ),
+              child: child,
+            );
+          },
         ),
       ),
     );
@@ -566,9 +571,8 @@ class _WorkViewState extends State<WorkView> {
     Span s,
     ValueListenable<ChartWindow> window,
     Set<String> overflow,
-    Color red, [
-    ({int track, int of})? track,
-  ]) {
+    Color red,
+  ) {
     // A plan span's bar names its card in [Span.group].
     final g = widget.parts[s.group];
     final span = s.key.startsWith('span:')
@@ -589,8 +593,6 @@ class _WorkViewState extends State<WorkView> {
       outline: over ? red : null,
       stage: g == null ? null : stageText(g.stageName),
       hint: g == null ? null : barHint(g, s.start, s.end),
-      track: track?.track ?? 0,
-      tracks: track?.of ?? 1,
       label: label,
       onDates: g == null
           ? null
@@ -637,6 +639,52 @@ class _WorkViewState extends State<WorkView> {
     );
   }
 }
+
+/// Where [key]'s bar is held in [l]: its lane, or the overflow rows.
+int _heldLane(LaneLayout l, String key) {
+  final lane = l.laneOf[key]!;
+  return lane < l.lanes ? lane : overflowPin;
+}
+
+/// The layout the document will answer with after a change, drawn
+/// ahead of it: [spans] on [l]'s lanes with [pinned], the bars in
+/// [moved] giving way — by [settledPins] and [layoutLanes], the
+/// document's own rule (no copy of it here).
+LaneLayout _settled(
+  LaneLayout l,
+  List<Span> spans,
+  Map<String, int> pinned,
+  String moved,
+) => layoutLanes(
+  spans,
+  l.lanes,
+  pinned: settledPins(spans, l.lanes, pinned: pinned, moved: {moved}),
+);
+
+/// [l] once [key]'s bar runs [start]..[end]: a change of dates holds
+/// every bar where it shows, and the changed one gives way.
+LaneLayout lanesWithDates(
+  LaneLayout l,
+  String key,
+  DateTime start,
+  DateTime end,
+) => _settled(
+  l,
+  [
+    for (final s in l.spans)
+      if (s.key == key) Span(key, start, end, group: s.group) else s,
+  ],
+  {for (final s in l.spans) s.key: _heldLane(l, s.key)},
+  key,
+);
+
+/// [l] once [key]'s bar is dropped on [lane] (past the lanes: the
+/// overflow rows).
+LaneLayout lanesWithPin(LaneLayout l, String key, int lane) =>
+    _settled(l, l.spans, {
+      for (final k in l.pinned) k: _heldLane(l, k),
+      key: lane < l.lanes ? lane : overflowPin,
+    }, key);
 
 /// 「별빛 정류장 #07 · 4 cut」, after the bar's stage name.
 String workBarLabel(PartGroup g) =>

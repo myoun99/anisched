@@ -2988,10 +2988,14 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// the one that starts later (see [layoutLanes]).
   void _settleLanes(List<Span> spans, {Set<String> moved = const {}}) {
     final pins = _pins();
-    final lanes = settings.parallelLanes;
-    final layout = layoutLanes(spans, lanes, pinned: pins, moved: moved);
-    for (final key in layout.overflow) {
-      if ((pins[key] ?? lanes) < lanes) _writePin(key, overflowPin);
+    final settled = settledPins(
+      spans,
+      settings.parallelLanes,
+      pinned: pins,
+      moved: moved,
+    );
+    for (final MapEntry(:key, value: lane) in settled.entries) {
+      if (pins[key] != lane) _writePin(key, lane);
     }
   }
 
