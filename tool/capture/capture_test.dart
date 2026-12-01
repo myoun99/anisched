@@ -206,6 +206,7 @@ final scenarios = <String, (AppView, Scenario)>{
   // given a colour beside its name — in the list and the schedule chart.
   'bands-list': (AppView.list, (t, size) async {}),
   'bands-timeline': (AppView.timeline, (t, size) async {}),
+  'bands-dashboard': (AppView.dashboard, (t, size) async {}),
   // The bands under a picked line and under a mouse: neither wash hides
   // them.
   'bands-picked': (

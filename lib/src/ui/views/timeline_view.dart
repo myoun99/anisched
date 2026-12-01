@@ -573,8 +573,9 @@ class _TimelineLabel extends StatelessWidget {
         left: inner ? 26 : (index == null ? 10 : 0),
         right: 10,
       ),
+      // No gap before the work's band: it sits right after the grip (or
+      // at the cell's edge) — the gap is the band's own, after it.
       child: Row(
-        spacing: 6,
         children: [
           if (index != null)
             ReorderableDragStartListener(
@@ -589,15 +590,17 @@ class _TimelineLabel extends StatelessWidget {
                 ),
               ),
             ),
-          // A work with a colour wears it as a band beside its name; the
-          // band's room is kept for one without, so names line up.
+          // A work with a colour wears it as a band at the cell's left,
+          // right after the grip; the band's room is kept for one
+          // without, so names line up.
           Expanded(
             child: ColorBand(
               color: switch (g.workColor) {
                 final argb? => Color(argb),
                 null => null,
               },
-              gap: 4,
+              radius: 0,
+              gap: 6,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -628,6 +631,7 @@ class _TimelineLabel extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 6),
           // Two lines: days left (to the production deadline) over cuts
           // left. At most 72 wide; long words (6 j de retard) shrink.
           ConstrainedBox(

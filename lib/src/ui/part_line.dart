@@ -192,7 +192,9 @@ class PartLine extends StatelessWidget {
               style: _tabular,
               child: Row(
                 children: [
-                  const SizedBox(width: lineInset),
+                  // The work's band is the line's left edge (유저
+                  // 2026-12-01: nothing before it); the name starts
+                  // where the line's inset puts it, band or none.
                   Expanded(child: _title(c, b)),
                   SizedBox(
                     width: cols.progress,
@@ -255,15 +257,16 @@ class PartLine extends StatelessWidget {
   /// shows darker); under them, the part and cut range.
   Widget _title(AppColors c, UnitBundle? b) {
     final g = group;
-    // A work with a colour wears it as a band beside its name (유저
-    // 2026-11-30); one without has none — the band's room is kept either
-    // way, so the names line up down the list.
+    // A work with a colour wears it as a band at the line's left edge
+    // (유저 2026-11-30); one without has none — the name keeps the line's
+    // inset either way, so the names line up down the list.
     return ColorBand(
       color: switch (g.workColor) {
         final argb? => Color(argb),
         null => null,
       },
-      gap: 4,
+      radius: 0,
+      gap: lineInset - ColorBand.width,
       child: _titleWords(c, b),
     );
   }

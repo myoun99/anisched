@@ -386,17 +386,22 @@ class _DashboardViewState extends State<DashboardView> {
     List<double> wants,
   ) {
     final k = g.key;
-    final name = Row(
+    final words = Row(
       key: Key('$kind-name-$k'),
       spacing: 8,
       children: [
-        if (widget.clientOf?.call(g) case final tag?)
-          ColorChip.of(tag, compact: true),
         Dot(stageColor(g.stageName)),
         Expanded(
           child: FitText('${g.workTitle} ${g.episodeNumber} · ${unitTitle(g)}'),
         ),
       ],
+    );
+    // The client's colour is a band at the row's left edge (유저
+    // 2026-12-01: no letter square); its name on hover.
+    final tag = widget.clientOf?.call(g);
+    final name = Tooltip(
+      message: tag?.name ?? '',
+      child: ColorBand(color: tag?.color, radius: 0, child: words),
     );
     return InkWell(
       key: Key('$kind-$k'),
