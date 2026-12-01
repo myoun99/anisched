@@ -52,10 +52,10 @@ Future<DateTime?> pickDateTime(
 }) async {
   final d = await pickDay(context, title: title, value: initial);
   if (d == null || !context.mounted) return null;
-  final t = await showTimePicker(
-    context: context,
-    initialTime: TimeOfDay.fromDateTime(initial),
-    helpText: title,
+  final t = await pickTime(
+    context,
+    title: title,
+    initial: TimeOfDay.fromDateTime(initial),
   );
   if (t == null) return null;
   return DateTime(d.year, d.month, d.day, t.hour, t.minute);
