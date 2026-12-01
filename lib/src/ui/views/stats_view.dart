@@ -7,6 +7,7 @@ import '../../core/size_class.dart';
 import '../../models/stats.dart';
 import '../../services/catalogue_reader.dart';
 import '../format.dart';
+import '../palette.dart';
 import '../instant.dart';
 import '../text/strings.dart';
 import '../theme.dart';
@@ -529,8 +530,8 @@ class _StatsViewState extends State<StatsView> {
             label: w.label ?? '—',
             // A work with a colour of its own: a chip with its band, as
             // a client's.
-            lead: switch (w.workColor) {
-              final color? => ColorChip(w.label ?? '—', Color(color)),
+            lead: switch (ownColor(w.workColor)) {
+              final color? => ColorChip(w.label ?? '—', color),
               null => null,
             },
             value: '${w.finished}/${w.cuts} cut',

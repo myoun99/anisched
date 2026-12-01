@@ -97,6 +97,6 @@ Future<Widget> _start() async {
     session: session,
     remote: remote,
     // An empty document offers the example catalogue (first run).
-    onSample: (store) => fillSample(store, DateTime.now()),
+    onSample: fillSample,
   );
 }

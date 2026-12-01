@@ -204,16 +204,15 @@ String? planReason(PlanSignal s) => switch (s) {
 String stageText(String stored) {
   final l = stageLabelOf(stored);
   if (l == null) return stored;
-  final lang = appLang.value;
   if (l.extra case final e?) {
     return switch (e) {
       StageExtra.retake => S.stRetake.t,
       StageExtra.characterDesign => S.charDesign.t,
     };
   }
-  final work = _stageWords[l.work!]![lang.index];
+  final work = _stageWords[l.work!]!.t;
   final check = l.check;
-  return check == null ? work : '$work/${_checkWords[check]![lang.index]}';
+  return check == null ? work : '$work/${_checkWords[check]!.t}';
 }
 
 /// A role (담당) as shown: one the app seeded and the user has not renamed
@@ -222,37 +221,35 @@ String stageText(String stored) {
 String roleText(RoleRow role) {
   final key = role.seedKey;
   if (key == null) return role.name;
-  final lang = appLang.value.index;
   for (final w in StageWork.values) {
-    if (w.id == key) return _stageWords[w]![lang];
+    if (w.id == key) return _stageWords[w]!.t;
   }
   for (final k in StageCheck.values) {
-    if (k.id == key) return _checkWords[k]![lang];
+    if (k.id == key) return _checkWords[k]!.t;
   }
   if (key == StageExtra.characterDesign.id) return S.charDesign.t;
   return role.name;
 }
 
-// Anicel's `layerProcessAbbrev` / `layerReviseAbbrev`, in Lang order
-// (en, ja, ko, fr, zh-Hans).
+// Each stage's short name in the language table.
 const _stageWords = {
-  StageWork.conte: ['SB', 'コンテ', '콘티', 'SB', '分镜'],
-  StageWork.layout: ['LO', 'LO', 'LO', 'LO', 'LO'],
-  StageWork.roughKey: ['RK', 'ラフ原', '러프원', 'RK', '粗原'],
-  StageWork.key: ['KEY', '原画', '원화', 'KEY', '原画'],
-  StageWork.inbetween: ['IB', '動画', '동화', 'IB', '中割'],
-  StageWork.finish: ['FIN', '仕上', '시아게', 'FIN', '上色'],
+  StageWork.conte: S.sgConte,
+  StageWork.layout: S.sgLayout,
+  StageWork.roughKey: S.sgRoughKey,
+  StageWork.key: S.sgKey,
+  StageWork.inbetween: S.sgInbetween,
+  StageWork.finish: S.sgFinish,
 };
 
 const _checkWords = {
-  StageCheck.direction: ['DIR', '演出', '연출', 'DIR', '演出'],
-  StageCheck.animationDirector: ['AD', '作監', '작감', 'AD', '作监'],
-  StageCheck.chiefAnimationDirector: ['CAD', '総作監', '총작감', 'CAD', '总作监'],
-  StageCheck.director: ['DR', '監督', '감독', 'DR', '导演'],
-  StageCheck.chiefDirector: ['CD', '総監督', '총감독', 'CD', '总导演'],
-  StageCheck.actionAnimationDirector: ['AAD', 'アク作', '액션', 'AAD', '动作'],
-  StageCheck.inbetweenCheck: ['IBC', '動検', '동검', 'IBC', '中检'],
-  StageCheck.cellCheck: ['CC', 'セル検', '셀검', 'CC', '赛检'],
+  StageCheck.direction: S.ckDirection,
+  StageCheck.animationDirector: S.ckAnimationDirector,
+  StageCheck.chiefAnimationDirector: S.ckChiefAnimationDirector,
+  StageCheck.director: S.ckDirector,
+  StageCheck.chiefDirector: S.ckChiefDirector,
+  StageCheck.actionAnimationDirector: S.ckActionAnimationDirector,
+  StageCheck.inbetweenCheck: S.ckInbetweenCheck,
+  StageCheck.cellCheck: S.ckCellCheck,
 };
 
 /// [tasks] as the cuts show: a shared (겸용) group of one stage is one
