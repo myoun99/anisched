@@ -58,15 +58,70 @@ void main() {
       expect(names(), containsAll(['동화 체크', '동화 체크 2']));
     });
 
-    test('renaming keeps the stage\'s work; roles are left as they are', () {
+    test('renaming keeps the stage\'s work, and renames it in roles and '
+        'presets in the same write; other works keep theirs', () async {
+      final history = UndoHistory.attach(db);
+      addTearDown(history.detach);
       final ep = store.addEpisode(work, '1');
       store.addTask(stage('LO'), cutId: store.addCut(ep, '1'));
+      final other = store.createWork('X');
       final role = store.roles().firstWhere((r) => r.stages.contains('LO'));
+      final at = role.stages.indexOf('LO');
+      final mine = store.createPreset('내 것', ['원화', 'LO']);
+      await Future<void>.value();
       store.renameStage(stage('LO'), '레이아웃');
+      await Future<void>.value();
       expect(store.partGroups().single.stageName, '레이아웃');
+      final renamed = store.roles().firstWhere((r) => r.id == role.id);
+      expect(renamed.stages[at], '레이아웃', reason: 'in its place');
+      expect(renamed.seedKey, role.seedKey, reason: 'the role keeps its name');
+      expect(store.roles().expand((r) => r.stages), isNot(contains('LO')));
+      final presets = {for (final p in store.presets()) p.id: p};
+      expect(presets[mine]!.stages, ['원화', '레이아웃']);
+      expect(
+        presets.values.firstWhere((p) => p.isDefault).stages,
+        contains('레이아웃'),
+      );
+      expect(presets.values.firstWhere((p) => p.isDefault).seedKey, 'basic');
+      // Another work's stage of the old name is its own.
+      expect(store.stages(other).map((s) => s.name), contains('LO'));
+      // One undo step brings every name back.
+      expect(history.undo(), isTrue);
+      expect(store.partGroups().single.stageName, 'LO');
       expect(
         store.roles().firstWhere((r) => r.id == role.id).stages,
-        contains('LO'),
+        role.stages,
+      );
+      expect(store.presets().firstWhere((p) => p.id == mine).stages, [
+        '원화',
+        'LO',
+      ]);
+    });
+
+    test('a role or preset with the new name already keeps it once', () {
+      // Named in roles and presets, not a stage of this work.
+      final role = store.createRole('둘', ['LO', '레이아웃', '원화']);
+      final preset = store.createPreset('둘', ['레이아웃', 'LO']);
+      store.renameStage(stage('LO'), '레이아웃');
+      expect(store.roles().firstWhere((r) => r.id == role).stages, [
+        '레이아웃',
+        '원화',
+      ]);
+      expect(store.presets().firstWhere((p) => p.id == preset).stages, [
+        '레이아웃',
+      ]);
+    });
+
+    test('renaming to the same name changes nothing else', () {
+      final before = (store.roles(), store.presets());
+      store.renameStage(stage('LO'), ' LO ');
+      expect(
+        store.roles().map((r) => r.stages),
+        before.$1.map((r) => r.stages),
+      );
+      expect(
+        store.presets().map((p) => p.stages),
+        before.$2.map((p) => p.stages),
       );
     });
   });
