@@ -2318,15 +2318,38 @@ ORDER BY 7 DESC, 1, 2;''');
   );
 
   /// Renames a stage of a work. Its tasks follow (they hold the stage, not
-  /// the name); roles and presets name stages by name and are left as
-  /// they are.
+  /// the name). Roles and presets name stages by name: the old name in
+  /// them becomes the new one too (유저 2026-12-01), in the same write —
+  /// seeded ones alike; a role or preset that has the new name already
+  /// keeps it once. Other works' stages of the old name stay as they are.
   void renameStage(int stageId, String name) => _transaction(() {
     final work = _stageWork(stageId);
     if (work == null) return;
-    db.execute('UPDATE work_stages SET name = ? WHERE id = ?;', [
-      _stageName(work, name, except: stageId),
-      stageId,
-    ]);
+    final old =
+        db.select('SELECT name FROM work_stages WHERE id = ?;', [
+              stageId,
+            ]).single['name']
+            as String;
+    final v = _stageName(work, name, except: stageId);
+    db.execute('UPDATE work_stages SET name = ? WHERE id = ?;', [v, stageId]);
+    if (v == old) return;
+    for (final (table, owner) in const [
+      ('role_stages', 'role_id'),
+      ('stage_preset_items', 'preset_id'),
+    ]) {
+      final column = table == 'role_stages' ? 'stage_name' : 'name';
+      db
+        // Where the new name is there already, the old one just goes.
+        ..execute(
+          'DELETE FROM $table WHERE $column = ?1 AND $owner IN '
+          '(SELECT $owner FROM $table WHERE $column = ?2);',
+          [old, v],
+        )
+        ..execute('UPDATE $table SET $column = ?2 WHERE $column = ?1;', [
+          old,
+          v,
+        ]);
+    }
   });
 
   /// Deletes a stage of a work that never had work: no task (put-away ones
