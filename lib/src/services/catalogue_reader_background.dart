@@ -273,6 +273,44 @@ class BackgroundCatalogueReader implements CatalogueReader {
   Future<List<WorkRow>> works() => _ask((s) => s.works());
 
   @override
+  Future<List<({int id, String name})>> stages(int workId) =>
+      _ask((s) => s.stages(workId));
+
+  @override
+  Future<Map<int, StageKind>> stageKinds(int workId) =>
+      _ask((s) => s.stageKinds(workId));
+
+  @override
+  Future<bool> workUsesScenes(int workId) =>
+      _ask((s) => s.workUsesScenes(workId));
+
+  @override
+  Future<List<TaskRow>> taskRows({
+    int? workId,
+    bool includeDone = false,
+    bool includeHandedOff = false,
+    bool includeArchived = false,
+  }) => _ask(
+    (s) => s.taskRows(
+      workId: workId,
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+      includeArchived: includeArchived,
+    ),
+  );
+
+  @override
+  Future<List<EventRow>> restDays({DateTime? from}) =>
+      _ask((s) => s.restDays(from: from));
+
+  @override
+  Future<DeletionSummary> deletionSummary(Iterable<int> ids) {
+    // A plain list crosses to the isolate; a lazy iterable may not.
+    final list = ids.toList();
+    return _ask((s) => s.deletionSummary(list));
+  }
+
+  @override
   Future<List<EpisodeRow>> episodes(int workId) =>
       _ask((s) => s.episodes(workId));
 

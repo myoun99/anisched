@@ -98,6 +98,25 @@ void main() {
       store.cuts(ep, includeArchived: true),
     );
     expect(await reader.clients(), store.clients());
+    // What the shell used to read on the store itself.
+    expect(await reader.stages(1), store.stages(1));
+    expect(await reader.stageKinds(1), store.stageKinds(1));
+    expect(await reader.workUsesScenes(1), store.workUsesScenes(1));
+    store.addRestDays(DateTime(2026, 12, 24));
+    expect(await reader.restDays(), store.restDays());
+    expect((await reader.restDays()).single.date, DateTime(2026, 12, 24));
+    final rows = await reader.taskRows(includeDone: true);
+    final own = store.taskRows(includeDone: true);
+    expect(rows.length, own.length);
+    for (var i = 0; i < rows.length; i++) {
+      expect(rows[i].sameAs(own[i]), isTrue, reason: 'row ${own[i].id}');
+    }
+    expect(
+      (await reader.taskRows()).map((t) => t.id),
+      store.taskRows().map((t) => t.id),
+    );
+    final some = own.take(2).map((t) => t.id);
+    expect(await reader.deletionSummary(some), store.deletionSummary(some));
     expect(await reader.weekHours(), store.weekHours());
     expect(await reader.dayIntervals(), store.dayIntervals());
     final taskIds = [for (final t in store.taskRows(includeDone: true)) t.id];

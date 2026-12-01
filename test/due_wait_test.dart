@@ -6,6 +6,8 @@ import 'package:anisched/src/services/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   late Database db;
   late CatalogueStore store;
@@ -143,7 +145,7 @@ void main() {
     test('a part on hold: in hand drops, pace still counts every cut', () {
       final p = part4();
       store.setPartDue(p.part, p.stage, DateTime(2026, 11, 13));
-      final paceBefore = store.paceOf(store.partGroups().single)!.remaining;
+      final paceBefore = paceOf(store, store.partGroups().single)!.remaining;
 
       store.setPartWaiting(
         p.part,
@@ -157,7 +159,7 @@ void main() {
       expect(g.partWaitReason, '3D LO');
       expect(g.waiting, 4);
       expect(g.inHand, 0);
-      expect(store.paceOf(g)!.remaining, paceBefore);
+      expect(paceOf(store, g)!.remaining, paceBefore);
       expect(store.holding(), (inHand: 0, waiting: 4));
 
       // One cut arrives early: its own setting overrides the part.

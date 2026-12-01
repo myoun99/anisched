@@ -125,7 +125,7 @@
 - 이행: 옛 계획 하나 → 구간 하나(빈 끝은 착수/마감에서), 카드의 라인 핀은 구간으로. 파트 없는 컷의 컷별 계획 → 카드 구간 하나(가장 이른 시작 ~ 가장 늦은 끝). `part_stage_plans` · `tasks.plan_*` 는 남겨 두고 안 씀.
 - 카드가 지워지면 구간도(외래 키 연쇄 + 카드 정리), 실행 취소도 그대로.
 
-## 하루 몇 컷 (`Pace`, `paceOf(group)`)
+## 하루 몇 컷 (`Pace`, `signals()[key].pace`)
 
 - 남은 컷 = 아직 손에 있는 컷(받음 · 작업중 · 리테이크). 제출은 뺌.
 - 남은 날 = **오늘(또는 내 계획 시작이 더 뒤면 그날)부터 끝나는 날까지, 양 끝 포함**, 쉬는 요일 뺌.
@@ -135,7 +135,7 @@
 - `perDay` = 남은 컷 ÷ 남은 날. 끝이 지났으면 남은 날 0 · `behind` · 오늘 몫 = 남은 컷 전부.
 - 오늘 몫 `today` = `perDay`, 단 계획 시작 전이거나 오늘이 쉬는 요일이면 0.
 - `today()` 의 `cutsToday` = 아직 손에 있는 모든 묶음의 오늘 몫 합(목록에 안 보이는 묶음 포함) — 겹치는 파트가 더해짐.
-- `PartStageRow` 의 고정 필드가 아니라 `paceOf(group)` 로 계산 — 「지금」과 설정에 따라 바뀌는 값이라서.
+- `PartStageRow` 의 고정 필드가 아니라 읽을 때 계산(`paceFor`) — 「지금」과 설정에 따라 바뀌는 값이라서. 카드의 신호(`signals()` · `board().signals`)에 실려 옴(스토어의 `paceOf` 는 2026-12-01 에 지움 — 같은 값의 둘째 읽기였음).
 
 ## 읽기 경로 — `CatalogueReader` (앱은 `BackgroundCatalogueReader`)
 
@@ -314,7 +314,7 @@
 | 컷 대량 손보기 | 시작 번호 + 개수 `cutNumberRun(start:, count:, prefix:, width:)` → `addCuts` · 결번 `removeCuts(화, 번호들)` / 격자에서 고른 컷 `removeCutIds(컷들)`(보관) · 겸용 `linkSharedCuts(컷들)` / `unlinkSharedCut(컷)` · `renumberCuts({컷: 새 번호})`(맞바꾸기 가능) | |
 | 공정으로 등록 | 체크한 공정들 `addTasksForStages(공정 id들, partId: 또는 cutIds:)` · 역할 = 체크 바로가기 `roleStageIds(역할, 작품)`(작품에 없는 공정은 끝에 추가) · `applyRole` = 둘을 한 번에 · 역할 편집 `createRole` · `renameRole` · `setRoleStages` · `deleteRole` | `roles()` |
 | 번호 = 값 (v16) | 컷 · 화수 번호는 **값으로 저장**(`C012A` → `12A`, `#07` → `7`), 화면에는 지금 표기로만(`shownNumber`). 입력은 표기의 앞 글자(대소문자 무관)나 앞 글자 없이 · 앞 0 무시 · 꼬리 글자는 대문자(`storedNumber`, 스토어 `cutKey` · `_episodeKey`). 숫자로 못 읽는 이름(`BANK1` · `SP`)은 친 그대로. 중복 · 정렬 · 검색 · 겸용 라벨 · 휴지통 라벨 모두 값 기준, 표기를 바꾸면 모든 읽기가 바로 새 표기 | — |
-| 컷 · 화수 표기 (v15) | **문서 설정 하나씩**(작품별 없음): `settings.cutStyle`(기본 `C`·3) · `settings.episodeStyle`(기본 `#`·2), 자릿수 1~8 · 입력 숫자 → `cutNumberFor(1)` = `C001` · `episodeNumberFor(7)` = `#07` · `addCutRun(화, start:, count:)` · 표시 함수 `formatCutNumber` · `formatEpisodeNumber`(models/number_style.dart) | `numberStyles()` |
+| 컷 · 화수 표기 (v15) | **문서 설정 하나씩**(작품별 없음): `settings.cutStyle`(기본 `C`·3) · `settings.episodeStyle`(기본 `#`·2), 자릿수 1~8 · 입력 숫자 → `formatCutNumber(1, 표기)` = `C001` · `formatEpisodeNumber(7, 표기)` = `#07` · `addCutRun(화, start:, count:)` · 표시 함수 `formatCutNumber` · `formatEpisodeNumber`(models/number_style.dart) | `numberStyles()` |
 | 작품의 공정 목록 | `addStage(작품, 이름, beforeStageId:)` · `renameStage` · `reorderStages(작품, 전체 id 순서)` · 숨김 = `archive(stage)` | `stages(작품)` |
 | 보관(지우기) · 되살리기 | `archive(종류, id)` · `restore(종류, id)` — 작품·화·파트·컷·콘티·작업·공정 | `archived()`(휴지통, 최근 순) |
 
