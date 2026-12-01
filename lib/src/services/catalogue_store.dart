@@ -330,7 +330,12 @@ class CatalogueStore {
     }
   });
 
+  /// Deletes a role. The last one cannot go (유저 2026-12-01: the
+  /// registration screen's stages come from the roles).
   void deleteRole(int roleId) => _transaction(() {
+    final rows = db.select('SELECT id FROM roles;');
+    if (!rows.any((r) => r['id'] == roleId)) return;
+    if (rows.length == 1) throw StateError('The last role cannot be deleted.');
     db
       ..execute('DELETE FROM role_stages WHERE role_id = ?;', [roleId])
       ..execute('DELETE FROM roles WHERE id = ?;', [roleId]);
@@ -1925,6 +1930,19 @@ ORDER BY i.started_at;''',
   /// Brings back an archived item. Throws [StateError] when a live item
   /// now takes its place (a cut number or a cut × stage reused since).
   void restore(ArchiveKind kind, int id) {
+    if (kind == ArchiveKind.stage) {
+      final taken = db.select(
+        'SELECT 1 FROM work_stages s JOIN work_stages o '
+        'ON o.work_id = s.work_id AND o.name = s.name AND o.id <> s.id '
+        'WHERE s.id = ? AND o.archived_at IS NULL;',
+        [id],
+      );
+      if (taken.isNotEmpty) {
+        throw StateError(
+          'Cannot restore stage $id: a live stage of the work has its name.',
+        );
+      }
+    }
     try {
       db.execute('UPDATE ${kind.table} SET archived_at = NULL WHERE id = ?;', [
         id,
@@ -2263,6 +2281,7 @@ ORDER BY 7 DESC, 1, 2;''');
   /// [beforeStageId], and returns its id. Presets are not touched.
   int addStage(int workId, String name, {int? beforeStageId}) =>
       _transaction(() {
+        name = _stageName(workId, name);
         final ids = [for (final s in stages(workId)) s.id];
         var at = ids.length;
         if (beforeStageId != null) {
@@ -2298,10 +2317,64 @@ ORDER BY 7 DESC, 1, 2;''');
     [kind.name, stageId],
   );
 
-  void renameStage(int stageId, String name) => db.execute(
-    'UPDATE work_stages SET name = ? WHERE id = ?;',
-    [name, stageId],
-  );
+  /// Renames a stage of a work. Its tasks follow (they hold the stage, not
+  /// the name); roles and presets name stages by name and are left as
+  /// they are.
+  void renameStage(int stageId, String name) => _transaction(() {
+    final work = _stageWork(stageId);
+    if (work == null) return;
+    db.execute('UPDATE work_stages SET name = ? WHERE id = ?;', [
+      _stageName(work, name, except: stageId),
+      stageId,
+    ]);
+  });
+
+  /// Deletes a stage of a work that never had work: no task (put-away ones
+  /// count) and no item. With its rates, its cards' deadlines, plans and
+  /// events. Throws [StateError] when it had work — archive it instead
+  /// ([archive] with [ArchiveKind.stage]: hidden from the pickers, its
+  /// tasks kept).
+  void deleteStage(int stageId) => _transaction(() {
+    if (_stageWork(stageId) == null) return;
+    final used = db.select(
+      'SELECT EXISTS (SELECT 1 FROM tasks WHERE stage_id = ?1) '
+      'OR EXISTS (SELECT 1 FROM items WHERE stage_id = ?1) AS used;',
+      [stageId],
+    );
+    if (used.first['used'] == 1) {
+      throw StateError('stage $stageId has work; archive it instead.');
+    }
+    for (final table in [..._partStageTables, 'episode_rates']) {
+      db.execute('DELETE FROM $table WHERE stage_id = ?;', [stageId]);
+    }
+    for (final card in ['part:%', 'nopart:%', 'items:%']) {
+      _forgetPlaces('$card:$stageId');
+    }
+    db.execute('DELETE FROM work_stages WHERE id = ?;', [stageId]);
+  });
+
+  int? _stageWork(int stageId) =>
+      db.select('SELECT work_id FROM work_stages WHERE id = ?;', [
+            stageId,
+          ]).firstOrNull?['work_id']
+          as int?;
+
+  /// [name] trimmed, when it names a stage of [workId] once: not blank,
+  /// and no other live stage of the work has it (stages are found by name
+  /// when registering and by roles). Throws [ArgumentError] otherwise.
+  String _stageName(int workId, String name, {int? except}) {
+    final v = name.trim();
+    if (v.isEmpty) throw ArgumentError.value(name, 'name', 'blank');
+    final taken = db.select(
+      'SELECT 1 FROM work_stages WHERE work_id = ? AND name = ? '
+      'AND archived_at IS NULL AND id IS NOT ?;',
+      [workId, v, except],
+    );
+    if (taken.isNotEmpty) {
+      throw ArgumentError.value(name, 'name', 'the work has this stage');
+    }
+    return v;
+  }
 
   /// Puts a work's live stages in the order of [stageIds], which must be
   /// exactly those stages.
