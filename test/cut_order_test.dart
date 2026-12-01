@@ -1,5 +1,4 @@
 import 'package:anisched/src/controllers/registration.dart';
-import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/number_style.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
@@ -52,9 +51,7 @@ void main() {
       'C7',
       'C012A',
     ], partId: part);
-    store
-      ..addTasksForPart(part, lo)
-      ..setEpisodeRate(ep, lo, const Rate(RateUnit.fixed, 1));
+    store.addTasksForPart(part, lo);
     const expected = ['C007', 'C012A', 'C012B', 'C013', 'CAM', 'BANK1'];
 
     expect(store.cuts(ep).map((c) => c.number), expected);

@@ -19,7 +19,6 @@ class StatsFact {
     required this.stageName,
     required this.workId,
     required this.workTitle,
-    required this.currency,
     required this.groupKey,
     String? unitKey,
     this.episodeId,
@@ -42,7 +41,6 @@ class StatsFact {
     this.handedOffAt,
     this.planStartAt,
     this.planEndAt,
-    this.pay,
     this.worked = Duration.zero,
   }) : unitKey = unitKey ?? 't$taskId',
        cutKey = cutKey ?? 't$taskId';
@@ -51,7 +49,6 @@ class StatsFact {
   final String stageName;
   final int workId;
   final String workTitle;
-  final String currency;
 
   /// The unit the calendar lays out (TaskRow.groupKey).
   final String groupKey;
@@ -68,7 +65,7 @@ class StatsFact {
   final TaskStatus? status;
 
   /// What counts as one cut (TaskRow.unitKey): a shared group's tasks of a
-  /// stage count once in every cut figure; pay counts per task.
+  /// stage count once in every cut figure.
   final String unitKey;
   final int? clientId;
   final String? clientName;
@@ -98,20 +95,14 @@ class StatsFact {
   final int dueExtensions;
 
   /// Handed off to someone else: its timer time counts, its results
-  /// (hand-ins, completions, pay, deadlines, progress) do not.
+  /// (hand-ins, completions, deadlines, progress) do not.
   final DateTime? handedOffAt;
   final DateTime? planStartAt;
   final DateTime? planEndAt;
 
-  /// Amount in the work's currency, smallest unit; null when unpriced.
-  final int? pay;
-
   /// All timer time on the task.
   final Duration worked;
 }
-
-/// Money per currency, smallest unit.
-typedef Money = Map<String, int>;
 
 /// One bucket of the period chart.
 class StatsPeriod {
@@ -122,9 +113,6 @@ class StatsPeriod {
   final DateTime end;
   int handed = 0;
   Duration worked = Duration.zero;
-
-  /// Pay of tasks handed in the bucket.
-  final Money earned = {};
 }
 
 /// Figures for one group (stage name, work, client).
@@ -172,7 +160,6 @@ class StatsSlice {
 
   /// [finished] of [cuts], 0–1; null with no cuts.
   double? get progress => cuts == 0 ? null : finished / cuts;
-  final Money earned = {};
 
   /// Average timer time per handed cut that has time on it.
   Duration? get perCut => timedHanded == 0
@@ -181,13 +168,6 @@ class StatsSlice {
 
   /// Share of handed cuts that were retaken, 0–1; null with none handed.
   double? get retakeRate => handed == 0 ? null : retaken / handed;
-
-  /// [earned] per hour of [worked], per currency; empty without time.
-  Map<String, double> get perHour {
-    final hours = worked.inMicroseconds / Duration.microsecondsPerHour;
-    if (hours <= 0) return const {};
-    return {for (final e in earned.entries) e.key: e.value / hours};
-  }
 }
 
 /// A level of the statistics drill-down.
@@ -206,7 +186,7 @@ enum StatsLevel {
 /// One node of the statistics drill-down (유저 2026-11-28): every figure
 /// of a [StatsSlice] for the tasks under it — counted by the same rules
 /// as [Stats.total], so the root's figures are the total's (a shared
-/// group one cut, its pay per cut) — and its [children] in the
+/// group one cut) — and its [children] in the
 /// catalogue's order. A [StatsLevel.cut] leaf is one task (a cut, or a
 /// item, at its unit's stage) and counts it, shared group or not.
 class StatsNode extends StatsSlice {
@@ -235,29 +215,26 @@ class StatsNode extends StatsSlice {
 
   final List<StatsNode> children = [];
 
-  /// [StatsSlice.onTime] / [StatsSlice.withDue] / [StatsSlice.retaken] /
-  /// [StatsSlice.earned] under the names the views use.
+  /// [StatsSlice.onTime] / [StatsSlice.withDue] / [StatsSlice.retaken]
+  /// under the names the views use.
   int get dueKept => onTime;
   int get dueTotal => withDue;
   int get retakes => retaken;
-  Map<String, int> get payByCurrency => earned;
 
   /// A cut leaf: its timer time by stage (its one stage).
   Map<String, Duration>? get workedByStage =>
       level == StatsLevel.cut ? {stageName!: worked} : null;
 
   /// A cut leaf: timer stretches with time in the range, its take, its
-  /// pay (paid retakes included, done or not), its status, handed off.
+  /// status, handed off.
   int? intervals;
   int? retakeRound;
-  int? taskPay;
   TaskStatus? status;
   bool handedOff = false;
 
   void _task(StatsFact f) {
     intervals ??= 0;
     retakeRound = f.take;
-    taskPay = f.pay;
     status = f.status;
     handedOff = f.handedOffAt != null;
   }
@@ -340,15 +317,11 @@ class Stats {
   /// Per work day: groups with timer time that day, and groups whose plan
   /// covers it — against [lanes].
   final List<StatsDay> days = [];
-
-  /// Money per hour by currency, over tasks handed in the range that have
-  /// timer time (their whole time); smallest unit per hour.
-  final Map<String, double> hourly = {};
 }
 
 /// Folds [facts] and [intervals] into [Stats] for the work days
-/// `[from, to)` (local dates): the periods, the facts (counts, deadlines,
-/// pay), the timer (time, heatmap, groups worked per day), the planned
+/// `[from, to)` (local dates): the periods, the facts (counts,
+/// deadlines), the timer (time, heatmap, groups worked per day), the planned
 /// groups per day, then the slices in order.
 Stats computeStats({
   required List<StatsFact> facts,
@@ -376,7 +349,6 @@ Stats computeStats({
     p = next;
   }
   facts.forEach(fold.fact);
-  fold.hourly();
   final workedGroups = fold.timer(intervals, facts, now);
   fold.days(facts, workedGroups);
   return fold.ordered();
@@ -392,8 +364,6 @@ class _StatsFold {
   final stages = <String, StatsSlice>{};
   final works = <int, StatsSlice>{};
   final clients = <int?, StatsSlice>{};
-  final _hourlyPay = <String, int>{};
-  final _hourlyTime = <String, Duration>{};
 
   // Deadlines and plans repeat across a part's cuts: each instant once.
   final _days = <int, DateTime>{};
@@ -450,12 +420,11 @@ class _StatsFold {
     if (_units.add(f.unitKey)) {
       _count(f, slices, global: true);
     } else {
-      // A shared group's other tasks: their pay and time, not another cut.
+      // A shared group's other tasks: their time, not another cut.
       if (inRange(f.submittedAt)) {
         for (final x in slices) {
           x.timedHandedWorked += f.worked;
         }
-        _paid(f, slices, periodOf(f.submittedAt!));
       }
     }
     if (leaf != null) _count(f, [leaf], global: false);
@@ -464,7 +433,7 @@ class _StatsFold {
   final _units = <String>{};
 
   /// One task's counts into [slices]; [global] also counts it in the
-  /// range's own figures (periods, takes, deadlines, hourly pay).
+  /// range's own figures (periods, takes, deadlines).
   void _count(StatsFact f, List<StatsSlice> slices, {required bool global}) {
     for (final x in slices) {
       x.cuts++;
@@ -497,13 +466,8 @@ class _StatsFold {
       final last = x.lastHandedAt;
       if (last == null || handedAt.isAfter(last)) x.lastHandedAt = handedAt;
     }
-    if (!global) {
-      _earn(f, slices);
-      return;
-    }
-    final period = periodOf(handedAt);
-    period?.handed++;
-    _paid(f, slices, period);
+    if (!global) return;
+    periodOf(handedAt)?.handed++;
     s.takes.update(f.take, (n) => n + 1, ifAbsent: () => 1);
     if (due == null) {
       s.noDue++;
@@ -517,31 +481,6 @@ class _StatsFold {
       final gained = (day(f.dueAt!).difference(day(first)).inHours / 24)
           .round();
       s.extendedDays.update(gained, (n) => n + 1, ifAbsent: () => 1);
-    }
-  }
-
-  /// A handed task's pay into [slices] only.
-  void _earn(StatsFact f, List<StatsSlice> slices) {
-    final pay = f.pay;
-    if (pay == null) return;
-    for (final x in slices) {
-      x.earned.update(f.currency, (v) => v + pay, ifAbsent: () => pay);
-    }
-  }
-
-  /// A handed task's pay into the slices, its period and the hourly pay.
-  void _paid(StatsFact f, List<StatsSlice> slices, StatsPeriod? period) {
-    final pay = f.pay;
-    if (pay == null) return;
-    _earn(f, slices);
-    period?.earned.update(f.currency, (v) => v + pay, ifAbsent: () => pay);
-    if (f.worked > Duration.zero) {
-      _hourlyPay.update(f.currency, (v) => v + pay, ifAbsent: () => pay);
-      _hourlyTime.update(
-        f.currency,
-        (v) => v + f.worked,
-        ifAbsent: () => f.worked,
-      );
     }
   }
 
@@ -644,14 +583,6 @@ class _StatsFold {
       _nodes['unit:${f.groupKey}']!,
       _nodes[_leafPath(f)]!,
     ];
-  }
-
-  /// Pay per hour of timed, finished work, per currency.
-  void hourly() {
-    for (final c in _hourlyPay.keys) {
-      final hours = _hourlyTime[c]!.inSeconds / 3600;
-      if (hours > 0) s.hourly[c] = _hourlyPay[c]! / hours;
-    }
   }
 
   /// Timer time into the periods, slices and heatmap; answers the groups

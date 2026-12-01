@@ -102,8 +102,7 @@ void main() {
         r['id'] as int,
     ];
 
-    test('a part × stage rolls up counts, handed, status, pay and time', () {
-      store.setEpisodeRate(ep, genga, const Rate(RateUnit.fixed, 4500));
+    test('a part × stage rolls up counts, handed, status and time', () {
       final part = partWithCuts(
         'B파트',
         ['C033', 'C030', 'C031', 'C032'],
@@ -116,7 +115,7 @@ void main() {
         ..setStatus(ids[1], TaskStatus.inProgress)
         ..setStatus(ids[2], TaskStatus.inProgress)
         ..setStatus(ids[3], TaskStatus.inProgress)
-        ..requestRetake(ids[0], paidAmount: 500);
+        ..requestRetake(ids[0]);
       store.setStatus(ids[0], TaskStatus.submitted);
 
       final timer = WorkTimerStore(db, clock: () => now.toUtc());
@@ -131,24 +130,9 @@ void main() {
       expect(g.handed, 1);
       expect(g.status, TaskStatus.inProgress);
       expect(g.counts, {TaskStatus.submitted: 1, TaskStatus.inProgress: 3});
-      expect(g.pay, 4 * 4500 + 500);
-      expect(g.unpriced, 0);
-      expect(g.currency, 'JPY');
       expect(g.worked, const Duration(minutes: 90));
       expect(g.tasks.map((t) => t.cutNumber), ['C030', 'C031', 'C032', 'C033']);
       expect(g.tasks.first.take, 2);
-    });
-
-    test('pay uses the rounding setting and counts the unpriced', () {
-      store.setEpisodeRate(ep, lo, const Rate(RateUnit.perSecond, 1000));
-      final part = store.addPart(ep, 'A파트');
-      store
-        ..addCut(ep, 'C1', partId: part, lengthMs: 2500)
-        ..addCut(ep, 'C2', partId: part)
-        ..addTasksForPart(part, lo);
-      final g = store.partGroups().single;
-      expect(g.pay, 3000);
-      expect(g.unpriced, 1);
     });
 
     test('an episode × stage holds its items (콘티 A · B); part-less cuts '

@@ -12,8 +12,10 @@ import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/document_codec.dart';
+import 'package:anisched/src/services/schema.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 const runs = 5;
 const works = 20;
@@ -248,6 +250,9 @@ FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
     await reader.close();
     db.close();
 
+    // ---- v28: a v27 document of the same size loses its pay ----
+    rows.add(('migrate v27 → v28 (rebuilds tasks, retakes)', _v28(tasks)));
+
     // ignore: avoid_print
     print(
       [
@@ -276,9 +281,6 @@ void _fill(CatalogueStore store) {
     ];
     for (var e = 0; e < episodes; e++) {
       final ep = store.addEpisode(work, '#${e + 1}');
-      for (final s in stages) {
-        store.setEpisodeRate(ep, s, const Rate(RateUnit.fixed, 3000));
-      }
       for (var p = 0; p < parts; p++) {
         final part = store.addPart(ep, String.fromCharCode(65 + p));
         store.addCuts(
@@ -339,4 +341,56 @@ void _fill(CatalogueStore store) {
   }
   store.addRestDays(DateTime(2026, 12, 29), end: DateTime(2027, 1, 3));
   db.execute('COMMIT');
+}
+
+/// A v27 document on disk with [n] tasks (a rate each, a paid retake on
+/// one in ten) and their timer time, then v28 over it: milliseconds.
+double _v28(int n) {
+  final dir = Directory.systemTemp.createTempSync('v28_bench');
+  try {
+    final db = sqlite3.open('${dir.path}/doc.sqlite')
+      ..execute('PRAGMA journal_mode = WAL;')
+      ..execute('PRAGMA foreign_keys = ON;');
+    migrate(db, steps: migrations.where((m) => m.version <= 27).toList());
+    db
+      ..execute('BEGIN;')
+      ..execute("INSERT INTO works (id, title, created_at) VALUES (1, 'W', 0);")
+      ..execute(
+        'INSERT INTO work_stages (id, work_id, name, position) '
+        "VALUES (1, 1, 'LO', 0);",
+      )
+      ..execute(
+        'INSERT INTO episodes (id, work_id, number, sort_key) '
+        "VALUES (1, 1, '1', '1');",
+      );
+    final cut = db.prepare(
+      'INSERT INTO cuts (id, episode_id, number, sort_key) VALUES (?, 1, ?, ?);',
+    );
+    final task = db.prepare(
+      'INSERT INTO tasks (id, stage_id, cut_id, status, rate_unit, '
+      "rate_amount) VALUES (?, 1, ?, 'received', 'fixed', 3000);",
+    );
+    final retake = db.prepare(
+      'INSERT INTO retakes (task_id, take, paid, amount) VALUES (?, 2, 1, 500);',
+    );
+    final interval = db.prepare(
+      'INSERT INTO work_intervals (started_at, stopped_at, task_id) '
+      'VALUES (0, 60000, ?);',
+    );
+    for (var i = 1; i <= n; i++) {
+      cut.execute([i, '$i', '$i'.padLeft(10, '0')]);
+      task.execute([i, i]);
+      if (i % 10 == 0) retake.execute([i]);
+      interval.execute([i]);
+    }
+    db.execute('COMMIT;');
+    final sw = Stopwatch()..start();
+    migrate(db);
+    final ms = sw.elapsedMicroseconds / 1000;
+    expect(db.select('SELECT COUNT(*) AS n FROM tasks;').single['n'], n);
+    db.close();
+    return ms;
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
 }

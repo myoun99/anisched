@@ -21,92 +21,6 @@ enum TaskStatus {
   static TaskStatus fromDb(String s) => values.firstWhere((v) => v.dbName == s);
 }
 
-/// How a rate is applied. Stored as [dbName].
-enum RateUnit {
-  /// One amount per unit of work (per cut, or per item).
-  fixed('fixed'),
-
-  /// Amount per second of the cut's length.
-  perSecond('per_second');
-
-  const RateUnit(this.dbName);
-
-  final String dbName;
-
-  static RateUnit fromDb(String s) => values.firstWhere((v) => v.dbName == s);
-}
-
-/// How a cut's length is turned into whole seconds for a per-second rate.
-/// A user setting; stored as [dbName].
-enum SecondsRounding {
-  /// No rounding: 3.5 s pays 3.5 seconds.
-  exact('exact'),
-
-  /// Any fraction counts as a full second.
-  up('up'),
-
-  /// Fractions are dropped.
-  down('down'),
-
-  /// Half a second or more counts as a full second. The default.
-  nearest('nearest');
-
-  const SecondsRounding(this.dbName);
-
-  final String dbName;
-
-  static SecondsRounding fromDb(String s) =>
-      values.firstWhere((v) => v.dbName == s);
-}
-
-class Rate {
-  const Rate(this.unit, this.amount);
-
-  final RateUnit unit;
-
-  /// Integer amount in the currency's smallest unit.
-  final int amount;
-
-  /// The pay for one unit of work, or null when a per-second rate meets a
-  /// cut with no length yet. For per-second rates the cut *length* is
-  /// rounded to whole seconds by [rounding] before multiplying; with
-  /// [SecondsRounding.exact] the length is used as is and only the final
-  /// amount rounds half up to the smallest currency unit.
-  int? payFor({
-    int? lengthMs,
-    SecondsRounding rounding = SecondsRounding.nearest,
-  }) => switch (unit) {
-    RateUnit.fixed => amount,
-    RateUnit.perSecond =>
-      lengthMs == null ? null : _perSecond(lengthMs, rounding),
-  };
-
-  int _perSecond(int lengthMs, SecondsRounding rounding) => switch (rounding) {
-    SecondsRounding.exact => (amount * lengthMs + 500) ~/ 1000,
-    SecondsRounding.up => amount * ((lengthMs + 999) ~/ 1000),
-    SecondsRounding.down => amount * (lengthMs ~/ 1000),
-    SecondsRounding.nearest => amount * ((lengthMs + 500) ~/ 1000),
-  };
-
-  @override
-  bool operator ==(Object other) =>
-      other is Rate && other.unit == unit && other.amount == amount;
-
-  @override
-  int get hashCode => Object.hash(unit, amount);
-}
-
-/// A work's own settings, as its ⚙ shows and edits them (유저
-/// 2026-12-01): the currency of its pay, the rate unit preselected when
-/// a rate is typed, and its own seconds rounding — null follows the
-/// document's ([rounding] is the one in force either way).
-typedef WorkSettings = ({
-  String currency,
-  RateUnit defaultRateUnit,
-  SecondsRounding? ownRounding,
-  SecondsRounding rounding,
-});
-
 /// The factory stage list, as first seeded into the default stage preset.
 /// The user edits the preset; new works copy the preset, not this list.
 /// Names follow `stage_names.dart` (「work/checker」).
@@ -136,28 +50,6 @@ String naturalSortKey(String label) =>
       RegExp(r'\d+'),
       (m) => m[0]!.replaceFirst(RegExp('^0+(?=.)'), '').padLeft(10, '0'),
     );
-
-/// The local-date billing period that closes on [closingDay] of
-/// [year]/[month], as `[start, end)`. A null closing day, or one past the
-/// month's last day, closes on the last day.
-({DateTime start, DateTime end}) billingPeriod(
-  int year,
-  int month,
-  int? closingDay,
-) {
-  DateTime closeOf(int y, int m) {
-    final last = DateTime(y, m + 1, 0).day;
-    final d = closingDay == null || closingDay > last ? last : closingDay;
-    return DateTime(y, m, d);
-  }
-
-  final prevClose = closeOf(year, month - 1);
-  final close = closeOf(year, month);
-  return (
-    start: DateTime(prevClose.year, prevClose.month, prevClose.day + 1),
-    end: DateTime(close.year, close.month, close.day + 1),
-  );
-}
 
 // ---- where a working day begins: the one place (a ratchet holds it) ----
 

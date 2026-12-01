@@ -6,7 +6,7 @@
 
 - 시각은 **UTC epoch 밀리초 INTEGER**. 예외: 쉬는 날(`days_off`)은 하루 단위라 **현지 날짜 텍스트 `YYYY-MM-DD`**(시간대가 바뀌어도 날이 밀리지 않게).
 - 마감도 날짜가 아니라 시각으로 저장(화면이 날짜로 보여 줌).
-- 돈은 **정수 최소 단위**(엔·원 모두 소수 없음). 통화는 작품에 3글자 코드, 기본 `JPY`.
+- **돈은 없음**(v28, 유저 2026-12-01 — 스케줄 확인용 앱). 단가 · 금액 · 통화 · 반올림 · 마감일(정산)을 저장하지도 계산하지도 않는다. 아래 「돈 없음 (v28)」.
 - 경과 시간은 저장하지 않는다 — 타이머는 시작·정지 시각만, 경과는 계산.
 - 스키마 버전 = `PRAGMA user_version`. 앞으로만, 한 단계 = 한 트랜잭션, 더 새 파일은 거부.
 - 삭제는 **소프트 삭제**(`archived_at`).
@@ -15,7 +15,6 @@
 
 | 키 | 뜻 | 기본 |
 |---|---|---|
-| `seconds_rounding` | 초당 단가에서 컷 길이를 초로 맞추는 방식 — **작품마다 덮어쓸 수 있음**(`works.seconds_rounding`, NULL=앱 설정) | `nearest`(반올림) |
 | `day_start_minutes` | 하루가 시작하는 시각(자정 뒤 분) | `0`(자정) |
 | `rest_weekdays` | 쉬는 요일(1=월 … 7=일), 하루 몇 컷 계산에서 뺌. 빈 값 = 매일 일함 | **토·일** |
 | `parallel_lanes` | 달력의 병행 레인 수 | `2` |
@@ -25,13 +24,6 @@
 | `pace_end` | 하루 몇 컷의 끝: `plan`(내 계획 끝 → 없으면 마감) / `due`(제작 마감) | `plan` |
 | `timer_auto_start` | 컷 바꾸면 타이머 자동 시작(`timerAutoStart`): `1` 컷을 고르면 그 컷으로 시작(멈춰 있었어도) / `0` 고르면 멈춤(돌던 중이어도) | `0`(멈춤) |
 
-**초당 단가 반올림은 「길이」에 적용한다** — 길이를 먼저 정수 초로 맞추고 단가를 곱한다.
-- `nearest` 반올림: 3.5초 → 4초, 3.49초 → 3초
-- `up` 올림: 3.01초 → 4초
-- `down` 버림: 3.99초 → 3초
-- `exact` 비례: 3.5초 그대로 → 금액만 엔 단위로 반올림
-(유저: 실제 업계 방식은 나중에 확인 — 그래서 옵션.)
-
 ## 구조 (v18)
 
 ```
@@ -39,11 +31,10 @@
    작품 등록 때 프리셋을 골라 복사(안 고르면 기본) → 이후 프리셋을 고치거나 지워도 기존 작품은 안 바뀜
    기본 프리셋은 지울 수 없음 — 다른 것을 기본으로 바꾼 뒤 지움
 
-거래처 clients (마감일, NULL=말일)
- └< 작품 works (통화 기본 JPY, 반올림 덮어쓰기, 기본 단가 방식 default_rate_unit — 화 단가 입력 때 미리 선택)
+거래처 clients (이름 · 색)
+ └< 작품 works (제목 · 색 · 신 사용)
      ├< 공정 목록 work_stages (작품마다 편집 가능, 순서 있음 — 만들 때 프리셋에서 복사)
      └< 화수 episodes
-         ├< 화수별 기본 단가 episode_rates (공정마다: 고정액 / 초당)
          ├< 담당 파트 parts (라벨 「B」, 예정 컷 수 — 컷 목록보다 먼저 적을 수 있음)
          │    ├< 파트 × 공정 착수 part_stage_kickoffs  (제작 착수 — 작화회의 등 실질 작업 시작)
          │    ├< 파트 × 공정 마감 part_stage_dues      (제작 마감)
@@ -56,8 +47,7 @@
    마감: 작업에 직접 넣은 마감 → 없으면 그 컷이 속한 파트의 그 공정 마감 (뷰 task_dues)
    착수: 작업 kickoff_at → 없으면 파트 착수 (kickoffFromPart 로 출처 표시)
    내 계획: 작업 plan_start_at / plan_end_at → 없으면 파트 계획 (칸마다 따로 덮어씀)
-   단가 덮어쓰기(rate_unit, rate_amount)
- ├< 리테이크 retakes (테이크 2, 3, … 제한 없음, 기본 무료, 건별 유료 + 금액)
+ ├< 리테이크 retakes (테이크 2, 3, … 제한 없음 · 받은 날 · 마감 · 완료 · 메모)
  └< 작업시간 work_intervals.task_id (비워도 됨, 타이머는 한 번에 하나)
 
 쉬는 날 days_off (단일 날짜 또는 기간, 메모 — 여행·병원 등)
@@ -75,24 +65,17 @@
 4. 컷 작업은 기본으로 파트 마감을 따른다. 파트 마감을 옮기면 따라 움직인다.
    컷에 직접 마감을 넣으면 그 컷만 따로 간다(옵션 — 세세한 수정).
 
-### 단가 · 합계
+### 돈 없음 (v28, 유저 2026-12-01)
 
-- **단가의 길(유저 2026-12-01)**: 화 × 공정 단가(`episode_rates`) 하나 + 컷(작업)마다의 덮어쓰기(`tasks.rate_*`). 카드(파트 × 공정) 단위 단가는 없음 —
-  등록 화면의 공정 줄 단가(`RegistrationDraft.rates` — 공정 이름 → `Rate`)와 카드 상세의 단가 칸은 **둘 다 `setEpisodeRate`**(null = 지움)라 같은 화 · 같은 공정의 카드가 함께 바뀜.
-  읽기: `PartGroup.rate`(화 × 공정) · `TaskRow.episodeRate` / `ownRate` / `rate`(적용 중) · `episodeRates(화)`(공정 이름 → 단가, 등록 화면 미리 채움). 금액 음수는 `ArgumentError`.
-  `register` 는 한 번의 쓰기(`store.batch` — 던지면 아무것도 안 남음, undo 한 단계).
-- **작품 설정 한 묶음**: `workSettings(workId)` → `(currency, defaultRateUnit, ownRounding, rounding)`; 쓰기는 하나씩 `setWorkCurrency`(대문자 3글자) · `setWorkDefaultRateUnit` · `setWorkRounding`(null = 문서 설정 따름).
-- **프리셋 · 담당**: `presets()` 는 공정 목록까지(`PresetRow.stages`) · `roles()` 도 같음. 기본 프리셋은 못 지움(다른 것을 기본으로 한 뒤), 이름을 바꾸면 `seedKey` 가 사라져 그 이름 그대로 남음, 담당을 지워도 작품 · 작업은 그대로.
-
-- 단가 방식은 작품에 따라 **공정별 컷당**(기본) 또는 **공정별 초당**. 한 컷에 둘이 더해지지는 않는다.
-  공정별 기본 금액은 앱이 박아 두지 않는다(유저가 화수마다 입력).
-- 작업의 단가 = 작업에 직접 넣은 단가(`setTaskRate`, 컷 × 공정마다) → 없으면 그 화수의 그 공정 기본 단가
-  → 없으면 미정. 유저: 화 단위 유지 + 컷마다 다를 수 있음 → 이 덮어쓰기로 충분.
-- 작업 금액 = 단가 금액 + 유료 리테이크 금액 합.
-- **월 합계 = 제출일 기준, 통화별 따로(환산 없음).** 거래처 마감일로 기간을 자른다
-  (20일 마감이면 전월 21일 ~ 당월 20일, 거래처 없으면 달력 한 달). 단가·길이가 없어
-  계산 못 한 작업은 「미정 n건」으로 따로 센다.
-- 청구·입금 테이블은 없다(유저: 금융 앱 아님, 합계만).
+- 이 앱은 스케줄 확인용 — 보수 · 정산은 다루지 않는다. v28 이 문서에서 지움: `episode_rates`(화 × 공정 단가) · `tasks.rate_unit/rate_amount` ·
+  `retakes.paid/amount` · `works.currency/seconds_rounding/default_rate_unit` · `clients.closing_day` · 설정 `seconds_rounding`. 계산(`pay` · `earned` · 시급 · 월 합계 · 정산 기간)도 없음.
+- **남는 것**: 컷 길이(`cuts.length_ms`, 화면에 길이 표시) · 리테이크 기록(테이크 · 날짜 · 메모) · 작업 시간(`work_intervals`).
+- 이행: `tasks` · `retakes` 는 표 다시 만들기(돈 칸에 걸친 CHECK 때문에 열만 지울 수 없음), 나머지는 `DROP COLUMN`. 한 트랜잭션 — 실패하면 문서 그대로(테스트).
+  표를 다시 만드는 단계는 외래 키를 끄고 돌고(`Migration.rebuildsTables` — 켜 두면 옛 표를 지울 때 자식 행이 같이 지워짐) 커밋 전에 `foreign_key_check` 로 전부 확인.
+  인덱스 · 뷰는 `sqlite_master` 에 있던 그대로 다시 만듦(사본 없음). 작업 2만 건 = 42ms(벤치).
+- 래칫: 「no money」 규칙이 화면(`one_place_test`)과 데이터 층(`data_one_place_test`) 모두에서 0 — 같은 패턴 하나.
+- 「등록은 한 번의 쓰기」(`register` = `store.batch`, 던지면 아무것도 안 남음, undo 한 단계)는 그대로.
+- **프리셋 · 담당**: `presets()` 는 공정 목록까지(`PresetRow.stages`) · `roles()` 도 같음. 기본 프리셋은 못 지움(다른 것을 기본으로 한 뒤), 이름을 바꾸면 `seedKey` 가 사라져 그 이름 그대로 남음, 담당을 지워도 작품 · 작업은 그대로, 마지막 담당은 못 지움.
 
 ## 두 축 일정 — 제작 일정(착수 ~ 마감) vs 내 계획(시작 ~ 종료)
 
@@ -146,7 +129,7 @@
 
 ## 읽기 경로 — `CatalogueReader` (앱은 `BackgroundCatalogueReader`)
 
-- 보기는 `CatalogueReader`(Future)로만 읽는다: `partGroups` · `today`(→ `TodayView`) · `signals` · `monthlyTotals` · `stagePaces`.
+- 보기는 `CatalogueReader`(Future)로만 읽는다: `partGroups` · `today`(→ `TodayView`) · `signals` · `stagePaces`.
 - `BackgroundCatalogueReader.open(경로, writer: 메인 연결)` — 오래 사는 isolate 하나가 같은 파일을
   **읽기 전용**으로 따로 열고(WAL이라 메인이 쓰는 중에도 읽힘) 요청을 순서대로 처리. 쓰기는 메인 isolate 의
   `CatalogueStore` 그대로.
@@ -186,7 +169,7 @@
 
 ## 보기용 쿼리 (`CatalogueStore`)
 
-- `taskRows({workId})` — 살아 있는 작업 한 줄씩(작품·화·파트·공정·컷 순). 단가·길이·테이크·유료
+- `taskRows({workId})` — 살아 있는 작업 한 줄씩(작품·화·파트·공정·컷 순). 길이·테이크·
   리테이크·타이머 시간을 쿼리 한 번에 계산(N+1 없음).
 - `partGroups({workId})` (= `PartStageRow`, 공정 순서는 `stagePosition` = 작품 공정 목록 자리) — 스케줄 단위 = **파트 × 공정**. 파트 없는 컷은 화 × 공정마다
   「파트 없음」 묶음 하나(`GroupKind.noPart`, 마감 = 그 컷들 중 가장 이른 것), 콘티 작업은 혼자서 한 단위.
@@ -196,11 +179,10 @@
   **다 제출한 묶음은 기본으로 빠진다**(`includeDone: true` 로 포함). 아직 열린 파트 안의 제출 컷은 남아서 「3/6」에 셈.
   완료 이력이 쌓여도 목록 비용이 늘지 않는 이유가 이것.
   - 상태별 컷 수 `counts`, `handed/total`(제출 / 전체), 계산된 상태 `status`,
-    마감(파트 마감 / 혼자면 그 작업 마감), 착수(가장 이른 받은 날), 금액 `pay` + 미정 `unpriced`
-    (작품 하나 = 통화 하나), 작업시간 `worked`.
+    마감(파트 마감 / 혼자면 그 작업 마감), 착수(가장 이른 받은 날), 작업시간 `worked`.
   - 파트 상태 계산: 「상태 — 완료와 제출 합침」 절 참고.
   - 컷 줄 `TaskRow`: 컷 번호/콘티 라벨 `unitLabel`, 길이, 상태, 테이크(T2…), 마감 `dueAt` + 파트에서
-    왔는지 `dueFromPart`(반대로 덮었는지 `dueOverridden`), 금액 `pay`(null=미정), 작업시간 `worked`.
+    왔는지 `dueFromPart`(반대로 덮었는지 `dueOverridden`), 작업시간 `worked`.
 - `today({horizonDays = 4})` — 아직 손에 있는 단위 중 남은 날 ≤ 4(지난 것 포함)이거나
   작업중·리테이크이거나 계획 시작일이 온 것. 항목마다 `pace`, `beforePlan`, `planStarted`. 남은 날 순(마감 없음은 끝), 같으면 리테이크 → 작업중 → 받음.
   `late` = 지난 단위 수 + 자기 마감이 지난 컷 수. 날짜 경계는 하루 시작 설정을 따름.
@@ -209,7 +191,7 @@
 
 - 작업 19,200건(작품 20 × 화 5 × 파트 4 × 컷 12 × 공정 4) · 묶음 1,600개: `partGroups` ≈ 150ms, 그중 SQL ≈ 90ms.
   실행 계획은 전부 인덱스 조회 + 정렬용 임시 B-tree 하나.
-- 상세에만 필요한 값(테이크 · 유료 리테이크 · 작업시간 하위 쿼리)을 빼도 SQL ≈ 96ms로 그대로
+- 상세에만 필요한 값(테이크 · 작업시간 하위 쿼리)을 빼도 SQL ≈ 96ms로 그대로
   ⇒ **목록용 / 상세용 쿼리로 나눠도 얻는 게 없음.** 비용은 행 수(쌓이는 완료 이력)에 비례.
 - 줄이는 길: ① 보기 목록에서 오래된 완료분을 빼는 범위 조건(예: 완료 후 N일 지난 묶음 제외)
   ② 읽기를 백그라운드 isolate 로(보고 13 제안). 실사용 규모(손에 든 일 수백 건)에선 둘 다 아직 불필요.
@@ -237,7 +219,7 @@
 - **화면 이름 = 「완료」, 내부 이름 = `submitted`**(유저 2026-11-29: 완료는 컷이 끝날 때마다 누르고, 제작진행에 넘기는 「제출」은 모아서 한 번에 하는 일이라 따로 세지 않음).
   enum `TaskStatus.submitted` · DB 값 `'submitted'` · `submitted_at` 은 이행 비용을 피하려고 이름만 그대로 둠 — 뜻은 「완료」.
 - `isOpen`(내 손 = 보유 = 하루 몇 컷이 세는 남은 컷) = 완료 아닌 것 · `isHanded`(「3/6」의 3) = 완료.
-- `submitted_at` = 처음 완료한 때 = 통계 · 금액(월 합계) · 평소 속도 · 마감 지킴의 기준. `done_at` 열은 남아 있지만 읽지도 쓰지도 않음.
+- `submitted_at` = 처음 완료한 때 = 통계 · 평소 속도 · 마감 지킴의 기준. `done_at` 열은 남아 있지만 읽지도 쓰지도 않음.
 - 묶음 상태: 전부 완료 → 완료 · 리테이크 하나라도 → 리테이크 · 전부 받음 → 받음 · 그 밖 → 작업중. 다 완료한 묶음은 기본 목록에서 숨김(`includeDone: true` 로 포함).
 - 마감 신호: 전부 완료 → `DueSubmitted` · 그 밖 D-n/지연.
 - v22 이행: 옛 'done' 행 → 'submitted'(= 완료), 시각 = 옛 완료 시각(없으면 받은 시각), 그때 마감 = 지금 마감, 돌던 타이머는 멈춤.
@@ -266,7 +248,7 @@
 - 작업자가 바뀌어 내가 안 하게 된 작업(컷×공정). 삭제(휴지통)와 별개, 상태 5단계와 별개 축. `tasks.handed_off_at`(빠진 시각) · `handed_off_note`(메모, 선택).
 - `handOffPart(part, stage, note:)` → 그 파트×공정의 작업 id 들 · `handOff(ids, note:)` 한 트랜잭션 · `undoHandOff(ids)`.
 - 빠지는 곳: `taskRows`/`partGroups`(→ today · signals · 달력 · 하루 몇 컷 · 보유), 평소 속도, 월 합계. `includeHandedOff: true` 로 다시 보임(`TaskRow.handedOff` · `handedOffNote`, 리더 `partGroups` 에도).
-- 통계: **시간은 남김**(작업 시간 · 히트맵 · 공정·작품별 시간), **결과는 뺌**(넘김 · 완료 · 금액 · 시급 · 마감 준수 · 테이크 · 진행률 · 계획 동시 진행). `Stats.handedOff` = 범위 안에 빠진 작업 수.
+- 통계: **시간은 남김**(작업 시간 · 히트맵 · 공정·작품별 시간), **결과는 뺌**(넘김 · 완료 · 마감 준수 · 테이크 · 진행률 · 계획 동시 진행). `Stats.handedOff` = 범위 안에 빠진 작업 수.
 - 같은 컷의 다른 공정 작업은 그대로.
 
 ## 타이머 = 작업 시간 기록 (유저 2026-11-27)
@@ -287,9 +269,8 @@
 
 | 항목 | 정의 |
 |---|---|
-| 기간 막대 (`periods`, 일·주(주 시작 설정)·월) | 넘김(첫 제출) · 완료 · 작업 시간 · 번 돈(완료일 기준, 통화별) |
+| 기간 막대 (`periods`, 일·주(주 시작 설정)·월) | 넘김(첫 제출) · 완료 · 작업 시간 |
 | 합계 (`total`) | 넘김 · 완료 · 작업 시간 · 컷당 평균 시간(넘긴 컷 중 시간 기록 있는 것, 작업 전체 시간) · 리테이크율 |
-| 시급 (`hourly`) | 범위 안 완료 + 시간 기록 있는 작업: 금액 합 ÷ 시간 합, 통화별(최소 단위/시간) |
 | 공정·작품·회사별 (`stages` · `works` · `clients`) | 위 합계와 같은 칸, 넘김 많은 순 |
 | 마감 준수 (`lateness`) | 넘긴 컷: **제출 시각 vs 그때의 마감**(`tasks.submitted_due_at`, v11 — 첫 제출 때 기록, 나중에 마감을 고쳐도 안 바뀜). 작업일 차이 → 컷 수; 마감 시각을 넘기면 같은 날이어도 1, 안 넘기면 ≤0. 마감 없음 = `noDue` |
 | 테이크 분포 (`takes`) | 넘긴 컷의 최고 테이크 → 컷 수 |
@@ -307,9 +288,9 @@
 
 | 할 일 | 쓰기 | 목록(리더) |
 |---|---|---|
-| 거래처 | `addClient(이름, closingDay:)` | `clients()` · 검색 `searchClients(글자)` |
-| 작품 등록 | `createWork(제목, currency:, clientId:, presetId:)` · `setWorkDefaultRateUnit` · `setWorkRounding` | `works()` · 검색 `searchWorks(글자, clientId:)` · 프리셋 `presets()` |
-| 화 | `addEpisode(작품, 번호, title:)` · 화 단가 `setEpisodeRate` | `episodes(작품)` · 검색 `searchEpisodes(작품, 글자)`(번호·제목) |
+| 거래처 | `addClient(이름, color:)` | `clients()` · 검색 `searchClients(글자)` |
+| 작품 등록 | `createWork(제목, clientId:, presetId:, color:)` | `works()` · 검색 `searchWorks(글자, clientId:)` · 프리셋 `presets()` |
+| 화 | `addEpisode(작품, 번호, title:)` | `episodes(작품)` · 검색 `searchEpisodes(작품, 글자)`(번호·제목) |
 | 파트 | `addPart(화, 라벨, plannedCutCount:)` · `renamePart` · `setPlannedCutCount` | `parts(화)`(살아 있는 컷 수 포함) |
 | 컷 여러 개 | `parseCutNumbers(입력)` → `addCuts(화, 번호들, partId:, lengthMs:)`(이미 있는 번호는 건너뛰고 알려 줌) | `cuts(화)` |
 | 컷 손보기 | `setCutsPart(컷들, 파트 또는 null)`(같은 화의 파트만) · `setCutLength` | `cuts(화, includeArchived:)` → `CutRow`(겸용 `sharedHeadCutId` · `sharedLabel`, 보관된 결번 `archived`) |
@@ -346,7 +327,7 @@
 
 ## 나중에 (기록만, 구현 안 함)
 
-- **구속 계약** — 컷당이 아니라 달마다 정해진 금액을 받는 일. 유저: 알아만 두고 금융 쪽은 아직 키우지 않음.
+- **구속 계약** — 보수를 다루지 않으므로(v28) 해당 없음.
   넣게 되면 작품(또는 계약)에 「월정액」을 두고 월 합계에 더하는 식이 될 것.
 
 ## 남은 질문
@@ -375,15 +356,14 @@
 ## 겸용 컷 (v10)
 
 유저: 「컷 길이는 각각 독립적」 ⇒ 겸용은 컷을 합치지 않고 **링크**한다(`cuts.shared_with` → 그 묶음의 첫 컷). 컷마다 자기 행 · 길이 ·
-작업 · 금액이 그대로이고(초당 단가는 각 컷 길이로), 보기에서는 `TaskRow.sharedLabel`(`C012-014`)로 함께 보인다. 첫 컷이 빠지면
+작업 · 길이가 그대로이고, 보기에서는 `TaskRow.sharedLabel`(`C012-014`)로 함께 보인다. 첫 컷이 빠지면
 다음 컷이 묶음을 이끌고, 하나만 남으면 묶음이 풀린다. (이전의 `mergeCuts` — 하나만 남기고 나머지 보관 — 는 지웠다.)
 
 **셈 (유저 2026-11-28 결정 변경 — 「보이는 것·진행은 한 컷, 돈은 각각」)**: 같은 공정의 겸용 묶음은 진행에서 **1컷**이다 —
 카드 컷 수 · 진행(done/total) · 남은 컷(toSubmit) · 보유 · 대기 · Pace(남은 컷 · 평소 속도 · 최근 평균) · 오늘 · 신호 · 통계의 컷 수/처리량.
-판정은 `TaskRow.unitKey` 하나(SQL 집계는 같은 키 `_unitKeySql`), 세기는 `unitCount`. **정산**(단가 × 컷/초 · 금액 합계)은 지금처럼 **각 컷**
-— 통계에서 컷 수 = 1, 금액 = 각각. 상태 바꾸기(`setStatus` · `setStatusMany`)는 묶음 안 한 컷을 바꾸면 같은 공정의 묶음 전체가 같이 바뀐다.
-리테이크도 **묶음째**(유저 2026-11-28 「전부 묶음째」): `requestRetake` 를 한 컷에 하면 같은 공정 묶음의 살아 있는 컷 모두에 다음 회차가 붙고,
-유료면 각 컷이 **자기 단가대로**(그 task 의 리테이크 뺀 금액, 모를 때는 넘긴 금액) 받는다.
+판정은 `TaskRow.unitKey` 하나(SQL 집계는 같은 키 `_unitKeySql`), 세기는 `unitCount`. 작업 시간은 **각 컷**
+— 통계에서 컷 수 = 1, 시간 = 각각. 상태 바꾸기(`setStatus` · `setStatusMany`)는 묶음 안 한 컷을 바꾸면 같은 공정의 묶음 전체가 같이 바뀐다.
+리테이크도 **묶음째**(유저 2026-11-28 「전부 묶음째」): `requestRetake` 를 한 컷에 하면 같은 공정 묶음의 살아 있는 컷 모두에 다음 회차가 붙는다.
 (이전 결정 「겸용은 다른 컷 취급, 단가도 2컷, 컷 수도 안 줄어듦 · 상태는 컷마다 따로」는 이것으로 교체.)
 
 ## 역할 프리셋 (v10)
@@ -449,15 +429,15 @@
 
 - 콘티(화당 **한 건 이상** — A파트 콘티 · B파트 콘티) · 캐릭터디자인(캐릭터마다)처럼 컷 단위가 아닌 일은 **항목**(`items`):
   id · episode_id · **stage_id**(항목은 한 공정 것 — 같은 캐릭터를 두 공정에서 하면 항목 둘, 유저) · label · sort_key · archived_at.
-  일은 그 항목의 task(`tasks.item_id`, 컷 task 와 같은 일생 — 상태 · 마감 차수 · 타이머 · 리테이크 · 단가 · 통계).
+  일은 그 항목의 task(`tasks.item_id`, 컷 task 와 같은 일생 — 상태 · 마감 차수 · 타이머 · 리테이크 · 통계).
 - 공정 종류 `work_stages.kind` = `cut` | `item`(`StageKind`). 만들 때 이름으로 기본값(`defaultStageKind`: 콘티 · 캐릭터디자인 → item),
   `setStageKind` 로 바꿈 · 읽기 `stageKinds(작품)`. 「화 단위」 공정은 따로 두지 않음 — 항목 1건 자동은 등록 화면의 기본값일 뿐(같은 길, 사본 없음).
 - 카드 = **화 × 공정** `items:<화>:<공정>`(`GroupKind.items`), 항목 n개 · 진행 = 완료 항목 수. 날짜는 파트 없는 컷 카드처럼 task 마다,
   카드는 가장 이른 마감/착수. 카드 구간 · 이벤트는 (episode_id, stage_id) 행 — 파트 없는 컷 카드와 같은 자리.
   제출한 항목도 카드에 열린 항목이 있으면 목록에 남음(컷과 같음). 카드 안 행 이름 `PartGroup.itemLabels` · `TaskRow.itemLabel`.
 - 쓰기: `addItem(화, 공정, 이름)`(그 화 × 공정 끝에) · `addTask(공정, itemId:)` · 읽기 `items(화, 공정)`(id · label · hasWork).
-  등록: `registerItems(store, ItemDraft(workId, episodeId, stage: 공정 이름, items: [ItemEntry(이름, rate?, memo?)], kickoffAt?, dueAt?))` →
-  항목마다 단가(task 단가 덮어쓰기 = `setTaskRate` 길) · 메모(`tasks.note` → `TaskRow.note`, `setTaskNote`)를 등록 화면에서(유저 2026-11-29). 콘티 나누기는 이름만 자유(따로 모델 없음).
+  등록: `registerItems(store, ItemDraft(workId, episodeId, stage: 공정 이름, items: [ItemEntry(이름, memo?)], kickoffAt?, dueAt?))` →
+  항목마다 메모(`tasks.note` → `TaskRow.note`, `setTaskNote`)를 등록 화면에서(유저 2026-11-29). 콘티 나누기는 이름만 자유(따로 모델 없음).
   →
   `Registered`(tasks · skipped). 일이 이미 있는 이름 · 목록 안 중복은 건너뜀, 일 없는 기존 항목은 재사용. 공정이 없으면 item 공정으로 만듦.
 - 이행 v25: `storyboards` → `items`, `tasks.storyboard_id` → `item_id`. 항목의 공정 = 그 task 의 공정(여러 공정에 task 가 있던 콘티는 공정마다 항목 복사).
@@ -604,9 +584,9 @@
 
 - `statsTree(from, to, clientId?, workId?)` → `StatsNode` 루트(리더 isolate 에서 계산). 계층(`StatsLevel`): all → client → work → episode → **unit**(파트×공정 · 파트 없는 컷의 화×공정 · 콘티 task 하나 = `TaskRow.groupKey`) → cut(잎 = 그 공정의 task 하나).
   `key` = `client:3`(`client:none`) · `work:5` · `episode:9` · `unit:<group key>` · `cut:88`(`cut:s<task>` 콘티). 노드마다 `clientId` · `clientColor`, unit · cut 은 `stageName`.
-- 노드 = `StatsSlice` 그대로(컷 수 · 완료 · 제출 · 기간 안 작업시간 · 컷당 평균 · 금액 · 리테이크 수/율 · 진행) + `withDue`/`onTime`/`onTimeRate`(= `dueTotal`/`dueKept`) · `retakes` · `payByCurrency`(통화가 섞일 수 있어 통화별) · `perHour`(금액 ÷ 작업시간, 시간 0 이면 빈 표) · `firstWorkAt` · `lastHandedAt`.
-- **정의 한 벌**: `computeStats(tree: true)` 가 통계 탭과 같은 fact · 구간 목록을 같은 한 번의 접기에서 노드에도 넣는다 ⇒ 루트 = 통계 total. 겸용 묶음은 잎 위에서 1컷(금액은 각 컷), 잎은 자기 task 를 그대로 센다.
-- 잎: `workedByStage`({공정: 시간}) · `intervals`(기간 안 구간 수) · `retakeRound` · `taskPay`(유료 리테이크 포함) · `status` · `handedOff`.
+- 노드 = `StatsSlice` 그대로(컷 수 · 완료 · 제출 · 기간 안 작업시간 · 컷당 평균 · 리테이크 수/율 · 진행) + `withDue`/`onTime`/`onTimeRate`(= `dueTotal`/`dueKept`) · `retakes` · `firstWorkAt` · `lastHandedAt`.
+- **정의 한 벌**: `computeStats(tree: true)` 가 통계 탭과 같은 fact · 구간 목록을 같은 한 번의 접기에서 노드에도 넣는다 ⇒ 루트 = 통계 total. 겸용 묶음은 잎 위에서 1컷, 잎은 자기 task 를 그대로 센다.
+- 잎: `workedByStage`({공정: 시간}) · `intervals`(기간 안 구간 수) · `retakeRound` · `status` · `handedOff`.
 - 기기 설정 `DeviceSettings.statsDetail`(기본 off) — 컷별 보기 전환.
 - 크기(벤치, 컷 1만 · 작업 2만 · 1년): 스토어 588ms(대부분 taskRows), 리더 왕복 709ms ⇒ 트리를 한 번에 준다(레벨별 lazy 는 펼칠 때마다 같은 계산을 다시 해야 해서 더 느림).
 

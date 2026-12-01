@@ -16,27 +16,15 @@ enum CatalogueKind { client, work, episode, part }
 
 /// A client; [inUse]: a work has it (archived ones too) — it cannot be
 /// deleted. Likewise for [WorkRow], [EpisodeRow] and [PartRow].
-typedef ClientRow = ({
-  int id,
-  String name,
-  int? closingDay,
-  int? color,
-  bool inUse,
-});
+typedef ClientRow = ({int id, String name, int? color, bool inUse});
 
 typedef WorkRow = ({
   int id,
   String title,
-  String currency,
   int? clientId,
 
   /// The work's own ARGB colour, null when none is set.
   int? color,
-
-  /// The rate unit preselected when a rate of this work is typed, and
-  /// the work's own seconds rounding — null follows the document's.
-  RateUnit defaultRateUnit,
-  SecondsRounding? rounding,
   bool inUse,
 });
 
@@ -135,7 +123,6 @@ class TaskRow {
     this.clientName,
     this.workColor,
     this.clientColor,
-    required this.currency,
     required this.episodeId,
     required this.episodeNumber,
     required this.stageId,
@@ -164,9 +151,6 @@ class TaskRow {
     this.partKickoffAt,
     this.sharedHeadCutId,
     this.sharedLabel,
-    this.pay,
-    this.episodeRate,
-    this.ownRate,
     this.worked = Duration.zero,
     this.ownDueRevisions = 0,
     this.partDueRevisions = 0,
@@ -207,7 +191,6 @@ class TaskRow {
   /// The work's own colour (유저 2026-11-30), null when none is set.
   final int? workColor;
   final int? clientColor;
-  final String currency;
   final int episodeId;
   final String episodeNumber;
   final int stageId;
@@ -271,16 +254,6 @@ class TaskRow {
 
   /// True when [kickoffAt] is the part's (the task set none).
   bool get kickoffFromPart => ownKickoffAt == null && partKickoffAt != null;
-
-  /// Pay including paid retakes, or null when it cannot be computed yet.
-  final int? pay;
-
-  /// The rate of the task's episode for its stage (유저 2026-12-01: the
-  /// one typed when registering, and on the card), and the task's own
-  /// when it has one — [rate] is the one in force.
-  final Rate? episodeRate;
-  final Rate? ownRate;
-  Rate? get rate => ownRate ?? episodeRate;
 
   /// Timer time recorded on this task.
   final Duration worked;
@@ -372,7 +345,6 @@ class TaskRow {
           clientName == o.clientName &&
           workColor == o.workColor &&
           clientColor == o.clientColor &&
-          currency == o.currency &&
           episodeId == o.episodeId &&
           episodeNumber == o.episodeNumber &&
           stageId == o.stageId &&
@@ -399,9 +371,6 @@ class TaskRow {
           partKickoffAt == o.partKickoffAt &&
           sharedHeadCutId == o.sharedHeadCutId &&
           sharedLabel == o.sharedLabel &&
-          pay == o.pay &&
-          episodeRate == o.episodeRate &&
-          ownRate == o.ownRate &&
           worked == o.worked &&
           ownDueRevisions == o.ownDueRevisions &&
           partDueRevisions == o.partDueRevisions &&
@@ -540,7 +509,6 @@ class PartGroup {
   int get workId => _first.workId;
   int get episodeId => _first.episodeId;
   String get workTitle => _first.workTitle;
-  String get currency => _first.currency;
   String get episodeNumber => _first.episodeNumber;
   int get stageId => _first.stageId;
   String get stageName => _first.stageName;
@@ -659,17 +627,6 @@ class PartGroup {
 
   /// When the earliest task arrived.
   DateTime? get startAt => _earliest(tasks.map((t) => t.receivedAt));
-
-  /// Sum of computable pay, in [currency].
-  int get pay => tasks.fold(0, (a, t) => a + (t.pay ?? 0));
-
-  /// The card's rate: its episode's for the stage (every card of the
-  /// episode × stage shares it); null when none is set. A task may have
-  /// its own over it ([TaskRow.ownRate]).
-  Rate? get rate => _first.episodeRate;
-
-  /// Tasks whose pay cannot be computed yet.
-  int get unpriced => tasks.where((t) => t.pay == null).length;
 
   Duration get worked => tasks.fold(Duration.zero, (a, t) => a + t.worked);
 }

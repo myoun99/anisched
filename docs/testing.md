@@ -33,6 +33,7 @@
 | `architecture/import_direction_test` | 의존 방향(아래) — 일부러 심은 잘못된 import 를 잡는지도 확인 |
 | `architecture/web_imports_test` | 웹 갈래에서 기기 전용 라이브러리(`dart:io` 등)에 닿는 파일 0개 · 기기 갈래에선 찾아냄(검사가 실패할 수 있음) |
 | `architecture/data_one_place_test` | 데이터 쪽 「한 곳」 래칫(번호 앞 0 · 대문자화 · 하루 시작 · 불투명 색 · 작업 생성 · 막대 겹침) + 데이터 층의 언어 글자 파일 장부 + 스토어 읽기 ↔ 리더 대조. 규칙마다 심은 위반을 잡는지 확인. 한계: 겹침은 `isBefore`/`isAfter` 로 쓴 꼴만, 하루 시작은 `Duration(minutes: …dayStart…)` 꼴만 잡음(다른 꼴로 쓴 사본은 못 잡음) |
+| `no_money_migration_test` | v28: 돈 칸 · 표가 빠지고 작업 · 리테이크 · 길이 · 시간은 그대로 · 실패하면 문서 그대로 · 자식이 가리킬 곳을 잃으면 거부 · 파일에서 제자리 이행 |
 | `number_style_test` | 번호 값 저장 · 표시(앞 글자 대소문자 · 앞 0 · 꼬리 글자 · 너무 긴 숫자 · 왕복) |
 
 ## 이번 라운드에서 지우거나 옮긴 것
