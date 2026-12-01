@@ -185,12 +185,8 @@ const readsNotOnReader = {
   'items': 'Read by registerItems inside its own write, to reuse an item',
   'placesHeld': 'The cheap check before a date write; public for its test only',
   'defaultPresetId': 'Asked by the store\'s own createWork and by tests',
-  'presetStages': 'Asked by the store\'s own writes and by tests only',
-  'presets': 'No view lists stage presets yet; the store and tests only',
   'roleStageIds': 'Asked by the store\'s own applyRole and by tests only',
   'usualPaces': 'No view asks: the board carries the paces; tests only',
-  'workDefaultRateUnit':
-      'Asked by the store\'s own rate writes and by tests only',
   'payFor':
       'Asked by the store\'s own unit totals and by tests; the rows carry '
       'each task\'s pay for the views',

@@ -111,6 +111,15 @@ abstract interface class CatalogueReader {
   Future<Map<int, StageKind>> stageKinds(int workId);
   Future<bool> workUsesScenes(int workId);
 
+  /// See [CatalogueStore.workSettings]: what a work's ⚙ shows.
+  Future<WorkSettings> workSettings(int workId);
+
+  /// See [CatalogueStore.episodeRates]: an episode's rates by stage name.
+  Future<Map<String, Rate>> episodeRates(int episodeId);
+
+  /// See [CatalogueStore.presets]: the stage presets with their stages.
+  Future<List<PresetRow>> presets();
+
   /// See [CatalogueStore.taskRows].
   Future<List<TaskRow>> taskRows({
     int? workId,
@@ -426,6 +435,17 @@ class SyncCatalogueReader implements CatalogueReader {
   @override
   Future<bool> workUsesScenes(int workId) =>
       _run(() => store.workUsesScenes(workId));
+
+  @override
+  Future<WorkSettings> workSettings(int workId) =>
+      _run(() => store.workSettings(workId));
+
+  @override
+  Future<Map<String, Rate>> episodeRates(int episodeId) =>
+      _run(() => store.episodeRates(episodeId));
+
+  @override
+  Future<List<PresetRow>> presets() => _run(store.presets);
 
   @override
   Future<List<TaskRow>> taskRows({
