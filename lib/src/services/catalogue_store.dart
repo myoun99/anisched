@@ -101,7 +101,14 @@ class CatalogueStore {
   // `12A` and reads `C012A` — or `0012A` once the style changes.
 
   /// The stored value of a cut number the user typed.
-  String cutKey(String typed) => storedNumber(typed, settings.cutStyle);
+  String cutKey(String typed) => cutKeys()(typed);
+
+  /// [cutKey] for many names: the cut style is read once, not once a
+  /// name (a registration grid asks for hundreds at every keystroke).
+  String Function(String typed) cutKeys() {
+    final style = settings.cutStyle;
+    return (typed) => storedNumber(typed, style);
+  }
 
   /// The stored value of a scene the user typed (`S1` → `1`), null for
   /// none — see [storedScene].
@@ -418,12 +425,13 @@ class CatalogueStore {
     String? scene,
   }) => _transaction(() {
     final missing = <String>[];
+    final key = cutKeys();
     for (final n in numbers) {
       db.execute(
         'UPDATE cuts SET archived_at = ? WHERE episode_id = ? '
         "AND number = ? AND COALESCE(scene, '') = ? "
         'AND archived_at IS NULL;',
-        [_now(), episodeId, cutKey(n), sceneKey(scene) ?? ''],
+        [_now(), episodeId, key(n), sceneKey(scene) ?? ''],
       );
       if (db.updatedRows == 0) missing.add(n);
     }
