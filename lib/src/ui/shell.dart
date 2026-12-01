@@ -220,7 +220,7 @@ class _AppShellState extends State<AppShell> {
     );
     // The cards, signals, lanes and paces in one read ([ScheduleBoard]);
     // the reader hands back the same answer while nothing was written.
-    final (board, works, clients, roles, events, holidays) = await (
+    final (board, works, clients, roles, events, holidays, rest) = await (
       reader.board(
         // Archived work is often handed in: listed then too.
         includeDone: done || _filter.showArchived,
@@ -239,6 +239,7 @@ class _AppShellState extends State<AppShell> {
         from: today.subtract(const Duration(days: 120)),
         to: today.add(const Duration(days: 240)),
       ),
+      reader.restDays(),
     ).wait;
     final cards = await cardsLoading;
     if (!mounted) return;
@@ -264,10 +265,7 @@ class _AppShellState extends State<AppShell> {
         restWeekdays:
             st?.settings.restWeekdays ??
             const {DateTime.saturday, DateTime.sunday},
-        daysOff: [
-          if (st != null)
-            for (final d in st.restDays()) DaysOff(d.date),
-        ],
+        daysOff: [for (final d in rest) DaysOff(d.date)],
         holidays: st == null || st.settings.showHolidays
             ? {for (final h in holidays) h.date: h.name}
             : const {},
@@ -285,6 +283,8 @@ class _AppShellState extends State<AppShell> {
       _signals = board.signals;
       _paces = {for (final p in board.paces) p.stageName: p};
       _lanes = board.layout;
+      // The time bar's cut may have changed too: asked again.
+      _timerRowFor = null;
     });
   }
 
@@ -365,9 +365,23 @@ class _AppShellState extends State<AppShell> {
   /// The task the timer last ran on, for resume.
   int? _timerTask;
 
+  /// The time bar's cut when the sheet hides it, and the id it was last
+  /// asked for ([_timerTarget]).
+  TaskRow? _timerRow;
+  int? _timerRowFor;
+
+  Future<void> _readTimerRow(int id) async {
+    final rows = await widget.reader?.taskRows(includeDone: true);
+    final row = rows?.where((t) => t.id == id).firstOrNull;
+    if (mounted && _timerRowFor == id && row != null) {
+      setState(() => _timerRow = row);
+    }
+  }
+
   /// The cut on the time bar and its unit — from the sheet, or (when the
-  /// sheet hides it, e.g. just submitted) straight from the store, so the
-  /// bar keeps its cut.
+  /// sheet hides it, e.g. just submitted) from the document, read off
+  /// the main isolate: the bar keeps its cut (the last one read, until
+  /// the answer comes).
   (TaskRow, PartGroup)? _timerTarget(int? id) {
     if (id == null) return null;
     for (final g in _groups) {
@@ -375,11 +389,12 @@ class _AppShellState extends State<AppShell> {
         if (t.id == id) return (t, g);
       }
     }
-    final row = widget.store
-        ?.taskRows(includeDone: true)
-        .where((t) => t.id == id)
-        .firstOrNull;
-    return row == null ? null : (row, PartGroup([row]));
+    if (_timerRowFor != id) {
+      _timerRowFor = id;
+      unawaited(_readTimerRow(id));
+    }
+    final row = _timerRow;
+    return row == null || row.id != id ? null : (row, PartGroup([row]));
   }
 
   Widget _timerBar() {
@@ -926,10 +941,12 @@ class _AppShellState extends State<AppShell> {
   /// Deletes the picked tasks for good, after a confirmation that says
   /// what goes with them (cuts, emptied episodes and titles, timer time).
   Future<void> _delete() async {
-    final store = widget.store;
+    final reader = widget.reader;
     final ids = [for (final t in _pickedTasks) t.id];
-    if (store == null || ids.isEmpty) return;
-    final ok = await confirmDelete(context, store.deletionSummary(ids));
+    if (widget.store == null || reader == null || ids.isEmpty) return;
+    final summary = await reader.deletionSummary(ids);
+    if (!mounted) return;
+    final ok = await confirmDelete(context, summary);
     if (ok != true || !mounted) return;
     _write((store) => store.deleteTasks(ids));
     _selection.clear();
@@ -1205,20 +1222,6 @@ class _AppShellState extends State<AppShell> {
                 return done;
               }
             : null,
-        usesScenes: widget.store?.workUsesScenes,
-        stageKind: switch (widget.store) {
-          final store? => (workId, name) {
-            if (workId == null) return defaultStageKind(name);
-            final kinds = store.stageKinds(workId);
-            for (final st in store.stages(workId)) {
-              if (st.name == name) {
-                return kinds[st.id] ?? defaultStageKind(name);
-              }
-            }
-            return defaultStageKind(name);
-          },
-          null => null,
-        },
         preview: switch (widget.store) {
           final store? => (episode, cuts, stages) => registrationPreview(
             store,

@@ -47,8 +47,6 @@ class RegisterView extends StatefulWidget {
     this.onCreateEpisode,
     this.onRegister,
     this.preview,
-    this.stageKind,
-    this.usesScenes,
     this.onClientColor,
     this.onWorkColor,
     this.onWrite,
@@ -89,14 +87,6 @@ class RegisterView extends StatefulWidget {
     List<ItemDraft> items,
   )?
   onRegister;
-
-  /// Whether a work counts its cuts by scene (`S1 C001`); null: never.
-  final bool Function(int workId)? usesScenes;
-
-  /// A stage's kind in [workId] (a cut stage takes the cut grid, an item
-  /// stage its own list of names); null: by its name alone
-  /// ([defaultStageKind]).
-  final StageKind Function(int? workId, String stage)? stageKind;
 
   /// What registering would do with each cell ([registrationPreview]):
   /// a new cut, an existing one taking the stages it lacks, or nothing to
@@ -220,6 +210,8 @@ class _RegisterViewState extends State<RegisterView> {
     if (_stages.isEmpty && old.roles.isEmpty && widget.roles.isNotEmpty) {
       _stages.addAll(widget.roles.first.stages);
     }
+    // The document was read again: a stage's kind may have changed.
+    if (!identical(old.roles, widget.roles)) unawaited(_readWork());
   }
 
   @override
@@ -235,8 +227,10 @@ class _RegisterViewState extends State<RegisterView> {
       _work = w;
       _episode = null;
       _part = null;
-      _setScenes(widget.usesScenes?.call(w.value) ?? false);
+      _kinds = const {};
     });
+    await _readWork(scenes: true);
+    if (!mounted) return;
     final f = (await widget.reader?.numberStyles())?.cut;
     if (!mounted || f == null) return;
     setState(() => _rebuildCuts(prefix: f.prefix, width: f.digits));
@@ -365,8 +359,29 @@ class _RegisterViewState extends State<RegisterView> {
       if (_stages.contains(s)) s,
   ];
 
-  StageKind _kindOf(String stage) =>
-      widget.stageKind?.call(_work?.value, stage) ?? defaultStageKind(stage);
+  /// The picked work's stage kinds by stage name ([_readWork]); a stage
+  /// it has not got yet goes by its name.
+  Map<String, StageKind> _kinds = const {};
+
+  StageKind _kindOf(String stage) => _kinds[stage] ?? defaultStageKind(stage);
+
+  /// Reads the picked work's stage kinds — and, just picked ([scenes]),
+  /// whether it counts its cuts by scene.
+  Future<void> _readWork({bool scenes = false}) async {
+    final w = _work?.value;
+    final r = widget.reader;
+    if (w == null || r == null) return;
+    final (uses, stages, kinds) = await (
+      r.workUsesScenes(w),
+      r.stages(w),
+      r.stageKinds(w),
+    ).wait;
+    if (!mounted || _work?.value != w) return;
+    setState(() {
+      if (scenes) _setScenes(uses);
+      _kinds = {for (final st in stages) st.name: ?kinds[st.id]};
+    });
+  }
 
   /// The checked stages that take cuts.
   List<String> get _cutStages => [
@@ -739,7 +754,7 @@ class _RegisterViewState extends State<RegisterView> {
   Widget? _sceneSwitch(BuildContext context) {
     final w = _work;
     final write = widget.onWrite;
-    if (w == null || widget.usesScenes == null) return null;
+    if (w == null || widget.reader == null) return null;
     return Align(
       alignment: Alignment.centerRight,
       child: IconButton(

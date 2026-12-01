@@ -213,10 +213,8 @@ class FilterButton extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
       child: Text(text, style: TextStyle(fontSize: 11, color: c.muted)),
     );
-    return PopupMenuButton<_Choice>(
+    return AppMenu<_Choice>(
       key: const Key('filter-button'),
-      tooltip: '',
-      popUpAnimationStyle: instant,
       menuPadding: const EdgeInsets.symmetric(vertical: 4),
       constraints: const BoxConstraints(minWidth: 150, maxWidth: 220),
       onSelected: (c) => onChanged(switch (c) {

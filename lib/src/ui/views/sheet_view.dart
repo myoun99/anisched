@@ -302,10 +302,8 @@ class _SheetViewState extends State<SheetView> {
     final works = <int, String>{
       for (final p in widget.parts) p.workId: p.workTitle,
     };
-    return PopupMenuButton<int?>(
+    return AppMenu<int?>(
       key: const Key('work-menu'),
-      tooltip: '',
-      popUpAnimationStyle: instant,
       onSelected: (w) => setState(() => _work = w),
       itemBuilder: (_) => [
         PopupMenuItem(child: Text(S.allTitles.t)),
