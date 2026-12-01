@@ -1,0 +1,369 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/dart_sources.dart';
+import '../support/source_ledger.dart';
+import 'one_place_test.dart' as ui show rules;
+
+/// One law, one place — the data side (CLAUDE.md 「고치는 방식」; the
+/// views' rules are in `one_place_test.dart`). Each rule reads the
+/// sources under `lib/` for the thing done by hand outside its [home];
+/// what is still there is owed in its ledger with a reason, and a ledger
+/// only shrinks.
+typedef Rule = ({
+  String name,
+  RegExp by,
+  // The files the rule reads (null: all of `lib/`).
+  RegExp? within,
+  Set<String> home,
+  Map<String, Owed> owed,
+  // A line that breaks the rule, and the file it is planted in: the
+  // check must catch it.
+  String planted,
+  String plantedIn,
+});
+
+/// Everything but the views.
+final _data = RegExp('^src/(core|models|services|controllers|platform)/');
+
+const _migrations =
+    'Migrations v16 and v20 keep the reading rule as it was when they '
+    'ran: a migration never calls today\'s code';
+
+final rules = <Rule>[
+  (
+    name:
+        'a number\'s leading zeros are read in one place (storedNumber; '
+        'naturalSortKey for labels)',
+    by: RegExp(r'\^0[+*]'),
+    within: null,
+    home: {'src/models/number_style.dart', 'src/models/catalogue.dart'},
+    owed: {'src/services/schema.dart': (4, _migrations)},
+    planted: "final v = typed.replaceFirst(RegExp('^0+'), '');",
+    plantedIn: 'src/ui/new_view.dart',
+  ),
+  (
+    name:
+        'a typed value is upper-cased in one place (storedNumber, '
+        'storedScene)',
+    by: RegExp(r'\.toUpperCase\(\)'),
+    within: _data,
+    home: {'src/models/number_style.dart'},
+    owed: {'src/services/schema.dart': (2, _migrations)},
+    planted: 'final scene = typed.trim().toUpperCase();',
+    plantedIn: 'src/controllers/new_rule.dart',
+  ),
+  (
+    name:
+        'a working day begins in one place (workDayStart · workDayOf · '
+        'dayRange)',
+    by: RegExp(r'Duration\(\s*minutes:\s*[\w.]*[dD]ayStart\w*\s*\)'),
+    within: null,
+    home: {'src/models/catalogue.dart'},
+    owed: {},
+    planted: 'final from = day.add(Duration(minutes: dayStartMinutes));',
+    plantedIn: 'src/services/new_read.dart',
+  ),
+  (
+    name: 'a stored colour is checked in one place (the store\'s _opaque)',
+    by: RegExp(r'[<>]=?\s*0xFF(000000|FFFFFF)\b'),
+    within: null,
+    home: {'src/services/catalogue_store.dart'},
+    owed: {},
+    planted: 'if (argb < 0xFF000000) throw ArgumentError.value(argb);',
+    plantedIn: 'src/ui/new_view.dart',
+  ),
+  (
+    name:
+        'tasks are made in one place (register · registerItems, on the '
+        'store\'s addTask)',
+    by: RegExp(
+      r'INSERT INTO tasks\b|\.addTask\(|\baddTasksForPart\('
+      r'|\baddTasksForStages\(',
+    ),
+    within: null,
+    home: {
+      'src/services/catalogue_store.dart',
+      'src/controllers/registration.dart',
+    },
+    owed: {
+      'src/services/sample_data.dart': (
+        2,
+        'The example catalogue: tasks in given states and deadlines, laid '
+            'down as data, not registered by the user',
+      ),
+    },
+    planted: 'store.addTask(stage, cutId: cut);',
+    plantedIn: 'src/ui/new_view.dart',
+  ),
+  (
+    // `this.end.isBefore(this.start)` is a bar checking itself.
+    name: 'whether two bars share days is decided in one place (layoutLanes)',
+    by: RegExp(
+      r'\.end\.isBefore\(\s*(?!this\.)\w+(\.\w+)*\.start\s*\)'
+      r'|\.start\.isAfter\(\s*(?!this\.)\w+(\.\w+)*\.end\s*\)',
+    ),
+    within: null,
+    home: {'src/models/lanes.dart'},
+    owed: {},
+    planted: 'final clash = !a.end.isBefore(b.start);',
+    plantedIn: 'src/ui/new_view.dart',
+  ),
+];
+
+/// Files of the data side holding words of a language: none are screen
+/// words (those live in the views' table) — each is named with what its
+/// words are.
+const wordsInData = {
+  'src/models/catalogue.dart':
+      'The stage names a new document is seeded with, kept in the '
+      'document from then on (the user renames them)',
+  'src/models/holidays.dart':
+      'Public holidays by their own names, per country: data of the '
+      'calendar, shown as it is',
+  'src/models/stage_names.dart':
+      'Reading a stage name the user typed (작업/검수자): the words are '
+      'what is matched, not shown',
+  'src/services/sample_data.dart':
+      'The example catalogue\'s titles and names: a document\'s content, '
+      'as a user would have typed it',
+  'src/services/schema.dart':
+      'Seeds and renames written by past migrations, frozen as they '
+      'ran',
+};
+
+/// The store's public reads with no counterpart on the reader. The
+/// views read through the reader (off the main isolate where there is
+/// one); a read is here because nothing outside asks for it, a write
+/// asks for it inside its own transaction, or it is a debt.
+const readsNotOnReader = {
+  // Debts: read on the store by the shell, on the main isolate.
+  'restDays':
+      'Debt: the shell reads the days off on the store while reloading; '
+      'to move behind the reader',
+  'deletionSummary':
+      'Debt: the delete confirmation counts on the store; to move behind '
+      'the reader',
+  'stageKinds':
+      'Debt: the register screen reads a work\'s stage kinds on the store; '
+      'to move behind the reader',
+  'stages':
+      'Debt in the shell (register screen); also read by register inside '
+      'its own write, which stays',
+  'taskRows':
+      'Debt: the shell reads every row for the selection tool on the '
+      'store; to move behind the reader',
+  'workUsesScenes':
+      'Debt: handed to the register screen as a call on the store; to '
+      'move behind the reader',
+  // Not debts.
+  'revision':
+      'total_changes() of the writing connection: the reader\'s own '
+      'connection counts differently, so it cannot answer',
+  'cutKey': 'Read by register and the unit actions inside their own write',
+  'sceneKey': 'Read by register and the unit actions inside their own write',
+  'cutStageNames':
+      'Read by the registration preview and register on the store they '
+      'then write to',
+  'items': 'Read by registerItems inside its own write, to reuse an item',
+  'placesHeld': 'The cheap check before a date write; public for its test only',
+  'defaultPresetId': 'Asked by the store\'s own createWork and by tests',
+  'presetStages': 'Asked by the store\'s own writes and by tests only',
+  'presets': 'No view lists stage presets yet; the store and tests only',
+  'roleStageIds': 'Asked by the store\'s own applyRole and by tests only',
+  'cutNumberFor': 'Asked by the store\'s own cut writes and by tests only',
+  'episodeNumberFor':
+      'Asked by the store\'s own episode writes and by tests only',
+  'dueFor': 'No view asks: the rows carry their deadline; tests only',
+  'payFor': 'No view asks: the rows carry their pay; tests only',
+  'paceOf': 'No view asks: the board carries every pace; tests only',
+  'usualPaces': 'No view asks: the board carries the paces; tests only',
+  'recentPerDay': 'Asked by the store\'s own signals and by tests only',
+  'workDefaultRateUnit':
+      'Asked by the store\'s own rate writes and by tests only',
+  'inUse': 'The pickers\' rows carry it; asked by the store and tests only',
+};
+
+/// Names that begin a write: what such a member answers (an id, the
+/// rows it made) is not a read.
+final _writes = RegExp(
+  '^(add|create|set|remove|delete|rename|clear|move|pin|unpin|archive'
+  '|restore|extend|edit|update|request|hold|apply|hand|undo|register'
+  r'|batch|link|unlink|renumber|follow)(?=[A-Z]|$)',
+);
+
+/// The public members of class [name] in [code] (comments blanked):
+/// each with the text before its name — its return type.
+Map<String, String> publicMembers(String code, String name) {
+  final from = code.indexOf(RegExp('class $name\\b'));
+  if (from < 0) return const {};
+  final body = code.substring(from, code.indexOf('\n}\n', from));
+  final member = RegExp(
+    r'^  (?!static\b|final\b|const\b|late\b|var\b|@|factory\b)'
+    r'(?:([A-Za-z(][^\n=;]*?)\s+)?(?:get\s+)?([a-z]\w*)\s*(?=[(<]|=>|\{)',
+    multiLine: true,
+  );
+  final out = <String, String>{};
+  for (final m in member.allMatches(body)) {
+    final member = m[2]!;
+    if (member.startsWith('_')) continue;
+    // A name on a line of its own: the type is the line before.
+    final type =
+        m[1] ?? body.substring(0, m.start).trimRight().split('\n').last.trim();
+    out.putIfAbsent(member, () => type);
+  }
+  return out;
+}
+
+/// The store's reads the reader has no member for.
+Set<String> readsMissing(String store, String reader) {
+  final asked = publicMembers(reader, 'CatalogueReader').keys.toSet();
+  return {
+    for (final MapEntry(key: name, value: type) in publicMembers(
+      store,
+      'CatalogueStore',
+    ).entries)
+      if (!type.startsWith('void') &&
+          !_writes.hasMatch(name) &&
+          !asked.contains(name))
+        name,
+  };
+}
+
+Map<String, String> _in(Map<String, String> sources, RegExp? within) => {
+  for (final e in sources.entries)
+    if (within == null || within.hasMatch(e.key)) e.key: e.value,
+};
+
+void main() {
+  final sources = dartSources('lib');
+
+  /// A tree with one file, [code] in it four times: three written about
+  /// (comments), one done.
+  Map<String, String> plantedTree(String file, String code) {
+    final root = Directory.systemTemp.createTempSync('data_one_place');
+    addTearDown(() => root.deleteSync(recursive: true));
+    File('${root.path}/$file')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('''
+// $code — written about, not done
+/// $code
+const a = 1; /* $code */
+void f(dynamic a, dynamic b, dynamic day, dynamic typed, dynamic store) {
+  $code
+}
+''');
+    return dartSources(root.path);
+  }
+
+  for (final rule in rules) {
+    test(rule.name, () {
+      expectCountsMatchLedger(
+        countIn(_in(sources, rule.within), rule.by, home: rule.home),
+        rule.owed,
+        rule: rule.name,
+      );
+      for (final file in rule.home) {
+        expect(sources, contains(file), reason: 'the home is gone: $file');
+        expect(
+          rule.by.hasMatch(sources[file]!),
+          isTrue,
+          reason: 'the home no longer does it: $file — is the pattern stale?',
+        );
+      }
+    });
+
+    test('${rule.name} — a planted one is caught', () {
+      final found = countIn(
+        _in(plantedTree(rule.plantedIn, rule.planted), rule.within),
+        rule.by,
+        home: rule.home,
+      );
+      expect(found, {rule.plantedIn: 1});
+      expect(
+        () => expectCountsMatchLedger(found, rule.owed, rule: rule.name),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+  }
+
+  group('words of a language on the data side are the document\'s, each '
+      'file named', () {
+    // The views' rule knows a word of a language when it sees one.
+    final words = ui.rules.singleWhere((r) => r.name.contains('screen words'));
+    Set<String> withWords(Map<String, String> tree) =>
+        countIn(_in(tree, _data), words.by).keys.toSet();
+
+    test('the files', () {
+      expectSetMatchesLedger(
+        withWords(sources),
+        wordsInData,
+        rule: 'words of a language on the data side',
+      );
+      // The views' rule leaves exactly these to this one.
+      expect(
+        words.home.where(_data.hasMatch).toSet(),
+        wordsInData.keys.toSet(),
+      );
+    });
+
+    test('a planted one is caught', () {
+      final found = withWords(
+        plantedTree('src/models/new_model.dart', "final label = '저장';"),
+      );
+      expect(found, {'src/models/new_model.dart'});
+      expect(
+        () => expectSetMatchesLedger(found, wordsInData, rule: 'words'),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+  });
+
+  group('every read of the store has its reader, or says why not', () {
+    test('the reads', () {
+      final store = sources['src/services/catalogue_store.dart']!;
+      final reader = sources['src/services/catalogue_reader.dart']!;
+      // The reading finds the classes (a rename would empty it).
+      expect(publicMembers(store, 'CatalogueStore').length, greaterThan(120));
+      expect(publicMembers(reader, 'CatalogueReader').length, greaterThan(30));
+      expectSetMatchesLedger(
+        readsMissing(store, reader),
+        readsNotOnReader,
+        rule: 'a read of the store without a reader',
+      );
+    });
+
+    test('a planted one is caught; a write and a read with its reader are '
+        'not', () {
+      const store = '''
+class CatalogueStore {
+  final int db = 0;
+  List<int> newRead({int? workId}) => const [];
+  ({int id, String label})
+  newRecordRead(int id) {
+    return (id: id, label: '');
+  }
+  bool get newFlag => true;
+  List<int> works() => const [];
+  int addThing(String name) => 1;
+  void setThing(int id) {}
+  List<int> _private() => const [];
+  static int helper() => 0;
+}
+''';
+      const reader = '''
+abstract class CatalogueReader {
+  Future<List<int>> works();
+  void close();
+}
+''';
+      final found = readsMissing(store, reader);
+      expect(found, {'newRead', 'newRecordRead', 'newFlag'});
+      expect(
+        () => expectSetMatchesLedger(found, readsNotOnReader, rule: 'reads'),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+  });
+}

@@ -1527,16 +1527,8 @@ LEFT JOIN clients c ON c.id = w.client_id;'''))
     bool tree = false,
   }) {
     final dayStart = settings.dayStartMinutes;
-    final start = DateTime(
-      from.year,
-      from.month,
-      from.day,
-    ).add(Duration(minutes: dayStart));
-    final end = DateTime(
-      to.year,
-      to.month,
-      to.day,
-    ).add(Duration(minutes: dayStart));
+    final start = workDayStart(from, dayStart);
+    final end = workDayStart(to, dayStart);
     final taskIds = {for (final f in facts) f.taskId};
     final intervals = [
       for (final r in db.select(
@@ -1578,7 +1570,7 @@ LEFT JOIN clients c ON c.id = w.client_id;'''))
       for (var i = 0; i < 7; i++)
         DateTime(first.year, first.month, first.day + i),
     ];
-    DateTime startOf(DateTime d) => d.add(Duration(minutes: dayStart));
+    DateTime startOf(DateTime d) => workDayStart(d, dayStart);
     final from = startOf(days.first);
     final to = startOf(
       DateTime(days.last.year, days.last.month, days.last.day + 1),
@@ -1695,7 +1687,6 @@ ORDER BY i.started_at, i.id;''',
     from = DateTime(from.year, from.month, from.day);
     to = DateTime(to.year, to.month, to.day);
     final dayStart = settings.dayStartMinutes;
-    final shift = Duration(minutes: dayStart);
     // What each day is, by the charts' rule: off > holiday > rest weekday.
     final rest = settings.restWeekdays;
     final off = {
@@ -1746,8 +1737,8 @@ ORDER BY i.started_at, i.id;''',
     }
 
     for (final s in _stretches(
-      from.add(shift),
-      to.add(shift),
+      workDayStart(from, dayStart),
+      workDayStart(to, dayStart),
       clientId: clientId,
       workId: workId,
     )) {
@@ -3201,11 +3192,14 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     days ??= settings.recentPaceDays;
     final now = clock();
     final today = dayRange(now, settings.dayStartMinutes);
-    final from = DateTime(
-      today.start.year,
-      today.start.month,
-      today.start.day - (days - 1),
-    ).add(Duration(minutes: settings.dayStartMinutes));
+    final from = workDayStart(
+      DateTime(
+        today.start.year,
+        today.start.month,
+        today.start.day - (days - 1),
+      ),
+      settings.dayStartMinutes,
+    );
     final workDays = workDaysBetween(
       from,
       today.start,
