@@ -241,4 +241,42 @@ void main() {
     expect(bin(2).onPressed, isNull);
     expect(bin(1).onPressed, isNotNull);
   });
+
+  testWidgets('roles put in order by dragging their lines', (t) async {
+    t.view.physicalSize = const Size(1280, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = sampleCatalogue(now);
+    final before = [for (final r in store.roles()) r.id];
+    expect(before.length, greaterThan(2));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.settings,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final grip = find.byKey(Key('roles-grip-${before.first}'));
+    await t.ensureVisible(grip);
+    await t.pumpAndSettle();
+    final from = t.getCenter(grip);
+    final to = t.getCenter(find.byKey(Key('roles-grip-${before[2]}')));
+    final g = await t.startGesture(from);
+    await t.pump(const Duration(milliseconds: 50));
+    for (var i = 1; i <= 8; i++) {
+      await g.moveTo(from + (to - from) * (i / 8) + const Offset(0, 10));
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await g.up();
+    await t.pumpAndSettle();
+    expect(
+      [for (final r in store.roles()) r.id],
+      [before[1], before[2], before[0], ...before.skip(3)],
+    );
+  });
 }
