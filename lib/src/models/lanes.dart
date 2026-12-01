@@ -24,6 +24,11 @@ class Span {
   final DateTime end;
 }
 
+/// The lane of a bar pinned to the overflow rows (유저 2026-12-01: a bar
+/// adjusted onto another goes there and stays until dragged back) — past
+/// any lane count, so adding lanes never turns it into a lane's bar.
+const overflowPin = 1 << 30;
+
 DateTime _date(DateTime t) {
   final l = t.isUtc ? t.toLocal() : t;
   return DateTime.utc(l.year, l.month, l.day);
@@ -37,15 +42,10 @@ class LaneLayout {
     required this.lanes,
     required this.busyDays,
     this.pinned = const {},
-    this.overlapping = const {},
   });
 
-  /// Bars the user pinned to a lane.
+  /// Bars the user pinned to a lane (or to the overflow rows).
   final Set<String> pinned;
-
-  /// Pinned bars that overlap another bar in their lane — kept there all
-  /// the same (a bar never moves by itself); the view marks them.
-  final Set<String> overlapping;
 
   /// The bars laid out, in placement order.
   final List<Span> spans;
@@ -67,9 +67,7 @@ class LaneLayout {
     if (lanes != o.lanes ||
         spans.length != o.spans.length ||
         pinned.length != o.pinned.length ||
-        overlapping.length != o.overlapping.length ||
-        !pinned.containsAll(o.pinned) ||
-        !overlapping.containsAll(o.overlapping)) {
+        !pinned.containsAll(o.pinned)) {
       return false;
     }
     for (var i = 0; i < spans.length; i++) {
@@ -120,10 +118,12 @@ class LaneLayout {
 /// views keep no copy):
 ///
 /// 1. Bars in [pinned] (key → lane: dragged there, or held where they
-///    were placed) go to their lane first and stay there even when they
-///    overlap another pinned bar ([LaneLayout.overlapping] — 유저
-///    2026-11-28: a bar never moves by itself). Only a pin past the lane
-///    count overflows.
+///    were placed) go to their lane first. Two bars never share days in
+///    a lane (유저 2026-12-01: no splitting the lane): a pinned bar that
+///    would overlap one already there overflows instead — the bars in
+///    [moved] (the ones just adjusted) give way to the others, and
+///    otherwise the later start gives way to the earlier. A pin past
+///    the lane count ([overflowPin]) overflows.
 /// 2. The rest, earliest start first (longer first, then key, on ties),
 ///    go into the first lane with room — no bar there overlapping it.
 ///    Without pins this is "after the lane's last bar ends".
@@ -135,6 +135,7 @@ LaneLayout layoutLanes(
   List<Span> spans,
   int lanes, {
   Map<String, int> pinned = const {},
+  Set<String> moved = const {},
 }) {
   if (lanes < 1) throw ArgumentError.value(lanes, 'lanes');
   int byStart(Span a, Span b) {
@@ -168,22 +169,17 @@ LaneLayout layoutLanes(
     put(s, lane);
   }
 
-  final pins = [
-    for (final s in spans)
-      if (pinned.containsKey(s.key)) s,
-  ]..sort(byStart);
-  final overlapping = <String>{};
+  final pins =
+      [
+        for (final s in spans)
+          if (pinned.containsKey(s.key)) s,
+      ]..sort((a, b) {
+        final am = moved.contains(a.key);
+        return am == moved.contains(b.key) ? byStart(a, b) : (am ? 1 : -1);
+      });
   for (final s in pins) {
     final lane = pinned[s.key]!;
-    if (lane >= 0 && lane < lanes) {
-      if (!fits(lane, s)) {
-        overlapping.add(s.key);
-        for (final o in rows[lane]) {
-          if (!(o.end.isBefore(s.start) || o.start.isAfter(s.end))) {
-            overlapping.add(o.key);
-          }
-        }
-      }
+    if (lane >= 0 && lane < lanes && fits(lane, s)) {
       put(s, lane);
     } else {
       overflowPut(s);
@@ -232,7 +228,6 @@ LaneLayout layoutLanes(
     lanes: lanes,
     busyDays: busy,
     pinned: {for (final s in pins) s.key},
-    overlapping: overlapping,
   );
 }
 

@@ -635,7 +635,7 @@ ORDER BY sort_key, id;''')) {
   /// Removes the part's deadline for a stage, every revision; its cuts
   /// keep their own.
   void clearPartDue(int partId, int stageId) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDates(_workOfStage, [stageId]);
     _deleteRevisions(DueTarget.part(partId, stageId));
     db.execute(
       'DELETE FROM part_stage_dues WHERE part_id = ? AND stage_id = ?;',
@@ -672,7 +672,7 @@ ORDER BY sort_key, id;''')) {
   /// A new revision of [target]'s deadline (the deadline was extended);
   /// it becomes the deadline in force. Answers its number.
   int extendDue(DueTarget target, DateTime dueAt) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDue(target);
     final (where, args) = _dueWhere(target);
     final next =
         db
@@ -696,7 +696,7 @@ ORDER BY sort_key, id;''')) {
   /// [StateError] when there is no such revision.
   void editDueRevision(DueTarget target, int revision, DateTime dueAt) =>
       _transaction(() {
-        _holdBeforeDates();
+        _holdBeforeDue(target);
         final (where, args) = _dueWhere(target);
         db.execute(
           'UPDATE due_revisions SET due_at = ? WHERE $where AND revision = ?;',
@@ -711,7 +711,7 @@ ORDER BY sort_key, id;''')) {
   /// Drops revision [revision]; later ones move down a number. Removing
   /// the only one removes the deadline.
   void removeDueRevision(DueTarget target, int revision) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDue(target);
     final (where, args) = _dueWhere(target);
     db.execute('DELETE FROM due_revisions WHERE $where AND revision = ?;', [
       ...args,
@@ -1934,7 +1934,7 @@ ORDER BY i.started_at;''',
   /// [archive] does for one. [restoreTasks] brings them back. Other units
   /// keep their lanes and order.
   void archiveTasks(Iterable<int> ids) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDates(_worksOfTasks, [_idList(ids)]);
     db.execute(
       'UPDATE tasks SET archived_at = ? WHERE archived_at IS NULL '
       'AND id $_inJson;',
@@ -1945,7 +1945,7 @@ ORDER BY i.started_at;''',
   /// Brings archived tasks [ids] back, all or none. Throws [StateError]
   /// when a live task now holds the same cut × stage.
   void restoreTasks(Iterable<int> ids) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDates(_worksOfTasks, [_idList(ids)]);
     try {
       db.execute('UPDATE tasks SET archived_at = NULL WHERE id $_inJson;', [
         _idList(ids),
@@ -1988,7 +1988,7 @@ ORDER BY i.started_at;''',
   void deleteTasks(Iterable<int> ids) => _transaction(() {
     final plan = _DeletionPlan.of(db, _idList(ids));
     if (plan.taskIds.isEmpty) return;
-    _holdBeforeDates();
+    _holdBeforeDates(_worksOfTasks, [_idList(ids)]);
     if (plan.taskIds.contains(settings.timerTargetId)) {
       settings.timerTargetId = null;
     }
@@ -2106,7 +2106,7 @@ ORDER BY i.started_at;''',
   /// [StateError] when it has one.
   void deletePart(int id) => _transaction(() {
     _checkUnused(CatalogueKind.part, id);
-    _holdBeforeDates();
+    _holdBeforeDates(_workOfPart, [id]);
     _deletePart(id);
   });
 
@@ -2917,9 +2917,16 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     List<PartGroup> groups,
     CalendarBasis basis,
   ) {
+    final l = _laid(groups, basis);
+    return (layout: l.layout, unplaced: l.unplaced);
+  }
+
+  /// The calendar's bars on [basis] dates, each with its work, and the
+  /// open cards with no bar (missing an end).
+  _Bars _bars(List<PartGroup> groups, CalendarBasis basis) {
     final spans = <Span>[];
     final unplaced = <String>[];
-    final spanPins = <String, int>{};
+    final works = <String, int>{};
     for (final g in groups) {
       if (!g.status.isOpen) continue;
       // The work plan's spans (유저 2026-11-29): a bar each.
@@ -2929,7 +2936,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
       if (plan.isNotEmpty) {
         for (final p in plan) {
           spans.add(Span(p.key, p.start, p.end, group: g.key));
-          if (p.lane != null) spanPins[p.key] = p.lane!;
+          works[p.key] = g.workId;
         }
         continue;
       }
@@ -2944,20 +2951,48 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         unplaced.add(g.key);
       } else {
         spans.add(Span(g.key, start, end));
+        works[g.key] = g.workId;
       }
     }
+    return (spans: spans, unplaced: unplaced, works: works);
+  }
+
+  /// Every pinned bar's lane: the cards' and the plan spans'.
+  Map<String, int> _pins() => {
+    for (final r in db.select('SELECT group_key, lane FROM lane_pins;'))
+      r['group_key'] as String: r['lane'] as int,
+    for (final r in db.select(
+      'SELECT id, lane FROM plan_spans WHERE lane IS NOT NULL;',
+    ))
+      'span:${r['id']}': r['lane'] as int,
+  };
+
+  /// [_layout] with the pins it used.
+  ({LaneLayout layout, List<String> unplaced, Map<String, int> pins}) _laid(
+    List<PartGroup> groups,
+    CalendarBasis basis,
+  ) {
+    final bars = _bars(groups, basis);
+    final pins = _pins();
     return (
-      layout: layoutLanes(
-        spans,
-        settings.parallelLanes,
-        pinned: {
-          for (final r in db.select('SELECT group_key, lane FROM lane_pins;'))
-            r['group_key'] as String: r['lane'] as int,
-          ...spanPins,
-        },
-      ),
-      unplaced: unplaced,
+      layout: layoutLanes(bars.spans, settings.parallelLanes, pinned: pins),
+      unplaced: bars.unplaced,
+      pins: pins,
     );
+  }
+
+  /// Bars never share days in a lane (유저 2026-12-01): a bar of [spans]
+  /// pinned to a lane where it would overlap another is pinned to the
+  /// overflow rows instead, and stays there until the user drags it back
+  /// — of the two, the one in [moved] (just adjusted or dropped), else
+  /// the one that starts later (see [layoutLanes]).
+  void _settleLanes(List<Span> spans, {Set<String> moved = const {}}) {
+    final pins = _pins();
+    final lanes = settings.parallelLanes;
+    final layout = layoutLanes(spans, lanes, pinned: pins, moved: moved);
+    for (final key in layout.overflow) {
+      if ((pins[key] ?? lanes) < lanes) _writePin(key, overflowPin);
+    }
   }
 
   /// Keeps everything where it is now (유저 2026-11-28: lines and row order
@@ -2969,11 +3004,14 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// (or the end of the list) the first time they show, and are held from
   /// then on. [clearLanePins] and [clearGroupOrder] — the 「자동 정렬」
   /// buttons — let everything be placed afresh.
-  void holdPlaces() => _transaction(() {
-    final groups = partGroups();
+  void holdPlaces() => _transaction(() => _hold(partGroups()));
+
+  void _hold(List<PartGroup> groups) {
     final layout = _layout(groups, CalendarBasis.work).layout;
-    for (final MapEntry(key: key, value: lane) in layout.laneOf.entries) {
+    for (final MapEntry(key: key, value: shown) in layout.laneOf.entries) {
       if (layout.pinned.contains(key)) continue;
+      // A bar on the overflow rows is held there, whatever the lane count.
+      final lane = shown >= layout.lanes ? overflowPin : shown;
       if (_spanId(key) case final id?) {
         db.execute(
           'UPDATE plan_spans SET lane = ? WHERE id = ? AND lane IS NULL;',
@@ -3004,17 +3042,31 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         [g.key, next++],
       );
     }
-  });
+  }
 
   /// A plan span's id from its bar's key (`span:<id>`), else null.
   static int? _spanId(String key) =>
       key.startsWith('span:') ? int.tryParse(key.substring(5)) : null;
 
   /// Pins a calendar bar ([Span.key]: a card's, or a plan span's) to
-  /// [lane], as after a drag between lanes. The layout keeps it there
-  /// unless it overlaps another pinned bar or the lane is past the lane
-  /// count — then it overflows.
-  void pinLane(String key, int lane) {
+  /// [lane], as after a drag between lanes; a lane past the lane count is
+  /// the overflow rows ([overflowPin]). Dropped where it would overlap a
+  /// bar of that lane, it goes to the overflow rows instead (유저
+  /// 2026-12-01: bars never share days in a lane).
+  void pinLane(String key, int lane) => _transaction(() {
+    final stamp = revision;
+    final inLanes = lane < settings.parallelLanes;
+    _writePin(key, inLanes ? lane : overflowPin);
+    if (!inLanes) return;
+    final kept = _barsSettled;
+    final bars = kept != null && kept.revision == stamp
+        ? kept.bars
+        : _bars(partGroups(), CalendarBasis.work);
+    _settleLanes(bars.spans, moved: {key});
+    _barsSettled = (revision: revision, bars: bars);
+  });
+
+  void _writePin(String key, int lane) {
     if (_spanId(key) case final id?) return _moveSpanToLane(id, lane);
     db.execute(
       'INSERT INTO lane_pins (group_key, lane) VALUES (?, ?) '
@@ -3043,6 +3095,17 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
 
   /// Adds a lane at the end; answers its index.
   int addLane({String? name}) => _transaction(() {
+    // Bars held past the lanes stay on the overflow rows.
+    final count = settings.parallelLanes;
+    db
+      ..execute('UPDATE lane_pins SET lane = ? WHERE lane >= ?;', [
+        overflowPin,
+        count,
+      ])
+      ..execute('UPDATE plan_spans SET lane = ? WHERE lane >= ?;', [
+        overflowPin,
+        count,
+      ]);
     final names = [...settings.laneNames, _blank(name)];
     settings
       ..parallelLanes = names.length
@@ -3058,11 +3121,15 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     if (names.length == 1) throw StateError('The last lane cannot go.');
     db
       ..execute('DELETE FROM lane_pins WHERE lane = ?;', [index])
-      ..execute('UPDATE lane_pins SET lane = lane - 1 WHERE lane > ?;', [index])
+      ..execute(
+        'UPDATE lane_pins SET lane = lane - 1 WHERE lane > ? AND lane < ?;',
+        [index, overflowPin],
+      )
       ..execute('UPDATE plan_spans SET lane = NULL WHERE lane = ?;', [index])
-      ..execute('UPDATE plan_spans SET lane = lane - 1 WHERE lane > ?;', [
-        index,
-      ]);
+      ..execute(
+        'UPDATE plan_spans SET lane = lane - 1 WHERE lane > ? AND lane < ?;',
+        [index, overflowPin],
+      );
     names.removeAt(index);
     settings
       ..parallelLanes = names.length
@@ -3585,7 +3652,7 @@ GROUP BY s.name;''',
   /// Like [setPartDue]: corrects the revision in force; null removes the
   /// task's own deadline, every revision.
   void setTaskDue(int taskId, DateTime? dueAt) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDates(_workOfTask, [taskId]);
     final target = DueTarget.task(taskId);
     if (dueAt == null) {
       _deleteRevisions(target);
@@ -3600,7 +3667,7 @@ GROUP BY s.name;''',
       _transaction(() => _setPartKickoff(partId, stageId, kickoffAt));
 
   void _setPartKickoff(int partId, int stageId, DateTime? kickoffAt) {
-    _holdBeforeDates();
+    _holdBeforeDates(_workOfStage, [stageId]);
     if (kickoffAt == null) {
       db.execute(
         'DELETE FROM part_stage_kickoffs WHERE part_id = ? AND stage_id = ?;',
@@ -3618,7 +3685,7 @@ GROUP BY s.name;''',
 
   /// Sets or clears one task's own kickoff (a cut's override).
   void setTaskKickoff(int taskId, DateTime? kickoffAt) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDates(_workOfTask, [taskId]);
     db.execute('UPDATE tasks SET kickoff_at = ? WHERE id = ?;', [
       _ms(kickoffAt),
       taskId,
@@ -3727,7 +3794,7 @@ GROUP BY s.name;''',
     _checkSpan(start, end);
     final at = _spanPlace(card);
     return _transaction(() {
-      _holdBeforeDates();
+      _holdBeforeSpan(at);
       db.execute(
         'INSERT INTO plan_spans (part_id, episode_id, stage_id, task_id, '
         'start_at, end_at, lane) VALUES (?, ?, ?, ?, ?, ?, ?);',
@@ -3741,7 +3808,7 @@ GROUP BY s.name;''',
   void updatePlanSpan(int id, DateTime start, DateTime end) {
     _checkSpan(start, end);
     _transaction(() {
-      _holdBeforeDates();
+      _holdBeforeDates(_workOfSpan, [id]);
       db.execute(
         'UPDATE plan_spans SET start_at = ?, end_at = ? WHERE id = ?;',
         [_ms(start), _ms(end), id],
@@ -3750,7 +3817,7 @@ GROUP BY s.name;''',
   }
 
   void deletePlanSpan(int id) => _transaction(() {
-    _holdBeforeDates();
+    _holdBeforeDates(_workOfSpan, [id]);
     db.execute('DELETE FROM plan_spans WHERE id = ?;', [id]);
   });
 
@@ -3769,7 +3836,7 @@ GROUP BY s.name;''',
         : 'episode_id = ${at.episode} AND part_id IS NULL '
               'AND stage_id = ${at.stage}';
     _transaction(() {
-      _holdBeforeDates();
+      _holdBeforeSpan(at);
       final lane = db.select(
         'SELECT lane FROM plan_spans WHERE $where ORDER BY start_at, id '
         'LIMIT 1;',
@@ -4001,6 +4068,7 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
     _depth++;
     try {
       final result = body();
+      if (_depth == 1) _settleAfterDates();
       db.execute('RELEASE catalogue;');
       return result;
     } catch (_) {
@@ -4008,20 +4076,122 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
       db.execute('RELEASE catalogue;');
       rethrow;
     } finally {
-      if (--_depth == 0) _placesHeld = false;
+      if (--_depth == 0) {
+        _placesHeld = false;
+        _barsBefore = null;
+        _dateWorks = {};
+      }
     }
   }
 
   int _depth = 0;
   bool _placesHeld = false;
 
+  /// The calendar's bars before this transaction's first date write, and
+  /// those of the last settled state with its [revision] — the next write
+  /// starts from them when nothing was written between.
+  _Bars? _barsBefore;
+  ({int revision, _Bars bars})? _barsSettled;
+
+  /// The works whose dates this transaction changes; null once a write
+  /// could not say (then every bar is read again).
+  Set<int>? _dateWorks = {};
+
   /// Before a date changes: [holdPlaces], once per outermost transaction —
-  /// unless everything is held already ([_placesHeldAlready]).
-  void _holdBeforeDates() {
+  /// unless everything is held already ([_placesHeldAlready]) — and the
+  /// bars as they are, for [_settleAfterDates]. [works] is an SQL query
+  /// (with [args]) for the works whose dates the write changes.
+  void _holdBeforeDates([String? works, List<Object?> args = const []]) {
+    _dateWorks = works == null
+        ? null
+        : (_dateWorks?..addAll([
+            for (final r in db.select(works, args))
+              if (r.values.first case final int id) id,
+          ]));
     if (_placesHeld) return;
     _placesHeld = true;
-    if (!placesHeld) holdPlaces();
+    final kept = _barsSettled;
+    var bars = kept != null && kept.revision == revision ? kept.bars : null;
+    if (!placesHeld) {
+      final groups = partGroups();
+      _hold(groups);
+      bars = _bars(groups, CalendarBasis.work);
+    } else if (bars != null) {
+      _barsBefore = bars;
+      return;
+    }
+    bars ??= _bars(partGroups(), CalendarBasis.work);
+    // What shows is what is kept: bars overlapping in a lane already (a
+    // document of the old rule) are settled before anything moves.
+    _settleLanes(bars.spans);
+    _barsBefore = bars;
   }
+
+  /// After the date writes of a transaction: a bar whose dates changed
+  /// and now overlaps another in its lane goes to the overflow rows
+  /// ([_settleLanes]) — part of the same write, so one undo step. Only
+  /// the works the writes named are read again.
+  void _settleAfterDates() {
+    final before = _barsBefore;
+    if (before == null) return;
+    _barsBefore = null;
+    final touched = _dateWorks;
+    late final _Bars bars;
+    if (touched == null) {
+      bars = _bars(partGroups(), CalendarBasis.work);
+    } else {
+      final spans = [
+        for (final s in before.spans)
+          if (!touched.contains(before.works[s.key])) s,
+      ];
+      final works = {
+        for (final e in before.works.entries)
+          if (!touched.contains(e.value)) e.key: e.value,
+      };
+      for (final work in touched) {
+        final again = _bars(partGroups(workId: work), CalendarBasis.work);
+        spans.addAll(again.spans);
+        works.addAll(again.works);
+      }
+      bars = (spans: spans, unplaced: const [], works: works);
+    }
+    final was = {for (final s in before.spans) s.key: (s.start, s.end)};
+    _settleLanes(
+      bars.spans,
+      moved: {
+        for (final s in bars.spans)
+          if (was[s.key] != (s.start, s.end)) s.key,
+      },
+    );
+    _barsSettled = (revision: revision, bars: bars);
+  }
+
+  // The works whose dates a write changes, for [_holdBeforeDates].
+  static const _workOfStage = 'SELECT work_id FROM work_stages WHERE id = ?;';
+  static const _workOfTask =
+      'SELECT s.work_id FROM tasks t '
+      'JOIN work_stages s ON s.id = t.stage_id WHERE t.id = ?;';
+  static const _worksOfTasks =
+      'SELECT DISTINCT s.work_id FROM tasks t '
+      'JOIN work_stages s ON s.id = t.stage_id WHERE t.id $_inJson;';
+  static const _workOfPart =
+      'SELECT e.work_id FROM parts p '
+      'JOIN episodes e ON e.id = p.episode_id WHERE p.id = ?;';
+  static const _workOfSpan =
+      'SELECT s.work_id FROM plan_spans sp '
+      'LEFT JOIN tasks t ON t.id = sp.task_id '
+      'JOIN work_stages s ON s.id = COALESCE(sp.stage_id, t.stage_id) '
+      'WHERE sp.id = ?;';
+
+  void _holdBeforeDue(DueTarget target) => target.taskId != null
+      ? _holdBeforeDates(_workOfTask, [target.taskId])
+      : _holdBeforeDates(_workOfStage, [target.stageId]);
+
+  /// Before a write to the plan of [at] (a [_spanPlace]).
+  void _holdBeforeSpan(({int? part, int? episode, int? stage, int? task}) at) =>
+      at.task != null
+      ? _holdBeforeDates(_workOfTask, [at.task])
+      : _holdBeforeDates(_workOfStage, [at.stage]);
 
   /// Whether everything is held already ([holdPlaces] would change
   /// nothing that shows): see [_placesHeldAlready].
@@ -4072,6 +4242,14 @@ SELECT NOT EXISTS (
 ) AS held;''').first['held'] ==
       1;
 }
+
+/// The calendar's bars, the work of each (bar key → work id), and the open
+/// cards with no bar.
+typedef _Bars = ({
+  List<Span> spans,
+  List<String> unplaced,
+  Map<String, int> works,
+});
 
 /// What deleting a set of tasks takes away: the tasks that exist, and the
 /// cuts, items, parts, episodes and works left empty by them — each
