@@ -264,19 +264,20 @@ Map<String, CellPlan> registrationPreview(
   required CutDraft cuts,
   required List<String> stages,
 }) {
+  final key = store.cutKeys();
   final idOf = {
     for (final c in store.cuts(episodeId))
-      _identity(c.scene, store.cutKey(c.number)): c.id,
+      _identity(c.scene, key(c.number)): c.id,
   };
   final scene = store.sceneKey(cuts.scene);
-  final twice = cuts.clashes(const {}, store.cutKey);
+  final twice = cuts.clashes(const {}, key);
   final have = store.cutStageNames(idOf.values);
   return {
     for (final c in cuts.cells)
       if (!cuts.removed.contains(c))
         c: twice.contains(c)
             ? const CellClash(twice: true)
-            : switch (idOf[_identity(scene, store.cutKey(cuts.nameOf(c)))]) {
+            : switch (idOf[_identity(scene, key(cuts.nameOf(c)))]) {
                 null => const CellNew(),
                 final id => switch ([
                   for (final s in stages)
@@ -346,14 +347,13 @@ Registered register(CatalogueStore store, RegistrationDraft d) {
   for (final id in added) {
     partOfCut[id] = partId;
   }
+  final key = store.cutKeys();
   final idOf = {
-    for (final c in store.cuts(ep))
-      _identity(c.scene, store.cutKey(c.number)): c.id,
+    for (final c in store.cuts(ep)) _identity(c.scene, key(c.number)): c.id,
   };
   final scene = store.sceneKey(d.cuts.scene);
   final cellId = {
-    for (final c in plan.keys)
-      c: idOf[_identity(scene, store.cutKey(d.cuts.nameOf(c)))],
+    for (final c in plan.keys) c: idOf[_identity(scene, key(d.cuts.nameOf(c)))],
   };
 
   final tasks = <int>[];
