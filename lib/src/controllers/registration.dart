@@ -203,10 +203,17 @@ class RegistrationDraft {
     this.kickoffAt,
     this.dueAt,
     this.schedules = const {},
+    this.rates = const {},
   });
 
   final int workId;
   final int episodeId;
+
+  /// The rate typed on a stage's line (유저 2026-12-01), by stage name:
+  /// the episode's rate for that stage (`CatalogueStore.setEpisodeRate`)
+  /// — every cut of the episode in that stage is paid by it, those
+  /// registered before too. A stage missing here keeps the rate it has.
+  final Map<String, Rate> rates;
 
   /// Free text; an existing part of that label is reused; empty or null
   /// leaves the cuts outside any part.
@@ -299,7 +306,12 @@ typedef Registered = ({List<int> tasks, List<String> skipped});
 /// already has is reused in its own part ([CellReuse]). A clashing cell
 /// ([CellClash]) is skipped and the rest saved (유저 2026-11-29); the
 /// skipped names come back for the screen to mention.
-Registered register(CatalogueStore store, RegistrationDraft d) {
+///
+/// One write: all of it or, when it throws, none.
+Registered register(CatalogueStore store, RegistrationDraft d) =>
+    store.batch(() => _register(store, d));
+
+Registered _register(CatalogueStore store, RegistrationDraft d) {
   if (d.stages.isEmpty) throw ArgumentError('No stage picked.');
   final ep = d.episodeId;
   final plan = registrationPreview(
@@ -370,6 +382,7 @@ Registered register(CatalogueStore store, RegistrationDraft d) {
       for (final p in plan.values)
         if (p is CellReuse && p.stages.contains(name)) p.cutId,
     ];
+    if (d.rates[name] case final rate?) store.setEpisodeRate(ep, stage, rate);
     final own = tasksOf[name] = <int>[];
     for (final cut in cuts) {
       final task = store.addTask(stage, cutId: cut);

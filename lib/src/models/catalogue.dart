@@ -87,7 +87,25 @@ class Rate {
     SecondsRounding.down => amount * (lengthMs ~/ 1000),
     SecondsRounding.nearest => amount * ((lengthMs + 500) ~/ 1000),
   };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Rate && other.unit == unit && other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(unit, amount);
 }
+
+/// A work's own settings, as its ⚙ shows and edits them (유저
+/// 2026-12-01): the currency of its pay, the rate unit preselected when
+/// a rate is typed, and its own seconds rounding — null follows the
+/// document's ([rounding] is the one in force either way).
+typedef WorkSettings = ({
+  String currency,
+  RateUnit defaultRateUnit,
+  SecondsRounding? ownRounding,
+  SecondsRounding rounding,
+});
 
 /// The factory stage list, as first seeded into the default stage preset.
 /// The user edits the preset; new works copy the preset, not this list.
@@ -182,7 +200,15 @@ DateTime workDayOf(DateTime t, int dayStartMinutes) {
 typedef RoleRow = ({int id, String name, String? seedKey, List<String> stages});
 
 /// A stage preset; [seedKey] as for [RoleRow] (`basic` for 기본).
-typedef PresetRow = ({int id, String name, String? seedKey, bool isDefault});
+typedef PresetRow = ({
+  int id,
+  String name,
+  String? seedKey,
+  bool isDefault,
+
+  /// Its stage names, in order.
+  List<String> stages,
+});
 
 typedef DeletionSummary = ({
   int tasks,

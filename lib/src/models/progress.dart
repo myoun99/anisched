@@ -32,6 +32,11 @@ typedef WorkRow = ({
 
   /// The work's own ARGB colour, null when none is set.
   int? color,
+
+  /// The rate unit preselected when a rate of this work is typed, and
+  /// the work's own seconds rounding — null follows the document's.
+  RateUnit defaultRateUnit,
+  SecondsRounding? rounding,
   bool inUse,
 });
 
@@ -160,6 +165,8 @@ class TaskRow {
     this.sharedHeadCutId,
     this.sharedLabel,
     this.pay,
+    this.episodeRate,
+    this.ownRate,
     this.worked = Duration.zero,
     this.ownDueRevisions = 0,
     this.partDueRevisions = 0,
@@ -267,6 +274,13 @@ class TaskRow {
 
   /// Pay including paid retakes, or null when it cannot be computed yet.
   final int? pay;
+
+  /// The rate of the task's episode for its stage (유저 2026-12-01: the
+  /// one typed when registering, and on the card), and the task's own
+  /// when it has one — [rate] is the one in force.
+  final Rate? episodeRate;
+  final Rate? ownRate;
+  Rate? get rate => ownRate ?? episodeRate;
 
   /// Timer time recorded on this task.
   final Duration worked;
@@ -386,6 +400,8 @@ class TaskRow {
           sharedHeadCutId == o.sharedHeadCutId &&
           sharedLabel == o.sharedLabel &&
           pay == o.pay &&
+          episodeRate == o.episodeRate &&
+          ownRate == o.ownRate &&
           worked == o.worked &&
           ownDueRevisions == o.ownDueRevisions &&
           partDueRevisions == o.partDueRevisions &&
@@ -646,6 +662,11 @@ class PartGroup {
 
   /// Sum of computable pay, in [currency].
   int get pay => tasks.fold(0, (a, t) => a + (t.pay ?? 0));
+
+  /// The card's rate: its episode's for the stage (every card of the
+  /// episode × stage shares it); null when none is set. A task may have
+  /// its own over it ([TaskRow.ownRate]).
+  Rate? get rate => _first.episodeRate;
 
   /// Tasks whose pay cannot be computed yet.
   int get unpriced => tasks.where((t) => t.pay == null).length;
