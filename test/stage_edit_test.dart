@@ -124,7 +124,13 @@ void main() {
       store.addItem(ep, conte, 'A파트 콘티');
       expect(() => store.deleteStage(conte), throwsStateError);
       expect(names(), containsAll(['LO', '콘티']));
+      // The screen asks the same rule before it offers delete or hide.
+      expect(store.stagesWithWork(work), {lo, conte});
+      final free = stage('원화');
+      store.deleteStage(free);
+      expect(names(), isNot(contains('원화')));
       store.archive(ArchiveKind.stage, lo);
+      expect(store.stagesWithWork(work), {lo, conte}, reason: 'hidden too');
       expect(names(), isNot(contains('LO')));
     });
   });
@@ -148,5 +154,9 @@ void main() {
     final reader = SyncCatalogueReader(store);
     expect(await reader.stages(work), store.stages(work));
     expect(await reader.stageKinds(work), store.stageKinds(work));
+    final ep = store.addEpisode(work, '1');
+    store.addTask(stage('원화'), cutId: store.addCut(ep, '1'));
+    expect(await reader.stagesWithWork(work), {stage('원화')});
+    expect(await reader.stagesWithWork(work), store.stagesWithWork(work));
   });
 }
