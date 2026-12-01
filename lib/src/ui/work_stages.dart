@@ -62,17 +62,12 @@ class _WorkStagesState extends State<_WorkStages> {
 
   Future<void> _read() async {
     final n = ++_asked;
-    final (stages, kinds, tasks) = await (
+    final (stages, kinds, used) = await (
       widget.reader.stages(widget.workId),
       widget.reader.stageKinds(widget.workId),
-      widget.reader.taskRows(
-        workId: widget.workId,
-        includeDone: true,
-        includeHandedOff: true,
-        includeArchived: true,
-      ),
+      widget.reader.stagesWithWork(widget.workId),
     ).wait;
-    _used = {for (final t in tasks) t.stageId};
+    _used = used;
     if (!mounted || n != _asked) return;
     setState(
       () => _stages = [

@@ -188,4 +188,24 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets('a stage with items but no task: ✕ says it hides', (t) async {
+    final store = await pumpRegister(t);
+    final work = store.works().firstWhere((w) => w.title == '별빛 정류장');
+    final stage = store.addStage(work.id, '설정');
+    final episode = store.episodes(work.id).first.id;
+    store.addItem(episode, stage, '리코');
+    expect(
+      store.db.select('SELECT 1 FROM tasks WHERE stage_id = ?;', [stage]),
+      isEmpty,
+    );
+    await t.tap(find.byKey(const Key('pick-work')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('work-settings-${work.id}')));
+    await t.pumpAndSettle();
+    final at = store.stages(work.id).indexWhere((s) => s.id == stage);
+    final drop = find.byKey(Key('item-work-${work.id}-$at-drop'));
+    await t.ensureVisible(drop);
+    expect(t.widget<IconButton>(drop).tooltip, '숨기기 (작업은 남음)');
+  });
 }
