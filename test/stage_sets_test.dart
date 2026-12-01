@@ -126,6 +126,63 @@ void main() {
     });
   }
 
+  testWidgets('presets in settings: a new one with stages, ★ makes it the '
+      'default, a new work takes its stages', (t) async {
+    t.view.physicalSize = const Size(412, 915);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = sampleCatalogue(now);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.settings,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('작품의 공정 목록'), findsOneWidget);
+    final basic = store.presets().single;
+    expect(
+      find.descendant(
+        of: find.byKey(Key('presets-line-${basic.id}')),
+        matching: find.text('기본'),
+      ),
+      findsOneWidget,
+      reason: 'the seeded one in the screen\'s words',
+    );
+    await t.ensureVisible(find.byKey(const Key('presets-add')));
+    await t.tap(find.byKey(const Key('presets-add')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('name-input')), '극장판');
+    await t.tap(find.byKey(const Key('name-ok')));
+    await t.pumpAndSettle();
+    final id = store.presets().firstWhere((p) => p.name == '극장판').id;
+    final line = find.byKey(Key('presets-line-$id'));
+    await t.ensureVisible(line);
+    await t.pumpAndSettle();
+    await t.tap(line);
+    await t.pumpAndSettle();
+    for (final (i, name) in ['LO', '원화'].indexed) {
+      final field = find.byKey(Key('item-presets-$id-$i-name'));
+      await t.ensureVisible(field);
+      await t.enterText(field, name);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+    }
+    expect(store.presets().firstWhere((p) => p.id == id).stages, ['LO', '원화']);
+    await t.ensureVisible(find.byKey(Key('presets-star-$id')));
+    await t.tap(find.byKey(Key('presets-star-$id')));
+    await t.pumpAndSettle();
+    expect(store.defaultPresetId(), id);
+    final w = store.createWork('새 작품');
+    expect(store.stages(w).map((s) => s.name), ['LO', '원화']);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('a kind with a default: ★ marks it, and it cannot be deleted', (
     t,
   ) async {

@@ -69,6 +69,9 @@ class SettingsView extends StatefulWidget {
 class _SettingsViewState extends State<SettingsView> {
   MonthlyTotals _totals = const {};
 
+  /// The stage presets (a work's stage list), read with the totals.
+  List<PresetRow> _presets = const [];
+
   @override
   void initState() {
     super.initState();
@@ -84,8 +87,16 @@ class _SettingsViewState extends State<SettingsView> {
   Future<void> _loadTotals() async {
     final r = widget.reader;
     if (r == null) return;
-    final t = await r.monthlyTotals(widget.now.year, widget.now.month);
-    if (mounted) setState(() => _totals = t);
+    final (t, presets) = await (
+      r.monthlyTotals(widget.now.year, widget.now.month),
+      r.presets(),
+    ).wait;
+    if (mounted) {
+      setState(() {
+        _totals = t;
+        _presets = presets;
+      });
+    }
   }
 
   void _set(void Function(CatalogueStore s) write) {
@@ -94,6 +105,8 @@ class _SettingsViewState extends State<SettingsView> {
     write(s);
     setState(() {});
     widget.onChanged?.call();
+    // The presets are this view's own read.
+    unawaited(_loadTotals());
   }
 
   @override
@@ -426,6 +439,31 @@ class _SettingsViewState extends State<SettingsView> {
       icon: Icons.account_tree_outlined,
       title: S.stage.t,
       children: [
+        StageSets(
+          key: const Key('stage-presets'),
+          id: 'presets',
+          title: S.presetLists.t,
+          sets: [
+            for (final p in _presets)
+              (
+                id: p.id,
+                name: presetText(p.name, p.seedKey),
+                stages: p.stages,
+                isDefault: p.isDefault,
+              ),
+          ],
+          writes: widget.store == null
+              ? null
+              : StageSetWrites(
+                  create: (name) => _set((s) => s.createPreset(name, const [])),
+                  rename: (id, name) => _set((s) => s.renamePreset(id, name)),
+                  setStages: (id, stages) =>
+                      _set((s) => s.setPresetStages(id, stages)),
+                  delete: (id) => _set((s) => s.deletePreset(id)),
+                  makeDefault: (id) => _set((s) => s.setDefaultPreset(id)),
+                  onUndo: widget.onUndo,
+                ),
+        ),
         StageSets(
           key: const Key('stage-roles'),
           id: 'roles',

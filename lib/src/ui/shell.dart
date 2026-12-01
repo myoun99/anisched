@@ -1183,12 +1183,19 @@ class _AppShellState extends State<AppShell> {
               }
             : null,
         onCreateWork: writable
-            ? (title, client) {
+            ? (title, client, preset) {
                 var id = 0;
-                _write((s) => id = s.createWork(title, clientId: client));
+                _write(
+                  (s) => id = s.createWork(
+                    title,
+                    clientId: client,
+                    presetId: preset,
+                  ),
+                );
                 return id;
               }
             : null,
+        onEditPresets: () => _select(AppView.settings),
         onCreateEpisode: writable
             ? (work, typed) {
                 var id = 0;
