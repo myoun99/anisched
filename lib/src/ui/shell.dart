@@ -636,7 +636,6 @@ class _AppShellState extends State<AppShell> {
         lanes: l.lanes,
         busyDays: l.busyDays,
         pinned: {...l.pinned, key},
-        overlapping: l.overlapping,
       );
     }
     _write((s) => s.pinLane(key, lane), drawn: true);

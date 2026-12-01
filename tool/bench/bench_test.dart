@@ -120,6 +120,15 @@ void main() {
       () => store.setPartDue(part, stage, now.add(Duration(days: day++))),
     );
 
+    // A date write after some other write (a status, the timer): the
+    // bars are read again to see what the changed one now meets.
+    final between =
+        db.select('SELECT id FROM tasks LIMIT 1').first['id'] as int;
+    bench('date write after another write', () {
+      store.setStatus(between, TaskStatus.inProgress);
+      store.setPartDue(part, stage, now.add(Duration(days: day++)));
+    });
+
     // ---- the same writes with the undo history recording ----
     final history = UndoHistory.attach(db);
     bench(
