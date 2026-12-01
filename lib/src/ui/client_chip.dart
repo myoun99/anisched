@@ -55,27 +55,11 @@ class ColorBand extends StatelessWidget {
 /// A name on a card-like chip, its colour a band down the chip's left
 /// edge: a client wherever one appears, a work that has a colour.
 class ColorChip extends StatelessWidget {
-  const ColorChip(
-    this.name,
-    this.color, {
-    super.key,
-    this.compact = false,
-    this.fitName = true,
-  });
+  const ColorChip(this.name, this.color, {super.key, this.fitName = true});
 
   /// A client's chip.
-  ColorChip.of(
-    ClientTag client, {
-    Key? key,
-    bool compact = false,
-    bool fitName = true,
-  }) : this(
-         client.name,
-         client.color,
-         key: key,
-         compact: compact,
-         fitName: fitName,
-       );
+  ColorChip.of(ClientTag client, {Key? key, bool fitName = true})
+    : this(client.name, client.color, key: key, fitName: fitName);
 
   final String name;
   final Color? color;
@@ -84,38 +68,9 @@ class ColorChip extends StatelessWidget {
   /// their items' natural widths.
   final bool fitName;
 
-  /// Only a square of the colour with the name's first letter (tight
-  /// places); the name shows on hover.
-  final bool compact;
-
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    if (compact) {
-      return Tooltip(
-        message: name,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: color ?? c.muted,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: SizedBox.square(
-            dimension: 20,
-            child: Center(
-              child: Text(
-                name.characters.firstOrNull ?? '',
-                style: const TextStyle(
-                  fontSize: 11,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: c.panelAlt,
