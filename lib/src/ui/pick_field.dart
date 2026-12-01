@@ -27,7 +27,11 @@ class PresetTools<T> {
     this.uncolor,
     this.onUndo,
     this.editable,
+    this.extras,
   });
+
+  /// More buttons on a line, before its rename (a preset's ★).
+  final List<Widget> Function(T value)? extras;
 
   /// Lines that take the tools; null: all (a 「none」 line takes none).
   final bool Function(T value)? editable;
@@ -508,6 +512,7 @@ class _PresetLineState<T> extends State<PresetLine<T>> {
                           widget.onChanged();
                         },
                 ),
+              if (edits && name == null) ...?tools.extras?.call(o.value),
               if (edits) ...[
                 _icon(
                   'preset-rename',

@@ -9,6 +9,7 @@ void main() {
   Future<List<String>> pump(
     WidgetTester t, {
     bool move = false,
+    bool leave = false,
     String Function(String)? shown,
   }) async {
     final names = ['LO', '원화', '작감'];
@@ -22,6 +23,7 @@ void main() {
               count: names.length,
               nameAt: (i) => names[i],
               nameShown: shown,
+              renameOnLeave: leave,
               onRename: (i, v) => names[i] = v,
               onAdd: (v) => setState(() => names.add(v)),
               onRemove: (i) => setState(() => names.removeAt(i)),
@@ -48,11 +50,21 @@ void main() {
     await t.pump();
     expect(names, ['원화 수정', '작감']);
     expect(text(t, 'item-x-0-name'), '원화 수정', reason: 'fields follow');
-    await t.enterText(find.byKey(const Key('item-x-new-name')), '배');
+    // The empty line: its first letter makes it a line, and the typing
+    // goes on in the same field (never a line a letter).
+    final blank = t.widget<TextField>(find.byKey(const Key('item-x-2-name')));
+    expect(find.byKey(const Key('item-x-new')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('item-x-2-name')), '배');
     await t.pump();
     expect(names, ['원화 수정', '작감', '배']);
-    expect(text(t, 'item-x-new-name'), '', reason: 'empty again');
-    expect(text(t, 'item-x-2-name'), '배');
+    await t.enterText(find.byKey(const Key('item-x-2-name')), '배경');
+    await t.pump();
+    expect(names, ['원화 수정', '작감', '배경']);
+    final line = t.widget<TextField>(find.byKey(const Key('item-x-2-name')));
+    expect(line.controller, same(blank.controller), reason: 'the same field');
+    expect(line.focusNode, same(blank.focusNode));
+    expect(line.focusNode!.hasFocus, isTrue, reason: 'still typing in it');
+    expect(text(t, 'item-x-3-name'), '', reason: 'an empty line below');
     // Numbers, not grips, without a move.
     expect(find.byKey(const Key('item-x-0-grip')), findsNothing);
     expect(find.text('1'), findsOneWidget);
@@ -84,5 +96,37 @@ void main() {
     await t.pump();
     expect(names[1], 'KEY2');
     expect(text(t, 'item-x-1-name'), 'KEY2');
+  });
+
+  testWidgets('where each change is a write: only as the field is left or '
+      'Enter is pressed', (t) async {
+    final names = await pump(t, leave: true, move: true);
+    await t.enterText(find.byKey(const Key('item-x-0-name')), 'LO 수정');
+    await t.pump();
+    expect(names[0], 'LO', reason: 'not while typing');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pump();
+    expect(names[0], 'LO 수정');
+    // Emptied and left: its name is back.
+    await t.enterText(find.byKey(const Key('item-x-1-name')), '');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await t.pump();
+    expect(names[1], '원화');
+    expect(text(t, 'item-x-1-name'), '원화');
+    // The empty line: named on Enter, and the next empty line is typed in.
+    await t.enterText(find.byKey(const Key('item-x-3-name')), '배경');
+    await t.pump();
+    expect(names.length, 3);
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(names, ['LO 수정', '원화', '작감', '배경']);
+    expect(text(t, 'item-x-3-name'), '배경');
+    final next = t.widget<TextField>(find.byKey(const Key('item-x-4-name')));
+    expect(next.focusNode!.hasFocus, isTrue);
+    // Left with a name typed: a line too.
+    await t.enterText(find.byKey(const Key('item-x-4-name')), '색');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await t.pump();
+    expect(names.last, '색');
   });
 }
