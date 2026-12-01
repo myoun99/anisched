@@ -37,7 +37,7 @@ class AnischedApp extends StatefulWidget {
   final ValueListenable<RemoteCheck?>? remote;
 
   /// Offered on an empty document (the web preview); see [AppShell].
-  final void Function(CatalogueStore store)? onSample;
+  final void Function(CatalogueStore store, DateTime now)? onSample;
 
   @override
   State<AnischedApp> createState() => _AnischedAppState();

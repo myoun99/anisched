@@ -32,7 +32,7 @@ String workKeyName(WorkTimeKey k, WorkTimeBy by) => k.id == WorkTimeKey.none
 /// [k]'s colour: its own (a client's), a stage's, else one of the
 /// swatches, the same one for the same key every time.
 Color workKeyColor(WorkTimeKey k, WorkTimeBy by) {
-  if (k.color case final argb?) return Color(argb);
+  if (ownColor(k.color) case final own?) return own;
   if (k.id == WorkTimeKey.none) return const Color(0xFFB8BCC6);
   if (by == WorkTimeBy.stage) return stageColor(k.label);
   final id = int.tryParse(k.id.substring(k.id.indexOf(':') + 1)) ?? 0;

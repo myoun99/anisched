@@ -619,6 +619,22 @@ enum S {
 
   charDesign('Char. design', 'キャラデザ', '캐릭터디자인', 'Chara design', '角色设计'),
 
+  // Stage short names (Anicel's `layerProcessAbbrev` / `layerReviseAbbrev`).
+  sgConte('SB', 'コンテ', '콘티', 'SB', '分镜'),
+  sgLayout('LO', 'LO', 'LO', 'LO', 'LO'),
+  sgRoughKey('RK', 'ラフ原', '러프원', 'RK', '粗原'),
+  sgKey('KEY', '原画', '원화', 'KEY', '原画'),
+  sgInbetween('IB', '動画', '동화', 'IB', '中割'),
+  sgFinish('FIN', '仕上', '시아게', 'FIN', '上色'),
+  ckDirection('DIR', '演出', '연출', 'DIR', '演出'),
+  ckAnimationDirector('AD', '作監', '작감', 'AD', '作监'),
+  ckChiefAnimationDirector('CAD', '総作監', '총작감', 'CAD', '总作监'),
+  ckDirector('DR', '監督', '감독', 'DR', '导演'),
+  ckChiefDirector('CD', '総監督', '총감독', 'CD', '总导演'),
+  ckActionAnimationDirector('AAD', 'アク作', '액션', 'AAD', '动作'),
+  ckInbetweenCheck('IBC', '動検', '동검', 'IBC', '中检'),
+  ckCellCheck('CC', 'セル検', '셀검', 'CC', '赛检'),
+
   notation('Notation', '表記', '표기', 'Notation', '标记'),
   cutNotation('Cut numbers', 'カット番号', '컷 표기', 'Numéros de cut', 'cut 编号'),
   episodeNotation(
