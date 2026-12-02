@@ -18,7 +18,8 @@ typedef DocumentContent = ({int size, int hash});
 /// file at [outPath], off the main isolate.
 ///
 /// `VACUUM INTO` reads a consistent snapshot through its own read-only
-/// connection, so the writer keeps going. The result is a rollback-journal
+/// connection, so the writer keeps going; this device's own tables
+/// ([localTablePrefix]) are then taken out of the copy. The result is a rollback-journal
 /// file (no `-wal`/`-shm` siblings needed to read it) stamped with
 /// [documentApplicationId].
 Future<DocumentContent> exportDocument(String databasePath, String outPath) =>
@@ -36,6 +37,14 @@ DocumentContent exportDocumentSync(String databasePath, String outPath) {
   }
   final doc = sqlite3.open(outPath);
   try {
+    // This device's own tables (the change log) stay home.
+    final local = localTableNames(doc);
+    if (local.isNotEmpty) {
+      for (final t in local) {
+        doc.execute('DROP TABLE "$t"');
+      }
+      doc.execute('VACUUM');
+    }
     doc
       ..execute('PRAGMA journal_mode = DELETE')
       ..execute('PRAGMA application_id = $documentApplicationId');
@@ -115,8 +124,8 @@ void importDocumentInto(CommonDatabase writer, String path) =>
 void _importDocumentInto(CommonDatabase writer, String path) {
   writer.execute('ATTACH DATABASE ? AS doc', [path]);
   try {
-    final mine = _tables(writer, 'main');
-    final theirs = _tables(writer, 'doc');
+    final mine = tableNames(writer);
+    final theirs = tableNames(writer, 'doc');
     if (mine.length != theirs.length || !mine.every(theirs.contains)) {
       throw NotADocumentException(
         path,
@@ -150,14 +159,6 @@ void _importDocumentInto(CommonDatabase writer, String path) {
     writer.execute('DETACH DATABASE doc');
   }
 }
-
-List<String> _tables(CommonDatabase db, String schema) => [
-  for (final r in db.select(
-    "SELECT name FROM $schema.sqlite_master WHERE type = 'table' "
-    "AND name NOT LIKE 'sqlite_%' ORDER BY name",
-  ))
-    r.columnAt(0) as String,
-];
 
 /// A fresh, empty document (latest schema, seeded presets and roles) at
 /// [path] — what "new" imports.

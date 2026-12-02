@@ -34,6 +34,29 @@ const _migrations =
 final rules = <Rule>[
   (
     name:
+        'the document\'s writes are heard in one place (documentUpdates: '
+        'not this device\'s change log)',
+    by: RegExp(r'\.updatesSync\b'),
+    within: null,
+    // The log's own owner listens to the log.
+    home: {'src/services/document_rows.dart', 'src/services/undo_history.dart'},
+    owed: {},
+    planted: 'store.updatesSync.listen((_) => a = 2);',
+    plantedIn: 'src/services/new_session.dart',
+  ),
+  (
+    name:
+        'the document\'s tables are listed in one place (tableNames · '
+        'localTableNames)',
+    by: RegExp("type = 'table'"),
+    within: null,
+    home: {'src/services/document_rows.dart'},
+    owed: {},
+    planted: "store.select(\"SELECT name FROM sqlite_master WHERE type = 'table'\");",
+    plantedIn: 'src/services/new_codec.dart',
+  ),
+  (
+    name:
         'a number\'s leading zeros are read in one place (storedNumber; '
         'naturalSortKey for labels)',
     by: RegExp(r'\^0[+*]'),

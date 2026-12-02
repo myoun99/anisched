@@ -16,6 +16,7 @@ import '../models/work_interval.dart';
 import '../models/work_time.dart';
 import 'catalogue_reader.dart';
 import 'catalogue_store.dart';
+import 'document_rows.dart' show documentUpdates;
 
 /// One read, run against the background isolate's store.
 typedef _Query = Object? Function(CatalogueStore store);
@@ -47,7 +48,7 @@ class BackgroundCatalogueReader implements CatalogueReader {
       _failAll(StateError('The reader isolate stopped.'));
       if (!_exited.isCompleted) _exited.complete();
     });
-    _writes = writer.updatesSync.listen((_) => _generation++);
+    _writes = documentUpdates(writer).listen((_) => _generation++);
   }
 
   /// Opens a reader on the database file at [path]. [writer] is the main

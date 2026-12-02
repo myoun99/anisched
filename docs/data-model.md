@@ -537,9 +537,13 @@
 
 ## 실행 취소 · 다시 실행 (유저 2026-11-28, `services/undo_history.dart`, 스키마 변경 없음)
 
-- **방식**: sqlite.org 「Automatic Undo/Redo」. 사용자 테이블마다 TEMP 트리거(INSERT/UPDATE/DELETE)가 그 행을 되돌리는 SQL 을
-  `temp.undo_log` 에 적는다. 순수 SQL 이라 기기 SQLite 와 웹 WASM 이 같다(session 확장은 WASM 빌드에 없음).
-  temp 라서 문서 파일 · 저장(VACUUM INTO) · 리더 연결에 안 들어간다.
+- **방식**: sqlite.org 「Automatic Undo/Redo」. 문서 테이블마다 TEMP 트리거(INSERT/UPDATE/DELETE)가 **이 기기의 변경 기록**
+  `local_changes`(seq · 표 · i/u/d · 전후 rowid · 전후 행 JSON · 시각 `local_now()`)에 한 행씩 적는다 — 되돌리기와 (다음 단계)
+  여러 기기 합치기가 같이 쓰는 기록 하나(유저 2026-12-02). 되돌릴 때 전 이미지로 행을 다시 씀(`json_extract`).
+  순수 SQL 이라 기기 SQLite 와 웹 WASM 이 같다(session 확장은 WASM 빌드에 없음).
+- **이 기기 전용 표** `local_*`(`local_changes` · 번호 `local_seq` — 번호는 재사용 안 함): 작업 DB 에 편집과 같은 트랜잭션으로.
+  문서가 아님 — `tableNames` 에서 빠지고, 내보내기(VACUUM INTO 뒤 out 파일에서 DROP + VACUUM)·`copyAllRows`·
+  가져오기에서 빠지며, 쓰기 신호는 `documentUpdates`(dirty · 리더 세대)만 듣는다. 래칫: `updatesSync` · 표 목록은 한 곳.
 - **한 단계** = 앱의 동기 한 턴에 쓴 것 전부(UI `_write` 한 번, 그 안의 `holdPlaces` 포함). 다음 마이크로태스크에서 닫는다.
   값이 그대로인 UPDATE 는 적지 않는다. 상한 200단계(오래된 것부터 버림). 새 단계 → redo 비움.
 - **undo**: 그 단계의 로그를 거꾸로 실행(외래키 지연), 트리거가 적은 것이 redo 단계. redo 도 같은 방식.

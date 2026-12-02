@@ -8,6 +8,7 @@ import '../core/clock.dart';
 import '../models/document.dart';
 import 'document_codec.dart';
 import 'document_files.dart';
+import 'document_rows.dart' show documentUpdates;
 import 'document_session.dart';
 import 'recovery_snapshots.dart';
 
@@ -66,7 +67,7 @@ class DocumentSession implements DocumentSessionBase {
         // Kept bound: [resume] reports it, the user decides.
       }
     }
-    session._writes = writer.updatesSync.listen((_) => session._onWrite());
+    session._writes = documentUpdates(writer).listen((_) => session._onWrite());
     if (session._dirty && session._ref != null) session._scheduleAutosave();
     return session;
   }
