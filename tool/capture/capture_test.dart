@@ -691,7 +691,8 @@ final scenarios = <String, (AppView, Scenario)>{
     (t, size) async {
       await t.tap(find.byKey(const Key('pick-work')));
       await t.pumpAndSettle();
-      await t.tap(find.text('별빛 정류장').last);
+      // The first work, whatever the example's language names it.
+      await t.tap(find.byKey(const Key('pick-option-0')));
       await t.pumpAndSettle();
       Future<void> tap(Finder f) async {
         await t.ensureVisible(f);
@@ -1063,27 +1064,35 @@ void prepareBundles(CatalogueStore store) {
 }
 
 /// Clients on three of the works (round 9's chips) and two events on
-/// 별빛 #07: one on its bars, one past them.
-void prepareClients(CatalogueStore store) {
-  final a = store.addClient('스튜디오 아침', color: 0xFFE0843B);
+/// the first card's episode: one on its bars, one past them. By order,
+/// not by name: the example is in the screen's language.
+void prepareClients(CatalogueStore store, {List<String>? events}) {
+  final a = store.addClient('Studio Asa', color: 0xFFE0843B);
   final b = store.addClient('Studio Kumo', color: 0xFF2E9E6B);
   final groups = store.partGroups();
-  final works = {for (final g in groups) g.workTitle: g.workId};
-  store.setWorkClient(works[_titles.$1]!, a);
-  store.setWorkClient(works[_titles.$2]!, b);
-  store.setWorkClient(works[_titles.$4]!, a);
-  final star = groups.firstWhere((g) => g.workTitle == _titles.$1);
+  final works = [
+    for (final g in groups)
+      if (!groups.takeWhile((x) => x != g).any((x) => x.workId == g.workId))
+        g.workId,
+  ];
+  store.setWorkClient(works[0], a);
+  if (works.length > 1) store.setWorkClient(works[1], b);
+  if (works.length > 2) store.setWorkClient(works[2], a);
+  final first = groups.first;
+  final (dub, meeting) = switch (events) {
+    [final x, final y, ...] => (x, y),
+    _ => ('アフレコ', '打ち合わせ'),
+  };
   store.addEvent(
-    episodeId: star.episodeId,
+    episodeId: first.episodeId,
     date: now.add(const Duration(days: 2)),
     timeMinutes: 13 * 60,
-    title: 'アフレコ',
+    title: dub,
   );
   store.addEvent(
-    episodeId: star.episodeId,
+    episodeId: first.episodeId,
     date: now.add(const Duration(days: 9)),
-    title: '打ち合わせ',
-    note: '스튜디오 B',
+    title: meeting,
   );
 }
 
