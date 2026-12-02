@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/lanes.dart';
+import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/document_codec.dart';
@@ -346,6 +347,72 @@ void main() {
     );
     expect(a.store.clients().single.name, 'A사');
     expect(a.log.unsynced(), hasLength(before));
+  });
+
+  test('a deadline extended on both: one revision, the later value', () async {
+    final (a, b, x) = await pair();
+    final task = x.tasks.first;
+    a.store.setTaskDue(task, DateTime(2026, 12, 10));
+    await Future<void>.value();
+    final base = save(a);
+    final b2 = await device('b2', from: base);
+    a.now = DateTime(2026, 12, 2, 10);
+    b2.now = DateTime(2026, 12, 2, 11);
+    await a.turn(
+      () => a.store.extendDue(DueTarget.task(task), DateTime(2026, 12, 12)),
+    );
+    await b2.turn(
+      () => b2.store.extendDue(DueTarget.task(task), DateTime(2026, 12, 14)),
+    );
+    await merge(a, save(b2));
+    final revisions = a.db.select(
+      'SELECT revision, due_at FROM due_revisions WHERE task_id = ? '
+      'ORDER BY revision;',
+      [task],
+    );
+    expect(revisions.map((r) => r['revision']), [1, 2]);
+    expect(
+      revisions.last['due_at'],
+      b2.db.select(
+        'SELECT due_at FROM due_revisions WHERE task_id = ? '
+        'AND revision = 2;',
+        [task],
+      ).single['due_at'],
+    );
+    expect(b, isNotNull);
+  });
+
+  test('a timer on both devices: the later start wins, the earlier stretch '
+      'ends there', () async {
+    final (a, b, x) = await pair();
+    int ms(int h, int m) => DateTime(2026, 12, 2, h, m).millisecondsSinceEpoch;
+    void stretch(_Device d, int from, int? to) => d.db.execute(
+      'INSERT INTO work_intervals (started_at, stopped_at, task_id) '
+      'VALUES (?, ?, ?);',
+      [from, to, x.tasks.first],
+    );
+    await a.turn(() {
+      stretch(a, ms(9, 0), ms(9, 30));
+      stretch(a, ms(10, 0), null); // still running here
+    });
+    await b.turn(() {
+      stretch(b, ms(9, 10), ms(9, 20));
+      stretch(b, ms(10, 5), null); // and there, started later
+    });
+    await merge(a, save(b));
+    final rows = [
+      for (final r in a.db.select(
+        'SELECT started_at, stopped_at FROM work_intervals '
+        'ORDER BY started_at;',
+      ))
+        (r['started_at'], r['stopped_at']),
+    ];
+    expect(rows, [
+      (ms(9, 0), ms(9, 10)),
+      (ms(9, 10), ms(9, 20)),
+      (ms(10, 0), ms(10, 5)),
+      (ms(10, 5), null),
+    ]);
   });
 
   test('every text column of the document is named: ids in it or not', () {

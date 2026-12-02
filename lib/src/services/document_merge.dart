@@ -6,6 +6,7 @@ import 'package:sqlite3/common.dart';
 import 'catalogue_store.dart';
 import 'document_rows.dart';
 import 'undo_history.dart';
+import 'work_timer.dart';
 
 /// What a merge did: changes written again, changes the other copy's later
 /// edit won over (or a delete it kept from happening), rows brought back
@@ -33,7 +34,10 @@ typedef MergeOutcome = ({int replayed, int kept, int revived, int renumbered});
 /// - a row made here that one of the document's unique keys says is a row
 ///   there already (the same cut number in an episode, a stage's task on a
 ///   cut, a retake's take, a stage name in a work: [appKeys]) is that row;
-/// - one default stage preset: the later choice.
+/// - one default stage preset: the later choice; one deadline revision
+///   number of a task made on both: one revision, the later value;
+/// - time: a stretch that runs into another's later start is cut there
+///   ([WorkTimerStore.settleOverlaps]) — the later timer wins;
 /// Lanes are then settled by the one rule ([CatalogueStore.settleLanes]).
 /// All of it in one savepoint: a failure changes nothing.
 MergeOutcome rebaseOnto(
@@ -119,6 +123,35 @@ const textColumns = <String, bool>{
   'work_stages.name': false,
   'works.title': false,
 };
+
+/// Tables whose rows put no bar anywhere, and columns that only name or
+/// describe a row: changes to just these leave every bar where it is.
+const _offBoardTables = {
+  'clients',
+  'devices',
+  'events',
+  'group_order',
+  'role_stages',
+  'roles',
+  'stage_preset_items',
+  'stage_presets',
+  'work_intervals',
+};
+const _offBoardColumns = {
+  'color',
+  'handed_off_note',
+  'label',
+  'name',
+  'note',
+  'title',
+  'wait_reason',
+};
+
+bool _movesBars(_Entity e) =>
+    !_offBoardTables.contains(e.table.name) &&
+    (e.isNew ||
+        e.last == null ||
+        !e.times.keys.every(_offBoardColumns.contains));
 
 /// The tables of the ids in a card's key, by its kind.
 const _keyIds = {
@@ -394,7 +427,14 @@ class _Replay {
       if (!e.isNew && e.last == null) _delete(e);
     }
     _repair();
-    CatalogueStore(db).settleLanes();
+    // One stretch of time at a time: the later start wins.
+    if (entities.any((e) => e.table.name == 'work_intervals')) {
+      WorkTimerStore(db).settleOverlaps();
+    }
+    // Bars only move where this device's changes reach them (the other
+    // copy's bars are settled already): reading every bar is the slow
+    // part of a merge, so only then.
+    if (entities.any(_movesBars)) CatalogueStore(db).settleLanes();
     return (
       replayed: replayed,
       kept: kept,

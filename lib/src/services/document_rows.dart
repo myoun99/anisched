@@ -230,22 +230,44 @@ void _expectSameTables(List<String> mine, List<String> theirs, String path) {
   }
 }
 
-/// Replaces every row of [db]'s document tables with those of the
-/// attached [schema] (same tables), inside the caller's transaction, with
-/// foreign keys checked at its end. Deletes carry a WHERE so update hooks
-/// see each row (the reader's staleness guard).
+/// Makes [db]'s document tables hold exactly the rows of the attached
+/// [schema] (same tables), inside the caller's transaction, with foreign
+/// keys checked at its end: the rows that differ go and theirs come in —
+/// rows the same in both stay untouched (a merge or a reload of a
+/// document mostly as it was writes little). Each deleted row is reported
+/// to update hooks (the reader's staleness guard).
 void replaceRowsFrom(CommonDatabase db, String schema) {
   db.execute('PRAGMA defer_foreign_keys = ON');
-  final tables = tableNames(db);
-  for (final t in tables) {
-    db.execute('DELETE FROM main."$t" WHERE 1');
+  final tables = [
+    for (final t in tableNames(db))
+      (
+        t,
+        db.select('SELECT name, pk FROM pragma_table_info(?, ?)', [t, 'main']),
+      ),
+  ];
+  // Every table's going rows first, then every table's coming ones: a
+  // delete cascading into another table never takes a row just put in.
+  for (final (t, info) in tables) {
+    final cols = info.map((r) => '"${r['name']}"').join(', ');
+    // A row is named by its primary key (rowids differ between copies of
+    // a table keyed otherwise).
+    final key = [
+      for (final r in info)
+        if ((r['pk'] as int) > 0) '"${r['name']}"',
+    ];
+    final named = key.isEmpty ? 'rowid' : key.join(', ');
+    final row = key.isEmpty ? 'rowid, $cols' : cols;
+    db.execute(
+      'DELETE FROM main."$t" WHERE ($named) IN (SELECT $named FROM '
+      '(SELECT $row FROM main."$t" EXCEPT SELECT $row FROM $schema."$t"))',
+    );
   }
-  for (final t in tables) {
-    final cols = db
-        .select('SELECT name FROM pragma_table_info(?, ?)', [t, 'main'])
-        .map((r) => '"${r.columnAt(0)}"')
-        .join(', ');
-    db.execute('INSERT INTO main."$t" ($cols) SELECT $cols FROM $schema."$t"');
+  for (final (t, info) in tables) {
+    final cols = info.map((r) => '"${r['name']}"').join(', ');
+    db.execute(
+      'INSERT INTO main."$t" ($cols) SELECT $cols FROM $schema."$t" '
+      'EXCEPT SELECT $cols FROM main."$t"',
+    );
   }
 }
 
