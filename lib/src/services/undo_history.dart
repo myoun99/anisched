@@ -50,7 +50,7 @@ class UndoHistory {
         argumentCount: const AllowedArgumentCount(0),
         // Called from the triggers; it only tells the time.
         directOnly: false,
-        function: (_) => clock().millisecondsSinceEpoch,
+        function: (_) => history._atOverride ?? clock().millisecondsSinceEpoch,
       )
       ..execute('''
 CREATE TABLE IF NOT EXISTS main.local_changes (
@@ -161,6 +161,62 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
   }
 
   bool _syncing = false;
+
+  /// While set, the time each logged change is stamped with ([stampedAt]).
+  int? _atOverride;
+
+  /// Runs [body] with every change it logs dated [ms]: a merge replays
+  /// this device's changes at the times they were made.
+  R stampedAt<R>(int ms, R Function() body) {
+    final was = _atOverride;
+    _atOverride = ms;
+    try {
+      return body();
+    } finally {
+      _atOverride = was;
+    }
+  }
+
+  /// A merge with another device's copy (`rebaseOnto`): [replaceRows] puts
+  /// the other copy's rows in place, unrecorded, and the changes this
+  /// device had not saved leave the log; [replay] then writes them again
+  /// on top, recorded — the log is again what this device adds to the
+  /// rows now under it. Undo starts over (its steps were of the rows
+  /// before). One savepoint: a failure leaves everything as it was.
+  T rebase<T>({
+    required void Function() replaceRows,
+    required T Function() replay,
+  }) {
+    _closeStep();
+    final wasReplaying = _replaying;
+    _replaying = true; // no step for any of it
+    db.execute('SAVEPOINT rebase;');
+    try {
+      _dropTriggers();
+      try {
+        replaceRows();
+        db.execute('DELETE FROM main.local_changes WHERE seq > ?;', [synced]);
+      } finally {
+        _createTriggers();
+      }
+      final result = replay();
+      db.execute('RELEASE rebase;');
+      return result;
+    } catch (_) {
+      // All of it or none: the rows, the log and its numbers as they were.
+      db
+        ..execute('ROLLBACK TO rebase;')
+        ..execute('RELEASE rebase;');
+      rethrow;
+    } finally {
+      _replaying = wasReplaying;
+      _undo.clear();
+      _redo.clear();
+      _end = _lastSeq();
+      _prune();
+      _emit();
+    }
+  }
 
   /// The document now has every change up to [seq] (a save went out that
   /// held them): those leave the log once undo no longer needs them.

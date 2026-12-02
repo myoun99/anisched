@@ -181,14 +181,7 @@ void copyAllRows(CommonDatabase from, CommonDatabase to) =>
 
 void _copyAllRows(CommonDatabase from, CommonDatabase to) {
   final mine = tableNames(to);
-  final theirs = tableNames(from);
-  if (mine.length != theirs.length || !mine.every(theirs.contains)) {
-    throw NotADocumentException(
-      '',
-      'tables differ after migration',
-      kind: NotADocumentKind.tablesDiffer,
-    );
-  }
+  _expectSameTables(mine, tableNames(from), '');
   to.execute('BEGIN IMMEDIATE');
   try {
     to.execute('PRAGMA defer_foreign_keys = ON');
@@ -217,6 +210,42 @@ void _copyAllRows(CommonDatabase from, CommonDatabase to) {
   } catch (_) {
     to.execute('ROLLBACK');
     rethrow;
+  }
+}
+
+/// Throws [NotADocumentException] unless the document attached as
+/// [schema] (read from [path]) has [db]'s document tables, no more.
+void expectSameTables(CommonDatabase db, String schema, String path) =>
+    _expectSameTables(tableNames(db), tableNames(db, schema), path);
+
+void _expectSameTables(List<String> mine, List<String> theirs, String path) {
+  if (mine.length != theirs.length || !mine.every(theirs.contains)) {
+    throw NotADocumentException(
+      path,
+      'tables differ after migration: '
+      'missing ${mine.where((t) => !theirs.contains(t)).join(' ')}, '
+      'extra ${theirs.where((t) => !mine.contains(t)).join(' ')}',
+      kind: NotADocumentKind.tablesDiffer,
+    );
+  }
+}
+
+/// Replaces every row of [db]'s document tables with those of the
+/// attached [schema] (same tables), inside the caller's transaction, with
+/// foreign keys checked at its end. Deletes carry a WHERE so update hooks
+/// see each row (the reader's staleness guard).
+void replaceRowsFrom(CommonDatabase db, String schema) {
+  db.execute('PRAGMA defer_foreign_keys = ON');
+  final tables = tableNames(db);
+  for (final t in tables) {
+    db.execute('DELETE FROM main."$t" WHERE 1');
+  }
+  for (final t in tables) {
+    final cols = db
+        .select('SELECT name FROM pragma_table_info(?, ?)', [t, 'main'])
+        .map((r) => '"${r.columnAt(0)}"')
+        .join(', ');
+    db.execute('INSERT INTO main."$t" ($cols) SELECT $cols FROM $schema."$t"');
   }
 }
 

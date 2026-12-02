@@ -2919,6 +2919,13 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     }
   }
 
+  /// After a merge with another device's copy: bars the two copies put in
+  /// one lane on the same days go to the overflow rows, the later one
+  /// ([_settleLanes] — the rule of every write).
+  void settleLanes() => _transaction(
+    () => _settleLanes(_bars(partGroups(), CalendarBasis.work).spans),
+  );
+
   /// Keeps everything where it is now (유저 2026-11-28: lines and row order
   /// change only when the user moves something or asks to sort): every
   /// calendar bar not pinned yet is pinned to the lane it shows on, and
