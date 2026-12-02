@@ -279,4 +279,31 @@ void main() {
       [before[1], before[2], before[0], ...before.skip(3)],
     );
   });
+
+  // The app's always-shown scrollbars need one list per controller: the
+  // stage lists, kept built in the settings tab, must not take the
+  // screen's primary one beside another tab's list (the dashboard's).
+  testWidgets('with every tab built, no two lists share the primary '
+      'scroll controller', (t) async {
+    final store = sampleCatalogue(now, timer: true);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        scrollBehavior: const AlwaysScrollbarBehavior(),
+        home: AppShell(
+          initialView: AppView.dashboard,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    await t.tap(find.byKey(const Key('view-tab-settings')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('view-tab-dashboard')));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
 }

@@ -236,6 +236,8 @@ class _StageSetsState extends State<StageSets> {
       );
     }
     return ReorderableListView.builder(
+      // Inside the settings' scroll: not the screen's primary controller.
+      primary: false,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,

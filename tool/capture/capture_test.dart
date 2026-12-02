@@ -502,8 +502,9 @@ final scenarios = <String, (AppView, Scenario)>{
         await t.pump(const Duration(milliseconds: 50));
       }
       await tap(find.byKey(const Key('role-캐릭터디자인')));
-      final add = find.byKey(const Key('item-캐릭터디자인-new-name'));
-      for (final n in ['리코', '유이', '하루토']) {
+      // The empty line at the end is the next line's field.
+      for (final (i, n) in ['리코', '유이', '하루토'].indexed) {
+        final add = find.byKey(Key('item-캐릭터디자인-$i-name'));
         await t.ensureVisible(add);
         await t.enterText(add, n);
         await t.pump();
@@ -861,102 +862,130 @@ void main() {
       if (only != null && !only.contains(base)) continue;
       final name = dark ? '$base-dark' : base;
       for (final MapEntry(key: label, value: size) in sizes.entries) {
-        testWidgets('$name $label', (t) async {
-          Folds.cutsInDetails.value = false;
-          chartPeriod.value = ChartPeriod.running;
-          statsAsTable.value = false;
-          for (final r in rulerRows.values) {
-            r.value = defaultRulerRows;
-          }
-          Folds.dueRounds.value = false;
-          chartView.value = const ChartView();
-          chartPeriod.value = ChartPeriod.running;
-          appLang.value = Lang.ko;
-          addTearDown(() => appLang.value = Lang.ko);
-          // A scenario that only switches the language does so up front.
-          final langOnly =
-              base.contains('-') &&
-              Lang.values.any((l) => base.endsWith('-${l.name}'));
-          if (langOnly) await act(t, size);
-          t.view.physicalSize = size * 2;
-          t.view.devicePixelRatio = 2;
-          addTearDown(t.view.reset);
-          // The example's timer records where time is what is shown.
-          final store = sampleCatalogue(
-            now,
-            timer: base.startsWith('stats') || base == 'dashboard',
-          );
-          // As the app runs: every write can be undone (↶ ↷ shown).
-          UndoHistory.attach(store.db);
-          if (base.startsWith('bands')) {
-            final works = store.works();
-            store
-              ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
-              ..setWorkColor(works[1].id, colorPresets[1].toARGB32());
-          }
-          if (base == 'holds') prepareHolds(store);
-          if (base == 'archived-shown') {
-            final g = store.partGroups()[1];
-            store.archiveTasks([for (final x in g.tasks) x.id]);
-          }
-          if (base.startsWith('bundle')) prepareBundles(store);
-          if (base.startsWith('r9')) prepareClients(store);
-          if (base.startsWith('spans')) prepareSpans(store);
-          if (base.startsWith('r10')) {
-            // A day off of the user's own next week; Japan's holidays.
-            store.addRestDays(
-              DateTime(2026, 12, 1),
-              end: DateTime(2026, 12, 2),
-              title: '여행',
-            );
-            // A note of no episode on the ruler.
-            store.addEvent(date: DateTime(2026, 11, 30), title: '회의');
-          }
-          if (base == 'dropped') {
-            final g = store.partGroups().where((g) => g.tasks.length > 2);
-            store.handOff([g.elementAt(1).tasks.first.id]);
-          }
-          // Real shadows (tests draw them as solid outlines by default).
-          debugDisableShadows = false;
-          final shot = GlobalKey();
-          await t.pumpWidget(
-            RepaintBoundary(
-              key: shot,
-              child: MaterialApp(
-                debugShowCheckedModeBanner: false,
-                locale: appLang.value.locale,
-                supportedLocales: [for (final l in Lang.values) l.locale],
-                localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                theme: dark ? AppTheme.dark() : AppTheme.light(),
-                scrollBehavior: const AlwaysScrollbarBehavior(),
-                home: AppShell(
-                  initialView: view,
-                  reader: base.startsWith('stats')
-                      ? RichStatsReader(store, now)
-                      : SyncCatalogueReader(store),
-                  store: store,
-                  timer: WorkTimerStore(store.db, clock: () => now),
-                  clock: () => now,
-                ),
-              ),
-            ),
-          );
-          await t.pump();
-          if (!langOnly) await act(t, size);
-          await t.pump(const Duration(milliseconds: 500));
-          final boundary =
-              shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-          await t.runAsync(() async {
-            final image = await boundary.toImage(pixelRatio: 2);
-            final png = await image.toByteData(format: ui.ImageByteFormat.png);
-            File('${out.path}/$name-$label.png')
-                .writeAsBytesSync(png!.buffer.asUint8List());
-          });
-          debugDisableShadows = true;
-        });
+        testWidgets(
+          '$name $label',
+          (t) => shoot(
+            t,
+            base: base,
+            view: view,
+            act: act,
+            size: size,
+            dark: dark,
+            file: File('${out.path}/$name-$label.png'),
+          ),
+        );
       }
     }
   }
+}
+
+/// One capture: the example document on [view] at [size], [act] played
+/// on it, the screen written to [file] at twice its size. [base] names
+/// the scenario (some prepare the document by it); [lang] is the
+/// screen's language, [prepare] anything more on the document.
+Future<void> shoot(
+  WidgetTester t, {
+  required String base,
+  required AppView view,
+  required Scenario act,
+  required Size size,
+  required bool dark,
+  required File file,
+  Lang lang = Lang.ko,
+  void Function(CatalogueStore store)? prepare,
+}) async {
+  Folds.cutsInDetails.value = false;
+  chartPeriod.value = ChartPeriod.running;
+  statsAsTable.value = false;
+  for (final r in rulerRows.values) {
+    r.value = defaultRulerRows;
+  }
+  Folds.dueRounds.value = false;
+  chartView.value = const ChartView();
+  chartPeriod.value = ChartPeriod.running;
+  appLang.value = lang;
+  addTearDown(() => appLang.value = Lang.ko);
+  // A scenario that only switches the language does so up front.
+  final langOnly =
+      base.contains('-') && Lang.values.any((l) => base.endsWith('-${l.name}'));
+  if (langOnly) await act(t, size);
+  t.view.physicalSize = size * 2;
+  t.view.devicePixelRatio = 2;
+  addTearDown(t.view.reset);
+  // The example's timer records where time is what is shown.
+  final store = sampleCatalogue(
+    now,
+    timer: base.startsWith('stats') || base == 'dashboard',
+  );
+  // As the app runs: every write can be undone (↶ ↷ shown).
+  UndoHistory.attach(store.db);
+  if (base.startsWith('bands')) {
+    final works = store.works();
+    store
+      ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
+      ..setWorkColor(works[1].id, colorPresets[1].toARGB32());
+  }
+  prepare?.call(store);
+  if (base == 'holds') prepareHolds(store);
+  if (base == 'archived-shown') {
+    final g = store.partGroups()[1];
+    store.archiveTasks([for (final x in g.tasks) x.id]);
+  }
+  if (base.startsWith('bundle')) prepareBundles(store);
+  if (base.startsWith('r9')) prepareClients(store);
+  if (base.startsWith('spans')) prepareSpans(store);
+  if (base.startsWith('r10')) {
+    // A day off of the user's own next week; Japan's holidays.
+    store.addRestDays(
+      DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 2),
+      title: '여행',
+    );
+    // A note of no episode on the ruler.
+    store.addEvent(date: DateTime(2026, 11, 30), title: '회의');
+  }
+  if (base == 'dropped') {
+    final g = store.partGroups().where((g) => g.tasks.length > 2);
+    store.handOff([g.elementAt(1).tasks.first.id]);
+  }
+  // Real shadows (tests draw them as solid outlines by default).
+  debugDisableShadows = false;
+  final shot = GlobalKey();
+  await t.pumpWidget(
+    RepaintBoundary(
+      key: shot,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: appLang.value.locale,
+        supportedLocales: [for (final l in Lang.values) l.locale],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: dark ? AppTheme.dark() : AppTheme.light(),
+        scrollBehavior: const AlwaysScrollbarBehavior(),
+        home: AppShell(
+          initialView: view,
+          reader: base.startsWith('stats')
+              ? RichStatsReader(store, now)
+              : SyncCatalogueReader(store),
+          store: store,
+          timer: WorkTimerStore(store.db, clock: () => now),
+          clock: () => now,
+        ),
+      ),
+    ),
+  );
+  await t.pump();
+  if (!langOnly) await act(t, size);
+  await t.pump(const Duration(milliseconds: 500));
+  final boundary =
+      shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 2);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    file
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(png!.buffer.asUint8List());
+  });
+  debugDisableShadows = true;
 }
 
 /// Two rounds on one part, a part on hold, one cut held on its own.
