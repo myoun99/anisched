@@ -96,12 +96,24 @@ void main() {
       expect(g.planSpans, isEmpty);
       final chip = find.byKey(Key('tray-chip-${g.key}'));
       expect(chip, findsOneWidget);
-      // Lane 1's third day column.
-      final lane = t.getRect(find.byKey(const Key('tray-lane-1')));
+      // The first day column with a lane free that day.
       final ruler = t.getRect(find.byType(ChartHeader).first);
       final window = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
+      final busy = store.calendarLayout().layout;
+      bool taken(int lane, int col) => busy.spans.any(
+        (s) =>
+            busy.laneOf[s.key] == lane &&
+            !day(s.start).isAfter(day(window.dayAt(col))) &&
+            !day(s.end).isBefore(day(window.dayAt(col))),
+      );
+      final (col, free) = [
+        for (var c = 0; c < window.shown; c++)
+          for (var i = 0; i < busy.lanes; i++)
+            if (!taken(i, c)) (c, i),
+      ].first;
+      final lane = t.getRect(find.byKey(Key('tray-lane-$free')));
       final dw = (lane.right - ruler.left) / window.shown;
-      final target = Offset(ruler.left + dw * 2.5, lane.center.dy);
+      final target = Offset(ruler.left + dw * (col + 0.5), lane.center.dy);
       final gesture = await t.startGesture(t.getCenter(chip));
       // Up or down first: sideways would slide the tray.
       await gesture.moveBy(const Offset(0, 30));
@@ -113,9 +125,9 @@ void main() {
       // A new stretch from that day, in that lane.
       final h = store.partGroups().firstWhere((x) => x.key == g.key);
       final span = h.planSpans.single;
-      expect(day(span.start), day(window.dayAt(2)));
+      expect(day(span.start), day(window.dayAt(col)));
       expect(span.end.isBefore(span.start), isFalse);
-      expect(span.lane, 1);
+      expect(span.lane, free);
     });
   }
 }

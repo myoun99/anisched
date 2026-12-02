@@ -14,6 +14,7 @@ import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/device_settings.dart';
+import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/services/document_rows.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:anisched/src/services/work_timer.dart';
@@ -990,6 +991,10 @@ Future<void> shoot(
 }
 
 /// Two rounds on one part, a part on hold, one cut held on its own.
+/// The example's work titles in the language being shot.
+(String, String, String, String, String) get _titles =>
+    sampleWords(appLang.value.choice).works;
+
 void prepareSpans(CatalogueStore store) {
   final groups = store.partGroups();
   store
@@ -1035,7 +1040,10 @@ void prepareHolds(CatalogueStore store) {
 void prepareBundles(CatalogueStore store) {
   final lo = [
     for (final g in store.partGroups())
-      if (g.workTitle == '별빛 정류장' && g.stageName == 'LO') g,
+      if (g.workTitle == _titles.$1 &&
+          g.episodeNumber == '#07' &&
+          g.stageName == 'LO')
+        g,
   ];
   for (final (i, g) in lo.indexed) {
     // LO from a week back, so its bar shows beside 原画's.
@@ -1061,10 +1069,10 @@ void prepareClients(CatalogueStore store) {
   final b = store.addClient('Studio Kumo', color: 0xFF2E9E6B);
   final groups = store.partGroups();
   final works = {for (final g in groups) g.workTitle: g.workId};
-  store.setWorkClient(works['별빛 정류장']!, a);
-  store.setWorkClient(works['마법소녀 리코']!, b);
-  store.setWorkClient(works['여름 끝에서']!, a);
-  final star = groups.firstWhere((g) => g.workTitle == '별빛 정류장');
+  store.setWorkClient(works[_titles.$1]!, a);
+  store.setWorkClient(works[_titles.$2]!, b);
+  store.setWorkClient(works[_titles.$4]!, a);
+  final star = groups.firstWhere((g) => g.workTitle == _titles.$1);
   store.addEvent(
     episodeId: star.episodeId,
     date: now.add(const Duration(days: 2)),

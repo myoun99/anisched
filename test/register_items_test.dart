@@ -52,6 +52,8 @@ void main() {
   testWidgets('캐릭터디자인: names line by line, a line\'s memo; '
       'with cuts too, one register', (t) async {
     final store = await pumpRegister(t, const Size(1280, 900));
+    // The example's own characters stay as they are.
+    final before = {for (final x in tasksOf(store, '캐릭터디자인')) x.id};
     await pickEpisode(t, '#94');
     await tapIn(t, find.byKey(const Key('role-캐릭터디자인')));
     // Both kinds checked: the cut grid and the list, one under the other.
@@ -85,7 +87,10 @@ void main() {
 
     await tapIn(t, find.byKey(const Key('register')));
     await t.pump();
-    final cd = tasksOf(store, '캐릭터디자인');
+    final cd = [
+      for (final x in tasksOf(store, '캐릭터디자인'))
+        if (!before.contains(x.id)) x,
+    ];
     expect(cd.map((x) => x.itemLabel).toSet(), {'리코', '유이'});
     final riko = cd.firstWhere((x) => x.itemLabel == '리코');
     expect(riko.note, '정면');

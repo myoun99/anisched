@@ -1,4 +1,5 @@
 import 'package:anisched/src/models/catalogue.dart';
+import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/device_settings.dart';
@@ -22,8 +23,12 @@ void main() {
       w.works.$2,
       w.works.$3,
       w.works.$4,
+      w.works.$5,
       w.movie,
       w.storyboard,
+      w.characters.$1,
+      w.characters.$2,
+      w.characters.$3,
       w.events.$1,
       w.events.$2,
       w.events.$3,
@@ -113,6 +118,34 @@ void main() {
         expect(found, isEmpty, reason: lang.name);
       }
     }
+  });
+
+  test('enough cards to fill a desktop window, of every kind', () {
+    // 관제 2026-12-02: the scenes at 1600×900 looked empty below.
+    final store = fill(LanguageChoice.ko);
+    final groups = store.partGroups();
+    expect(groups.length, inInclusiveRange(10, 12));
+    expect(store.works(), hasLength(5));
+    expect(
+      {
+        for (final g in groups)
+          if (g.kind == GroupKind.items) g.stageName,
+      },
+      {'콘티', '캐릭터디자인'},
+    );
+    expect(
+      {for (final g in groups) (g.workId, g.episodeNumber)}.length,
+      greaterThan(store.works().length),
+      reason: 'a work with more than one episode',
+    );
+    // Received on different days: on five lanes the bars fit, with room
+    // for the shots' plan periods to overflow once.
+    store
+      ..settings.parallelLanes = 5
+      ..clearLanePins();
+    final l = store.calendarLayout();
+    expect(l.unplaced, isEmpty);
+    expect(l.layout.laneOf.values.where((v) => v >= 5), isEmpty);
   });
 
   test('the device\'s choice is not a language of its own', () {
