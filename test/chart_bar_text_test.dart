@@ -39,6 +39,8 @@ void main() {
       await pumpBar(t, days: days, ends: false);
       expect(find.byType(BarGrip), findsNothing);
       expect(t.getSize(find.byType(FitText)).width, days * 50.0);
+      // Cut from the right when tight, never squeezed (관제 2026-12-02).
+      expect(t.widget<FitText>(find.byType(FitText)).condense, isFalse);
     }
   });
 
