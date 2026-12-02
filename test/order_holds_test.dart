@@ -109,7 +109,9 @@ void main() {
       final k = (e.widget.key! as ValueKey<String>).value;
       expect(
         t.getTopLeft(find.byWidget(e.widget)).dy,
-        rowsBefore[k],
+        // A card's own bar given dates becomes its plan period: a new bar
+        // in the same lane.
+        rowsBefore[k] ?? rowsBefore[key],
         reason: '$k stays in its lane',
       );
     }
