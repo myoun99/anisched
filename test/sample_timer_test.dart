@@ -1,4 +1,5 @@
 import 'package:anisched/src/models/work_time.dart';
+import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/sample_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -77,7 +78,11 @@ void main() {
     final from = DateTime(2026, 11, 16);
     final once = store.workTime(from: from, to: DateTime(2026, 12)).total;
     // A second example, a week later: half of its days are taken.
-    fillSample(store, now.add(const Duration(days: 7)));
+    fillSample(
+      store,
+      now.add(const Duration(days: 7)),
+      lang: LanguageChoice.ko,
+    );
     final twice = store.workTime(from: from, to: DateTime(2026, 12, 8)).total;
     expect(twice, greaterThan(once));
     expect(twice, lessThan(once * 2));
