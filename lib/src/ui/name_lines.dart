@@ -288,6 +288,9 @@ class _NameLinesState extends State<NameLines> {
               for (var i = 0; i <= widget.count; i++) _line(c, i)
             else ...[
               ReorderableListView.builder(
+                // Laid inside the screen's own scroll: never its primary
+                // controller (a scrollbar on two lists at once).
+                primary: false,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 buildDefaultDragHandles: false,
