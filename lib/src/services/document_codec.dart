@@ -124,32 +124,10 @@ void importDocumentInto(CommonDatabase writer, String path) =>
 void _importDocumentInto(CommonDatabase writer, String path) {
   writer.execute('ATTACH DATABASE ? AS doc', [path]);
   try {
-    final mine = tableNames(writer);
-    final theirs = tableNames(writer, 'doc');
-    if (mine.length != theirs.length || !mine.every(theirs.contains)) {
-      throw NotADocumentException(
-        path,
-        'tables differ after migration: '
-        'missing ${mine.where((t) => !theirs.contains(t)).join(' ')}, '
-        'extra ${theirs.where((t) => !mine.contains(t)).join(' ')}',
-        kind: NotADocumentKind.tablesDiffer,
-      );
-    }
+    expectSameTables(writer, 'doc', path);
     writer.execute('BEGIN IMMEDIATE');
     try {
-      writer.execute('PRAGMA defer_foreign_keys = ON');
-      for (final t in mine) {
-        writer.execute('DELETE FROM main."$t" WHERE 1');
-      }
-      for (final t in mine) {
-        final cols = writer
-            .select('SELECT name FROM pragma_table_info(?, ?)', [t, 'main'])
-            .map((r) => '"${r.columnAt(0)}"')
-            .join(', ');
-        writer.execute(
-          'INSERT INTO main."$t" ($cols) SELECT $cols FROM doc."$t"',
-        );
-      }
+      replaceRowsFrom(writer, 'doc');
       writer.execute('COMMIT');
     } catch (_) {
       writer.execute('ROLLBACK');

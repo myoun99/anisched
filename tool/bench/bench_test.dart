@@ -12,6 +12,7 @@ import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/document_codec.dart';
+import 'package:anisched/src/services/document_merge.dart';
 import 'package:anisched/src/services/schema.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -337,6 +338,23 @@ FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
       'every row stamped + save',
       ms(() => size = exportDocumentSync(path, out).size),
       size,
+    );
+    // A merge: the other device's save under 1,000 changes of this one.
+    final theirs = '${dir.path}/theirs.anisched';
+    exportDocumentSync(path, theirs);
+    for (final id in ids) {
+      store.setTaskNote(id, 'n$id');
+      await Future<void>.value();
+    }
+    final mine = '${dir.path}/mine.anisched';
+    final merging = Stopwatch()..start();
+    exportDocumentSync(path, mine);
+    final merged = rebaseOnto(db, remotePath: theirs, localPath: mine);
+    merging.stop();
+    row(
+      'merge: snapshot + rebase of ${merged.replayed} changes',
+      merging.elapsedMicroseconds / 1000,
+      0,
     );
     await log.detach();
     db.close();
