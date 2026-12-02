@@ -122,6 +122,18 @@ void main() {
           r['id']: (r['name'], r['edited_at'], r['saved_at']),
       };
       expect(rows.keys.toSet(), {'aa11', 'recent'});
+      expect(store.devices().map((d) => (d.name, d.editedAt, d.savedAt)), [
+        (
+          'iPad',
+          DateTime.fromMillisecondsSinceEpoch(edited, isUtc: true),
+          now.toUtc(),
+        ),
+        (
+          'Mac',
+          null,
+          now.subtract(const Duration(days: 89, minutes: 2)).toUtc(),
+        ),
+      ], reason: 'the list the screens read, latest save first');
       expect(rows['aa11'], (
         'iPad',
         edited,

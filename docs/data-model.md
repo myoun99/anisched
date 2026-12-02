@@ -570,6 +570,12 @@
   | 기본 프리셋 | 늦게 정한 쪽만 |
   | 레인 | `store.settleLanes()` — 겹치면 늦게 시작한 막대가 넘침 |
   래칫: 문서의 TEXT 칸은 전부 `textColumns` 에(새 칸은 테스트 실패). 벤치: 20k 태스크 문서에 1,000 변경 합치기 0.9초.
+- **세션**(document_session_io): 제자리 쓰기 전 확인(`_takeTheirs`) — 지문(크기·mtime, 다르면 해시)이 마지막으로 읽거나 쓴 것과
+  다르면 그 판을 먼저 들임(`_bringIn`): 미저장 없음 → 다시 읽기(`RemoteReloaded`) · 기록된 변경 있음 → 양쪽 스냅샷
+  (`merged` = 저쪽 판, `premerge` = 이쪽 판, 30일 규칙) 뒤 합치기 → 저장(`RemoteMerged`) · 미저장이 변경이 아님(스냅샷 복원)
+  → 이쪽이 이김, 저쪽은 스냅샷(`RemoteKeptLocal`). 「저장」을 눌러도 바뀐 게 없으면 덮지 않고 읽어 들임.
+  앱이 앞에 있는 동안 `watchEvery`(부팅 30초)마다 `resume()`, 뒤로 가면(`flush`) 멈추고 돌아오면 다시.
+  알림: `DocumentChange.merged` 한 번(쌓이지 않음). 기기 목록 읽기: `reader.devices()` → `DeviceRow`.
 - **한 단계** = 앱의 동기 한 턴에 쓴 것 전부(UI `_write` 한 번, 그 안의 `holdPlaces` 포함). 다음 마이크로태스크에서 닫는다.
   값이 그대로인 UPDATE 는 적지 않는다. 상한 200단계(오래된 것부터 버림). 새 단계 → redo 비움.
 - **undo**: 그 단계의 로그를 거꾸로 실행(외래키 지연), 트리거가 적은 것이 redo 단계. redo 도 같은 방식.
