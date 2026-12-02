@@ -1,5 +1,5 @@
 // The site's screenshots (anisched-site, as Anicel's): the app on a
-// 1920×1080 desktop, light, the example document, in each of the five
+// 1600×900 desktop, light, the example document, in each of the five
 // languages. Not part of `flutter test` (it only runs test/). Run:
 //   flutter test tool/capture/site_shots_test.dart
 // PNGs land in build/site-shots/<lang>/<n>-<name>.png, and each scene's
@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/palette.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
@@ -20,12 +21,14 @@ import 'capture_test.dart'
         Scenario,
         byKeyPrefix,
         loadFonts,
+        now,
         prepareClients,
         prepareSpans,
         scenarios,
         shoot;
 
-const size = Size(1920, 1080);
+// A desktop window a little under full HD: the example's rows fill it.
+const size = Size(1600, 900);
 
 /// The works in their own colours and with their clients, as a user's
 /// document reads.
@@ -35,6 +38,29 @@ void dressed(CatalogueStore store) {
   store
     ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
     ..setWorkColor(works[1].id, colorPresets[1].toARGB32());
+}
+
+/// The work plan with its periods (two rounds on a card) and room for
+/// them: lines enough, placed afresh, so at most one bar overflows
+/// (「겹치면 넘침」 shown once, not a wall of red rows).
+void planned(CatalogueStore store) {
+  dressed(store);
+  prepareSpans(store);
+  store
+    ..settings.parallelLanes = 5
+    ..clearLanePins();
+}
+
+/// The time bar running: a cut of the first card, started 47 minutes
+/// before [now].
+void timing(CatalogueStore store) {
+  dressed(store);
+  final task = store.partGroups().first.tasks.first.id;
+  WorkTimerStore(
+    store.db,
+    clock: () => now.subtract(const Duration(minutes: 47)),
+  ).start(taskId: task);
+  store.setTimerTarget(task);
 }
 
 /// One scene: the capture scenario it plays ([scenarios], or its own),
@@ -54,7 +80,7 @@ final scenes = <String, Scene>{
     view: null,
     act: null,
     prepare: (s) {
-      dressed(s);
+      timing(s);
       prepareSpans(s);
     },
     caption: [
@@ -66,10 +92,10 @@ final scenes = <String, Scene>{
     ],
   ),
   'plan': (
-    base: 'spans-work',
-    view: null,
-    act: null,
-    prepare: dressed,
+    base: 'site-plan',
+    view: AppView.work,
+    act: settle,
+    prepare: planned,
     caption: [
       'Work plan: your own periods on parallel lines; what does not fit goes to overflow',
       '作業予定表：自分の作業期間を並行ラインに。入りきらないものは溢れへ',
@@ -157,6 +183,8 @@ final scenes = <String, Scene>{
     ],
   ),
 };
+
+Future<void> settle(WidgetTester t, Size size) => t.pumpAndSettle();
 
 /// Settings, scrolled to 공정 with the first role's stages open.
 Future<void> openStageLists(WidgetTester t, Size size) async {
