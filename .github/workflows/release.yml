@@ -242,6 +242,9 @@ jobs:
       - name: Build number
         shell: bash
         run: echo "BUILD_NUMBER=${BUILD_NUMBER_INPUT:-$((GITHUB_RUN_NUMBER + 1000))}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: release
       - uses: actions/download-artifact@v4
         with:
           pattern: anisched-*
@@ -253,10 +256,14 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          files=(dist/*)
+          files=(dist/*.apk dist/*.zip dist/*.tar.gz)
           [ ${#files[@]} -gt 0 ] || { echo "::error::nothing to publish"; exit 1; }
           tag="build-$BUILD_NUMBER"
-          notes="Anisched build $BUILD_NUMBER (${GITHUB_SHA::9}). iOS: TestFlight."
+          # The notes are the build's "what's new", a "## <language>" section
+          # each (ja · ko · en · fr · zhHans), which the site's updates page
+          # shows in the reader's language.
+          if [ -s release/whats_new.md ]; then notes="$(cat release/whats_new.md)"
+          else notes="Anisched build $BUILD_NUMBER (${GITHUB_SHA::9})."; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
           else
