@@ -30,7 +30,7 @@ class BrowserDocumentSession implements DocumentSessionBase {
     required this.download,
     this.clock = systemClock,
   }) : _writer = writer {
-    _writes = writer.updatesSync.listen((_) => _onWrite());
+    _writes = documentUpdates(writer).listen((_) => _onWrite());
   }
 
   final CommonDatabase _writer;

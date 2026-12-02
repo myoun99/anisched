@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../models/catalogue.dart';
+import '../models/document.dart' show DeviceRow;
 import '../models/dashboard.dart';
 import '../models/holidays.dart';
 import '../models/lanes.dart';
@@ -108,6 +109,9 @@ abstract interface class CatalogueReader {
   /// See [CatalogueStore.stagesWithWork]: the stages that can only be
   /// hidden, not deleted.
   Future<Set<int>> stagesWithWork(int workId);
+
+  /// See [CatalogueStore.devices].
+  Future<List<DeviceRow>> devices();
 
   /// See [CatalogueStore.presets]: the stage presets with their stages.
   Future<List<PresetRow>> presets();
@@ -427,6 +431,9 @@ class SyncCatalogueReader implements CatalogueReader {
   @override
   Future<Set<int>> stagesWithWork(int workId) =>
       _run(() => store.stagesWithWork(workId));
+
+  @override
+  Future<List<DeviceRow>> devices() => _run(store.devices);
 
   @override
   Future<List<PresetRow>> presets() => _run(store.presets);

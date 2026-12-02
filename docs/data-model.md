@@ -537,9 +537,45 @@
 
 ## 실행 취소 · 다시 실행 (유저 2026-11-28, `services/undo_history.dart`, 스키마 변경 없음)
 
-- **방식**: sqlite.org 「Automatic Undo/Redo」. 사용자 테이블마다 TEMP 트리거(INSERT/UPDATE/DELETE)가 그 행을 되돌리는 SQL 을
-  `temp.undo_log` 에 적는다. 순수 SQL 이라 기기 SQLite 와 웹 WASM 이 같다(session 확장은 WASM 빌드에 없음).
-  temp 라서 문서 파일 · 저장(VACUUM INTO) · 리더 연결에 안 들어간다.
+- **방식**: sqlite.org 「Automatic Undo/Redo」. 문서 테이블마다 TEMP 트리거(INSERT/UPDATE/DELETE)가 **이 기기의 변경 기록**
+  `local_changes`(seq · 표 · i/u/d · 전후 rowid · 전후 행 JSON · 시각 `local_now()`)에 한 행씩 적는다 — 되돌리기와 (다음 단계)
+  여러 기기 합치기가 같이 쓰는 기록 하나(유저 2026-12-02). 되돌릴 때 전 이미지로 행을 다시 씀(`json_extract`).
+  순수 SQL 이라 기기 SQLite 와 웹 WASM 이 같다(session 확장은 WASM 빌드에 없음).
+- **이 기기 전용 표** `local_*`(`local_changes` · 번호 `local_seq` — 번호는 재사용 안 함): 작업 DB 에 편집과 같은 트랜잭션으로.
+  문서가 아님 — `tableNames` 에서 빠지고, 내보내기(VACUUM INTO 뒤 out 파일에서 DROP + VACUUM)·`copyAllRows`·
+  가져오기에서 빠지며, 쓰기 신호는 `documentUpdates`(dirty · 리더 세대)만 듣는다. 래칫: `updatesSync` · 표 목록은 한 곳.
+- **보관 · 정리**(v29 와 함께): 기록은 문서에 아직 없는 동안(`local_sync.synced` 이후) 남고 재시작을 넘는다. 저장이 성공하면
+  `markSynced` → 되돌리기 단계가 쓰지 않는 것은 지움. 문서가 지정 안 됨(무제 · 웹) = `syncing` 꺼짐 → 되돌리기 몫만.
+  되돌리기한 단계의 행도 동기화 전엔 남김(되돌림 자체가 변경). 문서 통째 교체 = 기록 비움(새 기준).
+
+## 여러 기기 (유저 2026-12-02, v29)
+
+- **`changed_at`**: 모든 문서 표의 열. 편집 때가 아니라 **저장 때** 그 저장에 든 기록의 행만 마지막 변경 시각으로 찍음
+  (`UndoHistory.stamp` — 기록·되돌리기에 안 잡힘). 안 바뀐 행은 0바이트. 합치기에서 「같은 칸을 둘 다 고침」의 시각 비교용.
+- **`devices`**: 기기당 한 행(id · 이름 · 플랫폼 · 마지막 편집 · 마지막 저장), 저장 때 덮어씀, 90일 저장 없는 기기 행은 지움.
+  기기 id 는 세션 상태(document.json)에 한 번 만든 무작위 값. 되돌리기 대상 아님.
+- 숫자(벤치, 20k 태스크 문서 3.1MB): 내보내기 33ms → 기록 표 빼기(DROP + VACUUM) 포함 53ms. 1,000 행 찍기 +4KB,
+  모든 행 찍힘(최악) +244KB(+8%).
+- **합치기** `rebaseOnto(db, remotePath:, localPath:)`(services/document_merge.dart): 행이 원격판으로 바뀌고, 기록의 변경을 행마다
+  모아(처음 이미지 = 이 기기가 알던 값, 마지막 = 지금 값, 칸마다 마지막 시각) 그 위에 다시 씀 — 다시 쓴 것은 기록에 남아
+  「이 기기가 원격판에 더한 것」이 됨(그래서 다시 해도 같고, 실패 후 재시도도 같은 기록으로). 한 세이브포인트: 실패하면 그대로.
+  | 경우 | 결과 |
+  |---|---|
+  | 여기서만 고친 칸 | 여기 값 |
+  | 둘 다 고친 칸 | 늦은 쪽(기록 시각 vs 원격 행 `changed_at`) |
+  | 저기서 지움 · 여기서 고침 | 살림 + 매달린 부모를 이 기기 판(`localPath`)에서 |
+  | 여기서 지움 · 저기서 고침/아래 새 행 | 남김 |
+  | 여기서 만든 행의 id 가 저기 다른 행 | 새 id, 외래키·카드 키 글자(`textColumns` 의 id 칸)도 따라감 |
+  | 고유 키가 같음(컷 번호 · 공정×컷 태스크 · take · 작품 안 공정 이름 `appKeys`) | 같은 행으로 |
+  | 기본 프리셋 | 늦게 정한 쪽만 |
+  | 레인 | `store.settleLanes()` — 겹치면 늦게 시작한 막대가 넘침 |
+  래칫: 문서의 TEXT 칸은 전부 `textColumns` 에(새 칸은 테스트 실패). 벤치: 20k 태스크 문서에 1,000 변경 합치기 0.9초.
+- **세션**(document_session_io): 제자리 쓰기 전 확인(`_takeTheirs`) — 지문(크기·mtime, 다르면 해시)이 마지막으로 읽거나 쓴 것과
+  다르면 그 판을 먼저 들임(`_bringIn`): 미저장 없음 → 다시 읽기(`RemoteReloaded`) · 기록된 변경 있음 → 양쪽 스냅샷
+  (`merged` = 저쪽 판, `premerge` = 이쪽 판, 30일 규칙) 뒤 합치기 → 저장(`RemoteMerged`) · 미저장이 변경이 아님(스냅샷 복원)
+  → 이쪽이 이김, 저쪽은 스냅샷(`RemoteKeptLocal`). 「저장」을 눌러도 바뀐 게 없으면 덮지 않고 읽어 들임.
+  앱이 앞에 있는 동안 `watchEvery`(부팅 30초)마다 `resume()`, 뒤로 가면(`flush`) 멈추고 돌아오면 다시.
+  알림: `DocumentChange.merged` 한 번(쌓이지 않음). 기기 목록 읽기: `reader.devices()` → `DeviceRow`.
 - **한 단계** = 앱의 동기 한 턴에 쓴 것 전부(UI `_write` 한 번, 그 안의 `holdPlaces` 포함). 다음 마이크로태스크에서 닫는다.
   값이 그대로인 UPDATE 는 적지 않는다. 상한 200단계(오래된 것부터 버림). 새 단계 → redo 비움.
 - **undo**: 그 단계의 로그를 거꾸로 실행(외래키 지연), 트리거가 적은 것이 redo 단계. redo 도 같은 방식.

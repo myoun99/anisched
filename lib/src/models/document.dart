@@ -192,3 +192,17 @@ int fnv1a64(List<int> bytes, [int? hash]) {
 /// The FNV-1a 64-bit offset basis, 0xcbf29ce484222325 (parsed at run time:
 /// a 64-bit literal does not compile for the web).
 final int fnv1a64Seed = int.parse('-3750763034362895579');
+
+/// The device a document is edited on, as its `devices` row names it: a
+/// lasting random [id], a [name] people know it by and its [platform].
+typedef DeviceIdentity = ({String id, String name, String platform});
+
+/// A device in the document's `devices` list: the last time it edited
+/// the document and saved it — for 「iPad · 5분 전」.
+typedef DeviceRow = ({
+  String id,
+  String name,
+  String platform,
+  DateTime? editedAt,
+  DateTime savedAt,
+});

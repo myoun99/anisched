@@ -181,14 +181,7 @@ void copyAllRows(CommonDatabase from, CommonDatabase to) =>
 
 void _copyAllRows(CommonDatabase from, CommonDatabase to) {
   final mine = tableNames(to);
-  final theirs = tableNames(from);
-  if (mine.length != theirs.length || !mine.every(theirs.contains)) {
-    throw NotADocumentException(
-      '',
-      'tables differ after migration',
-      kind: NotADocumentKind.tablesDiffer,
-    );
-  }
+  _expectSameTables(mine, tableNames(from), '');
   to.execute('BEGIN IMMEDIATE');
   try {
     to.execute('PRAGMA defer_foreign_keys = ON');
@@ -220,11 +213,75 @@ void _copyAllRows(CommonDatabase from, CommonDatabase to) {
   }
 }
 
-/// The user tables of [db]'s [schema], by name.
-List<String> tableNames(CommonDatabase db, [String schema = 'main']) => [
-  for (final r in db.select(
-    "SELECT name FROM $schema.sqlite_master WHERE type = 'table' "
-    "AND name NOT LIKE 'sqlite_%' ORDER BY name",
-  ))
-    r.columnAt(0) as String,
-];
+/// Throws [NotADocumentException] unless the document attached as
+/// [schema] (read from [path]) has [db]'s document tables, no more.
+void expectSameTables(CommonDatabase db, String schema, String path) =>
+    _expectSameTables(tableNames(db), tableNames(db, schema), path);
+
+void _expectSameTables(List<String> mine, List<String> theirs, String path) {
+  if (mine.length != theirs.length || !mine.every(theirs.contains)) {
+    throw NotADocumentException(
+      path,
+      'tables differ after migration: '
+      'missing ${mine.where((t) => !theirs.contains(t)).join(' ')}, '
+      'extra ${theirs.where((t) => !mine.contains(t)).join(' ')}',
+      kind: NotADocumentKind.tablesDiffer,
+    );
+  }
+}
+
+/// Replaces every row of [db]'s document tables with those of the
+/// attached [schema] (same tables), inside the caller's transaction, with
+/// foreign keys checked at its end. Deletes carry a WHERE so update hooks
+/// see each row (the reader's staleness guard).
+void replaceRowsFrom(CommonDatabase db, String schema) {
+  db.execute('PRAGMA defer_foreign_keys = ON');
+  final tables = tableNames(db);
+  for (final t in tables) {
+    db.execute('DELETE FROM main."$t" WHERE 1');
+  }
+  for (final t in tables) {
+    final cols = db
+        .select('SELECT name FROM pragma_table_info(?, ?)', [t, 'main'])
+        .map((r) => '"${r.columnAt(0)}"')
+        .join(', ');
+    db.execute('INSERT INTO main."$t" ($cols) SELECT $cols FROM $schema."$t"');
+  }
+}
+
+/// The document's tables in [db]'s [schema], by name: every user table but
+/// this device's own ([isLocalTable]).
+List<String> tableNames(CommonDatabase db, [String schema = 'main']) =>
+    _tables(db, schema, local: false);
+
+/// This device's own tables in [db]'s [schema] ([isLocalTable]).
+List<String> localTableNames(CommonDatabase db, [String schema = 'main']) =>
+    _tables(db, schema, local: true);
+
+List<String> _tables(CommonDatabase db, String schema, {required bool local}) =>
+    [
+      for (final r in db.select(
+        "SELECT name FROM $schema.sqlite_master WHERE type = 'table' "
+        "AND name NOT LIKE 'sqlite_%' "
+        "AND name ${local ? '' : 'NOT '}LIKE '$localTablePrefix%' "
+        'ORDER BY name',
+      ))
+        r.columnAt(0) as String,
+    ];
+
+/// Every document table's column of when its row last changed (v29),
+/// stamped at save from this device's change log.
+const changedAtColumn = 'changed_at';
+
+/// Tables named with this prefix belong to this device's working database,
+/// never to the document: the change log (`local_changes`) and its
+/// counter. A written document leaves them out, a read one keeps them.
+const localTablePrefix = 'local_';
+
+/// Whether [table] is one of this device's own ([localTablePrefix]).
+bool isLocalTable(String table) => table.startsWith(localTablePrefix);
+
+/// [db]'s writes to the document's rows — not to this device's own tables
+/// (the change log): what makes a document unsaved or a read stale.
+Stream<SqliteUpdate> documentUpdates(CommonDatabase db) =>
+    db.updatesSync.where((u) => !isLocalTable(u.tableName));

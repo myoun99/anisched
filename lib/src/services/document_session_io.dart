@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:sqlite3/common.dart';
 
@@ -8,8 +9,11 @@ import '../core/clock.dart';
 import '../models/document.dart';
 import 'document_codec.dart';
 import 'document_files.dart';
+import 'document_merge.dart';
+import 'document_rows.dart' show documentUpdates;
 import 'document_session.dart';
 import 'recovery_snapshots.dart';
+import 'undo_history.dart';
 
 /// The one owner of "which document is this, and is it saved".
 ///
@@ -31,6 +35,8 @@ class DocumentSession implements DocumentSessionBase {
     this._clock,
     this.autosaveDelay,
     this.snapshots,
+    this._deviceGiven,
+    this.watchEvery,
   );
 
   /// Loads the session state kept in [folder] (the app container), clears
@@ -42,6 +48,8 @@ class DocumentSession implements DocumentSessionBase {
     required DocumentFiles files,
     Clock clock = systemClock,
     Duration autosaveDelay = const Duration(seconds: 3),
+    DeviceIdentity? device,
+    Duration? watchEvery,
   }) async {
     final session = DocumentSession._(
       writer,
@@ -51,6 +59,8 @@ class DocumentSession implements DocumentSessionBase {
       clock,
       autosaveDelay,
       RecoverySnapshots(_join(folder, 'recovery'), clock: clock),
+      device,
+      watchEvery,
     );
     session._load();
     final staging = Directory(session._stagingFolder);
@@ -66,7 +76,10 @@ class DocumentSession implements DocumentSessionBase {
         // Kept bound: [resume] reports it, the user decides.
       }
     }
-    session._writes = writer.updatesSync.listen((_) => session._onWrite());
+    session
+      .._syncLog()
+      .._watchRemote()
+      .._writes = documentUpdates(writer).listen((_) => session._onWrite());
     if (session._dirty && session._ref != null) session._scheduleAutosave();
     return session;
   }
@@ -87,6 +100,48 @@ class DocumentSession implements DocumentSessionBase {
 
   @override
   final RecoverySnapshots snapshots;
+
+  final DeviceIdentity? _deviceGiven;
+
+  /// A lasting random id for this device, made once ([_load]).
+  String? _deviceId;
+
+  /// This device, as the document's `devices` list names it.
+  DeviceIdentity get device =>
+      _deviceGiven ??
+      (
+        id: _deviceId ??= _newDeviceId(),
+        name: Platform.localHostname,
+        platform: Platform.operatingSystem,
+      );
+
+  static String _newDeviceId() {
+    final random = Random.secure();
+    return [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+  }
+
+  /// How often the bound document is checked for another device's changes
+  /// while the app is in front (유저 2026-12-02: not only on coming back);
+  /// null: only then. Stops when the app leaves the screen ([flush]),
+  /// starts again when it is back ([resume]).
+  final Duration? watchEvery;
+
+  Timer? _watch;
+
+  void _watchRemote() {
+    _watch?.cancel();
+    _watch = null;
+    final every = watchEvery;
+    if (every == null || _ref == null) return;
+    _watch = Timer.periodic(every, (_) => unawaited(resume()));
+  }
+
+  /// The change log keeps what the bound document lacks; untitled, only
+  /// what undo needs.
+  void _syncLog() => UndoHistory.of(_writer)?.syncing = _ref != null;
 
   DocumentRef? _ref;
   DocumentFingerprint? _fingerprint;
@@ -173,6 +228,8 @@ class DocumentSession implements DocumentSessionBase {
   Future<void> flush() {
     _timer?.cancel();
     _timer = null;
+    _watch?.cancel();
+    _watch = null;
     if (!_files.replacesAtomically) {
       _persist();
       return _tail;
@@ -217,6 +274,8 @@ class DocumentSession implements DocumentSessionBase {
         final ref = await _writeTo(place, name: name);
         if (ref == null) return false;
         _ref = ref;
+        _syncLog();
+        _watchRemote();
         _recents = touchRecent(_recents, ref, _clock());
         _persist();
         _emit(DocumentChange.state);
@@ -236,6 +295,17 @@ class DocumentSession implements DocumentSessionBase {
     String? pinTo,
   }) async {
     final editsAtStart = _edits;
+    final log = UndoHistory.of(_writer);
+    final upTo = log?.lastSeq;
+    if (log != null && upTo != null) {
+      // Not an edit: the rows' stamps and this device's row.
+      _importing = true;
+      try {
+        log.stamp(upTo: upTo, device: device, now: _clock());
+      } finally {
+        _importing = false;
+      }
+    }
     final folder = Directory(_stagingPath('out'))..createSync();
     final out = _join(folder.path, documentFileName(name ?? 'Untitled'));
     final DocumentRef? ref;
@@ -279,6 +349,7 @@ class DocumentSession implements DocumentSessionBase {
       }
     }
     _lastSaveError = null;
+    if (log != null && upTo != null) log.markSynced(upTo);
     if (_edits == editsAtStart) {
       _dirty = false;
     } else {
@@ -289,15 +360,20 @@ class DocumentSession implements DocumentSessionBase {
     return ref;
   }
 
-  /// Writes to the bound [ref] in place.
-  Future<void> _writeInPlace(DocumentRef ref) => _writeTo(
-    (staged, _) async {
-      await _files.replaceFrom(staged, ref);
-      return ref;
-    },
-    name: ref.name,
-    pinTo: ref.location,
-  );
+  /// Writes to the bound [ref] in place — after another device's newer
+  /// version, if there is one, came in under this device's changes
+  /// ([_takeTheirs]): a write never overwrites what it has not seen.
+  Future<void> _writeInPlace(DocumentRef ref) async {
+    if (await _takeTheirs(ref) is RemoteReloaded) return; // nothing of ours
+    await _writeTo(
+      (staged, _) async {
+        await _files.replaceFrom(staged, ref);
+        return ref;
+      },
+      name: ref.name,
+      pinTo: ref.location,
+    );
+  }
 
   // ---- the copy of the last write (유저 2026-11-28: a document at 0 bytes) ----
   //
@@ -458,6 +534,7 @@ class DocumentSession implements DocumentSessionBase {
   Future<RemoteCheck> resume() => _serial(() async {
     final ref = _ref;
     if (ref == null) return const RemoteUnbound();
+    if (_watch == null) _watchRemote(); // back in front
     final DocumentStat? stat;
     try {
       stat = await _files.stat(ref);
@@ -491,22 +568,88 @@ class DocumentSession implements DocumentSessionBase {
       _persist();
       return const RemoteSame();
     }
-    if (_dirty) {
-      final kept = snapshots.keep(incoming.path, SnapshotReason.overwritten);
-      _scheduleAutosave();
-      return RemoteKeptLocal(kept);
-    }
     try {
-      await prepareImport(incoming.path);
-      _replaceContent(incoming.path);
+      final check = await _bringIn(ref, incoming);
+      if (check is! RemoteReloaded) _scheduleAutosave();
+      return check;
     } on Object catch (e) {
       return RemoteUnreachable(e);
-    } finally {
-      _delete(incoming.path);
     }
-    _bindClean(ref, fresh);
-    return const RemoteReloaded();
   });
+
+  /// [incoming] is another device's newer version of [ref]. With nothing
+  /// unsaved here it is read in; with this device's changes logged, those
+  /// are merged onto it ([rebaseOnto]) — both versions as they were kept
+  /// as snapshots first; with unsaved work that is not changes (a snapshot
+  /// put back) this version stays and theirs is kept. The caller saves
+  /// what is unsaved. Consumes [incoming].
+  Future<RemoteCheck> _bringIn(
+    DocumentRef ref,
+    ({String path, DocumentFingerprint fingerprint}) incoming,
+  ) async {
+    final log = UndoHistory.of(_writer);
+    if (!_dirty) {
+      try {
+        await prepareImport(incoming.path);
+        _replaceContent(incoming.path);
+      } finally {
+        _delete(incoming.path);
+      }
+      _bindClean(ref, incoming.fingerprint);
+      _emit(DocumentChange.merged);
+      return const RemoteReloaded();
+    }
+    if (log == null || log.unsynced().isEmpty) {
+      return RemoteKeptLocal(
+        snapshots.keep(incoming.path, SnapshotReason.overwritten),
+      );
+    }
+    final theirs = snapshots.keep(incoming.path, SnapshotReason.mergedIn);
+    final work = _stagingPath('theirs');
+    File(theirs.path).copySync(work);
+    try {
+      await prepareImport(work);
+      final mine = await snapshots.takeOf(
+        workingPath,
+        SnapshotReason.beforeMerge,
+      );
+      _importing = true;
+      try {
+        rebaseOnto(_writer, remotePath: work, localPath: mine.path);
+      } finally {
+        _importing = false;
+      }
+    } finally {
+      _delete(work);
+    }
+    // Theirs is what this device's changes now sit on.
+    _fingerprint = incoming.fingerprint;
+    _edits++;
+    _dirty = true;
+    _persist();
+    _emit(DocumentChange.content);
+    _emit(DocumentChange.merged);
+    return RemoteMerged(theirs);
+  }
+
+  /// Before writing over [ref]: when another device changed it since this
+  /// device last read or wrote it, its version comes in first
+  /// ([_bringIn]). Answers what happened, null when nothing had changed.
+  Future<RemoteCheck?> _takeTheirs(DocumentRef ref) async {
+    final known = _fingerprint;
+    if (known == null) return null;
+    final stat = await _files.stat(ref);
+    if (stat == null || known.sameStat(stat)) return null;
+    final incoming = await _fetch(ref);
+    final fresh = incoming.fingerprint;
+    if (known.size == fresh.size && known.hash == fresh.hash) {
+      _delete(incoming.path);
+      _fingerprint = known.withModified(fresh.modifiedMs);
+      _persist();
+      return null;
+    }
+    return _bringIn(ref, incoming);
+  }
 
   /// Starts a new untitled document (empty catalogue, seeded presets).
   @override
@@ -520,6 +663,8 @@ class DocumentSession implements DocumentSessionBase {
       _delete(empty);
     }
     _ref = null;
+    _syncLog();
+    _watchRemote();
     _fingerprint = null;
     _dirty = false;
     _persist();
@@ -646,7 +791,10 @@ class DocumentSession implements DocumentSessionBase {
   }
 
   void _bindClean(DocumentRef ref, DocumentFingerprint fingerprint) {
+    final rebound = _ref != ref;
     _ref = ref;
+    _syncLog();
+    if (rebound) _watchRemote();
     _fingerprint = fingerprint;
     _dirty = false;
     _lastSaveError = null;
@@ -672,6 +820,8 @@ class DocumentSession implements DocumentSessionBase {
   Future<void> close() async {
     _timer?.cancel();
     _timer = null;
+    _watch?.cancel();
+    _watch = null;
     await _writes?.cancel();
     await _tail;
     await _changes.close();
@@ -690,6 +840,7 @@ class DocumentSession implements DocumentSessionBase {
     _ref = DocumentRef.fromJson(json['document']);
     _fingerprint = DocumentFingerprint.fromJson(json['fingerprint']);
     _dirty = json['dirty'] == true;
+    if (json['deviceId'] case final String id) _deviceId = id;
     final recents = json['recents'];
     _recents = [
       if (recents is List)
@@ -709,6 +860,7 @@ class DocumentSession implements DocumentSessionBase {
       'document': _ref?.toJson(),
       'fingerprint': _fingerprint?.toJson(),
       'dirty': _dirty,
+      if (_deviceId != null) 'deviceId': _deviceId,
       'recents': [
         for (final r in _recents)
           {

@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../core/clock.dart';
 import '../models/catalogue.dart';
+import '../models/document.dart' show DeviceRow;
 import '../models/dashboard.dart';
 import '../models/holidays.dart';
 import '../models/lanes.dart';
@@ -16,6 +17,7 @@ import '../models/work_interval.dart';
 import '../models/work_time.dart';
 import 'catalogue_reader.dart';
 import 'catalogue_store.dart';
+import 'document_rows.dart' show documentUpdates;
 
 /// One read, run against the background isolate's store.
 typedef _Query = Object? Function(CatalogueStore store);
@@ -47,7 +49,7 @@ class BackgroundCatalogueReader implements CatalogueReader {
       _failAll(StateError('The reader isolate stopped.'));
       if (!_exited.isCompleted) _exited.complete();
     });
-    _writes = writer.updatesSync.listen((_) => _generation++);
+    _writes = documentUpdates(writer).listen((_) => _generation++);
   }
 
   /// Opens a reader on the database file at [path]. [writer] is the main
@@ -283,6 +285,9 @@ class BackgroundCatalogueReader implements CatalogueReader {
   @override
   Future<Set<int>> stagesWithWork(int workId) =>
       _ask((s) => s.stagesWithWork(workId));
+
+  @override
+  Future<List<DeviceRow>> devices() => _ask((s) => s.devices());
 
   @override
   Future<List<PresetRow>> presets() => _ask((s) => s.presets());

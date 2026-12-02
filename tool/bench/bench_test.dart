@@ -12,6 +12,7 @@ import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/document_codec.dart';
+import 'package:anisched/src/services/document_merge.dart';
 import 'package:anisched/src/services/schema.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +262,104 @@ FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
         for (final (name, ms) in rows) '| $name | ${ms.toStringAsFixed(1)} |',
       ].join('\n'),
     );
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  // 유저 2026-12-02: several devices, and nothing piling up — what the
+  // change log costs a save, and what the stamps cost the document.
+  test('sync: save cost and document size', () async {
+    final dir = Directory.systemTemp.createTempSync('anisched-sync');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/w.db';
+    final db = openAppDatabase(path);
+    final store = CatalogueStore(db, clock: () => now);
+    _fill(store);
+    final out = '${dir.path}/out.anisched';
+    final lines = <String>[];
+    double ms(void Function() f) {
+      final times = <double>[];
+      for (var i = 0; i < runs; i++) {
+        final sw = Stopwatch()..start();
+        f();
+        times.add(sw.elapsedMicroseconds / 1000);
+      }
+      return (times..sort())[runs ~/ 2];
+    }
+
+    void row(String name, double time, int size) => lines.add(
+      '| $name | ${time.toStringAsFixed(1)} | ${(size / 1024).round()} |',
+    );
+    var size = 0;
+    row(
+      'save, no change log',
+      ms(() => size = exportDocumentSync(path, out).size),
+      size,
+    );
+    final log = UndoHistory.attach(db, clock: () => now)..syncing = true;
+    final ids = [
+      for (final r in db.select('SELECT id FROM tasks LIMIT 1000;'))
+        r['id'] as int,
+    ];
+    for (final id in ids) {
+      store.setStatus(id, TaskStatus.inProgress);
+      await Future<void>.value();
+    }
+    final logged = db
+        .select('SELECT COUNT(*) FROM local_changes;')
+        .single
+        .columnAt(0);
+    row(
+      'save, $logged log rows left out (DROP + VACUUM)',
+      ms(() => size = exportDocumentSync(path, out).size),
+      size,
+    );
+    const device = (id: 'bench', name: 'Bench', platform: 'linux');
+    final stamp = Stopwatch()..start();
+    log.stamp(upTo: log.lastSeq, device: device, now: now);
+    stamp.stop();
+    row(
+      'stamp 1,000 changed tasks + save',
+      stamp.elapsedMicroseconds / 1000 +
+          ms(() => size = exportDocumentSync(path, out).size),
+      size,
+    );
+    log.markSynced(log.lastSeq);
+    // The worst case: every row of every table changed since v29.
+    db.execute('BEGIN');
+    for (final r in db.select(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'local_%';",
+    )) {
+      db.execute('UPDATE "${r['name']}" SET changed_at = ?;', [
+        now.millisecondsSinceEpoch,
+      ]);
+    }
+    db.execute('COMMIT');
+    row(
+      'every row stamped + save',
+      ms(() => size = exportDocumentSync(path, out).size),
+      size,
+    );
+    // A merge: the other device's save under 1,000 changes of this one.
+    final theirs = '${dir.path}/theirs.anisched';
+    exportDocumentSync(path, theirs);
+    for (final id in ids) {
+      store.setTaskNote(id, 'n$id');
+      await Future<void>.value();
+    }
+    final mine = '${dir.path}/mine.anisched';
+    final merging = Stopwatch()..start();
+    exportDocumentSync(path, mine);
+    final merged = rebaseOnto(db, remotePath: theirs, localPath: mine);
+    merging.stop();
+    row(
+      'merge: snapshot + rebase of ${merged.replayed} changes',
+      merging.elapsedMicroseconds / 1000,
+      0,
+    );
+    await log.detach();
+    db.close();
+    // ignore: avoid_print
+    print(['| sync | ms | KiB |', '|---|---:|---:|', ...lines].join('\n'));
   }, timeout: const Timeout(Duration(minutes: 10)));
 }
 

@@ -10,7 +10,14 @@ enum SnapshotReason {
 
   /// Another device's version of the document that this device is about
   /// to overwrite (last writer wins).
-  overwritten('overwritten');
+  overwritten('overwritten'),
+
+  /// Another device's version, as it was before this device's unsaved
+  /// changes were merged onto it.
+  mergedIn('merged'),
+
+  /// This device's working copy, just before a merge.
+  beforeMerge('premerge');
 
   const SnapshotReason(this.token);
 

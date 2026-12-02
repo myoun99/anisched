@@ -2,6 +2,7 @@ import 'package:sqlite3/common.dart';
 
 import '../core/clock.dart';
 import '../models/catalogue.dart';
+import '../models/document.dart' show DeviceRow;
 import '../models/cut_numbers.dart';
 import '../models/dashboard.dart';
 import '../models/holidays.dart';
@@ -2332,6 +2333,28 @@ ORDER BY 7 DESC, 1, 2;''');
   /// The stages of [workId] that have had work — a task (put-away ones
   /// count) or an item: these cannot be deleted, only hidden
   /// ([deleteStage]).
+  /// The devices that saved the document, the latest save first (one row
+  /// each, 유저 2026-12-02).
+  List<DeviceRow> devices() => [
+    for (final r in db.select(
+      'SELECT id, name, platform, edited_at, saved_at FROM devices '
+      'ORDER BY saved_at DESC, id;',
+    ))
+      (
+        id: r['id'] as String,
+        name: r['name'] as String,
+        platform: r['platform'] as String,
+        editedAt: switch (r['edited_at']) {
+          final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+          _ => null,
+        },
+        savedAt: DateTime.fromMillisecondsSinceEpoch(
+          r['saved_at'] as int,
+          isUtc: true,
+        ),
+      ),
+  ];
+
   Set<int> stagesWithWork(int workId) =>
       _stagesWithWork('work_id = ?', [workId]);
 
@@ -2918,6 +2941,13 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
       if (pins[key] != lane) _writePin(key, lane);
     }
   }
+
+  /// After a merge with another device's copy: bars the two copies put in
+  /// one lane on the same days go to the overflow rows, the later one
+  /// ([_settleLanes] — the rule of every write).
+  void settleLanes() => _transaction(
+    () => _settleLanes(_bars(partGroups(), CalendarBasis.work).spans),
+  );
 
   /// Keeps everything where it is now (유저 2026-11-28: lines and row order
   /// change only when the user moves something or asks to sort): every
