@@ -46,7 +46,7 @@
 ## 🚨 GitHub 정지 방지 — CI 는 최소로 (Anicel 이 하루 132회 + 매일 macOS 러너 뒤 정지됐다)
 
 - **크론 금지.** 빌드는 유저가 말할 때만 `workflow_dispatch` 로 한 번 — 그때 **iOS · macOS · Windows · Linux 함께**(유저 2026-11-29).
-  빌드가 끝나면 **실행 링크**(Actions run 페이지, 맨 아래 Artifacts 에서 다운로드)를 유저에게 준다(유저 2026-11-30).
+  빌드가 끝나면 다운로드 링크 **https://github.com/myoun99/anisched/releases/latest** 를 유저에게 준다(유저 2026-12-02 — 빌드마다 release.yml 이 릴리스를 만든다).
 - CI 는 `main` 푸시와 PR 에만 돈다 ⇒ **레인 브랜치 푸시는 CI 0회.** 그래서 작게 자주 푸시해도 된다.
 - ⛔담당 세션은 **PR 을 열지 않고 `main` 에 푸시하지 않는다.**
 

@@ -224,3 +224,42 @@ jobs:
           path: Anisched-linux-*.tar.gz
           if-no-files-found: error
           retention-days: 90
+
+  # One page to download from (유저 2026-12-02): every run that built
+  # something puts its files on a GitHub release named for the build number,
+  # marked latest, so https://github.com/myoun99/anisched/releases/latest
+  # always holds the newest build. Runs inside this same workflow run (no
+  # extra trigger), after the builds; a platform that failed or was not
+  # ticked is simply missing from the release. iOS goes to TestFlight only.
+  publish:
+    needs: [android, macos, windows, linux]
+    if: ${{ !cancelled() && contains(needs.*.result, 'success') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Build number
+        shell: bash
+        run: echo "BUILD_NUMBER=${BUILD_NUMBER_INPUT:-$((GITHUB_RUN_NUMBER + 1000))}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: anisched-*
+          path: dist
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(dist/*)
+          [ ${#files[@]} -gt 0 ] || { echo "::error::nothing to publish"; exit 1; }
+          tag="build-$BUILD_NUMBER"
+          notes="Anisched build $BUILD_NUMBER (${GITHUB_SHA::9}). iOS: TestFlight."
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Anisched $BUILD_NUMBER" --notes "$notes" --latest
+          fi

@@ -11,6 +11,10 @@ iOS·macOS 는 각각 macOS 러너를 하나씩 쓰므로 필요할 때만 체�
 | Windows | `anisched-windows` (zip) | 없음 |
 | Linux | `anisched-linux` (tar.gz) | 없음 |
 
+**받는 곳(유저 2026-12-02)**: 빌드가 끝나면 마지막 `publish` 잡이 산출물을 릴리스 `build-<번호>` 에 올리고 latest 로 표시한다 —
+**https://github.com/myoun99/anisched/releases/latest** 한 주소로 항상 최신 빌드(로그인 불필요, 저장소가 공개라 누구나 받을 수 있음).
+실패·미체크 플랫폼은 그 릴리스에 없고, 실패한 잡만 다시 돌리면 같은 릴리스에 덧붙는다. iOS 는 TestFlight 만.
+
 ## 처음 한 번 (유저가 하는 일)
 
 1. **Android 업로드 키** — 한 번 만들고 잃어버리지 말 것(잃으면 기존 설치를 업데이트할 수 없다).
