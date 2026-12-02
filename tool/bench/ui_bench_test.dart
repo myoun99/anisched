@@ -8,6 +8,7 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
+import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/shell.dart';
@@ -23,7 +24,11 @@ final now = DateTime(2026, 11, 27, 14);
 CatalogueStore bigCatalogue(int copies) {
   final store = CatalogueStore(openAppDatabase(':memory:'), clock: () => now);
   for (var i = 0; i < copies; i++) {
-    fillSample(store, now.add(Duration(days: 7 * (i - copies ~/ 2))));
+    fillSample(
+      store,
+      now.add(Duration(days: 7 * (i - copies ~/ 2))),
+      lang: LanguageChoice.ko,
+    );
   }
   return store;
 }

@@ -96,7 +96,9 @@ Future<Widget> _start() async {
     timer: WorkTimerStore(db),
     session: session,
     remote: remote,
-    // An empty document offers the example catalogue (first run).
-    onSample: fillSample,
+    // An empty document offers the example catalogue (first run), in the
+    // language the screens show.
+    onSample: (store, now) =>
+        fillSample(store, now, lang: appLang.value.choice),
   );
 }

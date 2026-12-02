@@ -476,7 +476,8 @@
   `addEvent` · `updateEvent`(전부 다시 씀) · `deleteEvent` · `events(from:, to:)`(리더에도) = 화별로 묶은 목록(null 키 = 화 없는 이벤트),
   날짜 → 하루 종일 먼저 → 시각 순. 보관된 화·작품의 이벤트는 빠짐. 화 없는 이벤트를 둘지는 유저 확인 전(둘 다 받음).
 - 남은 컷: `PartStageRow.toSubmit` = 아직 제출 안 한 컷(완료 포함) — 타임라인 행 오른쪽 숫자.
-- 예시 데이터: `fillSample(store, now)`(services/sample_data.dart) — 웹 첫 화면 「예시 데이터 넣기」와 테스트(`test/support/sample_catalogue.dart` 는 이걸 부르기만)가 같은 하나를 씀.
+- 예시 데이터: `fillSample(store, now, lang:)`(services/sample_data.dart) — 웹 첫 화면 「예시 데이터 넣기」와 테스트(`test/support/sample_catalogue.dart` 는 이걸 부르기만)가 같은 하나를 씀.
+  이름(거래처 · 작품 · 극장판 화 · 콘티 항목 · 이벤트)은 언어별(유저 2026-12-02) — 표는 `sampleWords` 한 곳, 모두 가상. 숫자 · 날짜 · 구조는 언어마다 같음(`test/sample_words_test.dart`). 공정 이름은 시드 그대로(화면이 번역). 앱은 지금 화면 언어(`Lang.choice`)로 넣음.
 
 ## 공휴일 (유저 2026-11-28, 오프라인 · `models/holidays.dart`)
 
