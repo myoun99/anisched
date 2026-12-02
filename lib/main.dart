@@ -26,7 +26,7 @@ void main() {
 }
 
 Future<Widget> _start() async {
-  final (:db, :reader, :session, :device) = await boot();
+  final (:db, :reader, :session, :device, :deviceId) = await boot();
   // This device's own look (not in the document): theme and language.
   languageSetting.value = device.language;
   appLang.value = resolveLang(
@@ -96,6 +96,7 @@ Future<Widget> _start() async {
     timer: WorkTimerStore(db),
     session: session,
     remote: remote,
+    deviceId: deviceId,
     // An empty document offers the example catalogue (first run), in the
     // language the screens show.
     onSample: (store, now) =>

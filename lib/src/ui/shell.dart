@@ -29,6 +29,7 @@ import 'empty_start.dart';
 import 'event_editor.dart';
 import 'filter.dart';
 import 'format.dart';
+import 'other_devices.dart';
 import 'hold.dart';
 import 'item_lines.dart';
 import 'due_button.dart';
@@ -90,6 +91,7 @@ class AppShell extends StatefulWidget {
     this.session,
     this.picker = const PlatformPicker(),
     this.remote,
+    this.deviceId,
     this.onSample,
   });
 
@@ -120,6 +122,10 @@ class AppShell extends StatefulWidget {
 
   /// The last resume check, for the save-state icon.
   final ValueListenable<RemoteCheck?>? remote;
+
+  /// This device's id in the document's devices list: the others are
+  /// shown beside the document's name ([OtherDevices]); null: none.
+  final String? deviceId;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -167,10 +173,20 @@ class _AppShellState extends State<AppShell> {
 
   void _onDocument(DocumentChange change) {
     if (!mounted) return;
-    if (change == DocumentChange.content) {
-      _reloadAll();
-    } else {
-      setState(() {});
+    switch (change) {
+      case DocumentChange.content:
+        _reloadAll();
+      case DocumentChange.merged:
+        // Another device's changes are in (유저 2026-12-02): one short
+        // line; a newer one takes its place (showNotice), never a pile.
+        showNotice(
+          context,
+          S.docMerged.t,
+          key: const Key('doc-merged'),
+          icon: Icons.sync,
+        );
+      case DocumentChange.state:
+        setState(() {});
     }
   }
 
@@ -1327,14 +1343,31 @@ class _AppShellState extends State<AppShell> {
                                 valueListenable:
                                     widget.remote ??
                                     ValueNotifier<RemoteCheck?>(null),
-                                builder: (context, remote, _) => DocumentMenu(
-                                  session: widget.session!,
-                                  picker: widget.picker,
-                                  remote: remote,
-                                  recheck: SaveState.recheckOf(
-                                    widget.session!,
-                                    widget.remote,
-                                  ),
+                                builder: (context, remote, _) => Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: DocumentMenu(
+                                        session: widget.session!,
+                                        picker: widget.picker,
+                                        remote: remote,
+                                        recheck: SaveState.recheckOf(
+                                          widget.session!,
+                                          widget.remote,
+                                        ),
+                                      ),
+                                    ),
+                                    if ((widget.reader, widget.deviceId) case (
+                                      final r?,
+                                      final id?,
+                                    ))
+                                      OtherDevices(
+                                        reader: r,
+                                        self: id,
+                                        now: widget.clock,
+                                        refresh: _refresh,
+                                      ),
+                                  ],
                                 ),
                               ),
                         undo: switch (_history) {

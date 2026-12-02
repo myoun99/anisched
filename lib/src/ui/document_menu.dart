@@ -420,6 +420,13 @@ class SaveState {
         c.muted,
         S.saving.t,
       ),
+      // The last check merged another device's changes in and saved
+      // them (유저 2026-12-02).
+      RemoteMerged() => SaveState(
+        Icons.cloud_sync_outlined,
+        c.muted,
+        S.docMerged.t,
+      ),
       _ => SaveState(Icons.cloud_done_outlined, c.muted, S.saved.t),
     };
   }

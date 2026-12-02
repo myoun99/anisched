@@ -273,6 +273,16 @@ enum S {
     'Aucune copie enregistrée sur cet appareil',
     '此设备上没有保存副本',
   ),
+  docMerged(
+    'Changes from another device are in',
+    '別の端末の変更を反映しました',
+    '다른 기기의 변경을 반영했어요',
+    'Les modifications d\'un autre appareil sont intégrées',
+    '已合并其他设备的更改',
+  ),
+  agoText('{v} ago', '{v}前', '{v} 전', 'il y a {v}', '{v}前'),
+  justNow('just now', 'たった今', '방금', 'à l\'instant', '刚刚'),
+  otherDevices('Also edited on', 'ほかの端末', '다른 기기', 'Aussi modifié sur', '其他设备'),
   docRepaired(
     'Document restored',
     '文書を復元しました',
