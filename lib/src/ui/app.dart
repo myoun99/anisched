@@ -18,6 +18,7 @@ class AnischedApp extends StatefulWidget {
     this.timer,
     this.session,
     this.remote,
+    this.deviceId,
     this.onSample,
   });
 
@@ -35,6 +36,9 @@ class AnischedApp extends StatefulWidget {
 
   /// The last resume check.
   final ValueListenable<RemoteCheck?>? remote;
+
+  /// This device in the document's devices list ([AppShell.deviceId]).
+  final String? deviceId;
 
   /// Offered on an empty document (the web preview); see [AppShell].
   final void Function(CatalogueStore store, DateTime now)? onSample;
@@ -105,6 +109,7 @@ class _AnischedAppState extends State<AnischedApp> with WidgetsBindingObserver {
           timer: widget.timer,
           session: widget.session,
           remote: widget.remote,
+          deviceId: widget.deviceId,
           onSample: widget.onSample,
         ),
       ),
