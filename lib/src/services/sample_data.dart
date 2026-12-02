@@ -3,9 +3,10 @@ import 'catalogue_store.dart';
 import 'device_settings.dart';
 import 'work_timer.dart';
 
-/// Fills [store] with a small example catalogue — four works, a few parts
-/// in every state, a storyboard — so a first look (the web preview's
-/// 「예시 데이터 넣기」) and the widget tests have something to show.
+/// Fills [store] with a small example catalogue — five works, a dozen
+/// cards in every state, a storyboard and characters — so a first look
+/// (the web preview's 「예시 데이터 넣기」) and the widget tests have
+/// something to show.
 /// Deadlines are relative to [now] (end of that local day). Written
 /// through the stores' own API, like the user's own entries.
 ///
@@ -24,6 +25,8 @@ void fillSample(
   final words = sampleWords(lang);
   final day = DateTime(now.year, now.month, now.day, 23, 59);
   DateTime at(int days) => day.add(Duration(days: days));
+  // Received on different days, so the bars run side by side.
+  DateTime on(int days) => DateTime(now.year, now.month, now.day + days);
 
   int stage(int workId, String name) =>
       store.stages(workId).firstWhere((s) => s.name == name).id;
@@ -33,7 +36,8 @@ void fillSample(
     return int.parse(p[0]) * 1000 + (int.parse(p[1]) * 1000 / 24).round();
   }
 
-  /// cuts: (number, status, take, length, own due in days or null)
+  /// cuts: (number, status, take, length, own due in days or null);
+  /// [from]: the day the part came in.
   void part(
     int workId,
     int episodeId,
@@ -41,6 +45,7 @@ void fillSample(
     String stageName,
     int due,
     List<(String, TaskStatus, int, String, int?)> cuts, {
+    required int from,
     (int, int)? plan,
   }) {
     final s = stage(workId, stageName);
@@ -49,7 +54,9 @@ void fillSample(
       label,
       plannedCutCount: cuts.length,
     );
-    store.setPartDue(partId, s, at(due));
+    store
+      ..setPartDue(partId, s, at(due))
+      ..setPartKickoff(partId, s, on(from));
     if (plan != null) {
       store.setPartPlan(partId, s, start: at(plan.$1), end: at(plan.$2));
     }
@@ -84,13 +91,13 @@ void fillSample(
 
   final star = store.createWork(words.works.$1, clientId: sky);
   final star7 = store.addEpisode(star, '#07');
-  part(star, star7, 'B', 'LO', -6, [
+  part(star, star7, 'B', 'LO', -6, from: -12, [
     ('C030', s, 1, '2+06', null),
     ('C031', s, 1, '1+12', null),
     ('C032', s, 2, '5+00', null),
     ('C033', w, 1, '3+00', null),
   ]);
-  part(star, star7, 'A', '원화', 0, [
+  part(star, star7, 'A', '원화', 0, from: -5, [
     ('C012', w, 1, '3+12', null),
     ('C014', r, 1, '2+00', null),
     ('C015', t, 2, '4+06', null),
@@ -109,31 +116,81 @@ void fillSample(
       ('C047', r, 1, '2+12', null),
       ('C048', s, 1, '1+06', null),
     ],
+    from: -2,
     plan: (-1, 6),
   );
+  final star8 = store.addEpisode(star, '#08');
+  part(star, star8, 'A', 'LO', 10, from: 7, [
+    ('C005', r, 1, '2+00', null),
+    ('C006', r, 1, '3+12', null),
+    ('C009', r, 1, '1+06', null),
+  ]);
 
   final riko = store.createWork(words.works.$2, clientId: works);
   final riko11 = store.addEpisode(riko, '#11');
-  part(riko, riko11, 'B', '원화/작감', 1, [
+  part(riko, riko11, 'B', '원화/작감', 1, from: -3, [
     ('C108', s, 1, '3+18', null),
     ('C109', t, 2, '2+00', -1),
     ('C110', s, 1, '1+00', null),
     ('C115', w, 1, '2+06', null),
   ]);
+  part(riko, riko11, 'C', '원화', 5, from: 3, [
+    ('C140', r, 1, '2+12', null),
+    ('C141', r, 1, '1+18', null),
+  ]);
+  final riko12 = store.addEpisode(riko, '#12');
+  part(riko, riko12, 'A', 'LO', 8, from: 6, [
+    ('C010', r, 1, '4+00', null),
+    ('C011', r, 1, '2+06', null),
+    ('C013', r, 1, '3+00', null),
+    ('C018', r, 1, '1+12', null),
+  ]);
 
   final wolf = store.createWork(words.works.$3, clientId: sky);
   final movie = store.addEpisode(wolf, words.movie);
-  part(wolf, movie, 'A', '원화', 3, [
+  part(wolf, movie, 'A', '원화', 3, from: -2, [
     ('C0290', s, 2, '4+00', null),
     ('C0291', t, 2, '3+06', null),
     ('C0295', w, 1, '2+12', null),
   ]);
+  part(wolf, movie, 'B', 'LO', 12, from: 7, [
+    ('C0410', r, 1, '5+00', null),
+    ('C0412', r, 1, '2+18', null),
+  ]);
+
+  /// An item card (콘티, characters): its items, each a task.
+  void items(
+    int workId,
+    int episodeId,
+    String stageName,
+    int due,
+    List<(String, TaskStatus)> names, {
+    required int from,
+  }) {
+    final st = stage(workId, stageName);
+    for (final (name, status) in names) {
+      final task = store.addTask(
+        st,
+        itemId: store.addItem(episodeId, st, name),
+        dueAt: at(due),
+      );
+      store
+        ..setTaskKickoff(task, on(from))
+        ..setStatus(task, status);
+    }
+  }
 
   final mv = store.createWork(words.works.$4, clientId: motion);
   final mvEp = store.addEpisode(mv, 'MV');
-  final conte = stage(mv, '콘티');
-  final sb = store.addItem(mvEp, conte, words.storyboard);
-  store.setStatus(store.addTask(conte, itemId: sb, dueAt: at(6)), w);
+  items(mv, mvEp, '콘티', 6, [(words.storyboard, w)], from: -4);
+
+  final garden = store.createWork(words.works.$5, clientId: motion);
+  final pv = store.addEpisode(garden, 'PV');
+  items(garden, pv, '캐릭터디자인', 9, [
+    (words.characters.$1, r),
+    (words.characters.$2, r),
+    (words.characters.$3, r),
+  ], from: 2);
 
   // Events: one at a time of day, two all day.
   store
@@ -154,15 +211,17 @@ void fillSample(
     ..clearLanePins();
 }
 
-/// The example catalogue's names in one language: three clients, four
-/// works, the film's episode label, the storyboard item and three events
+/// The example catalogue's names in one language: three clients, five
+/// works, the film's episode label, the storyboard item, three characters
+/// (character design items) and three events
 /// (recording, delivery, animation meeting). All made up — no real
 /// company or title.
 typedef SampleWords = ({
   (String, String, String) clients,
-  (String, String, String, String) works,
+  (String, String, String, String, String) works,
   String movie,
   String storyboard,
+  (String, String, String) characters,
   (String, String, String) events,
 });
 
@@ -175,23 +234,27 @@ SampleWords sampleWords(LanguageChoice lang) => switch (lang) {
       'Magical Girl Riko',
       'Forest of the Blue Wolf',
       'At Summer\'s End',
+      'Garden of the Wind',
     ),
     movie: 'Film',
     storyboard: 'Storyboard',
+    characters: ('Heroine', 'Rival', 'Cat'),
     events: ('Voice recording', 'Delivery', 'Animation meeting'),
   ),
   LanguageChoice.ja => (
     clients: ('スタジオそら', 'アニワークス', 'モーションラボ'),
-    works: ('星明かりの停留所', '魔法少女リコ', '青い狼の森', '夏の終わりに'),
+    works: ('星明かりの停留所', '魔法少女リコ', '青い狼の森', '夏の終わりに', '風の庭'),
     movie: '劇場版',
     storyboard: '絵コンテ',
+    characters: ('主人公', 'ライバル', 'ネコ'),
     events: ('アフレコ', '納品', '作画打ち合わせ'),
   ),
   LanguageChoice.ko => (
     clients: ('스튜디오 하늘', '애니웍스', '모션랩'),
-    works: ('별빛 정류장', '마법소녀 리코', '푸른 늑대의 숲', '여름 끝에서'),
+    works: ('별빛 정류장', '마법소녀 리코', '푸른 늑대의 숲', '여름 끝에서', '바람의 정원'),
     movie: '극장판',
     storyboard: '콘티',
+    characters: ('주인공', '라이벌', '고양이'),
     events: ('아후레코', '납품', '작화 회의'),
   ),
   LanguageChoice.fr => (
@@ -201,16 +264,19 @@ SampleWords sampleWords(LanguageChoice lang) => switch (lang) {
       'Riko, magical girl',
       'La Forêt du loup bleu',
       'À la fin de l\'été',
+      'Le Jardin du vent',
     ),
     movie: 'Film',
     storyboard: 'Storyboard',
+    characters: ('Héroïne', 'Rivale', 'Chat'),
     events: ('Doublage', 'Livraison', 'Réunion animation'),
   ),
   LanguageChoice.zhHans => (
     clients: ('天空工作室', '动画工坊', '动态实验室'),
-    works: ('星光车站', '魔法少女莉子', '蓝狼之森', '在夏末'),
+    works: ('星光车站', '魔法少女莉子', '蓝狼之森', '在夏末', '风之庭园'),
     movie: '剧场版',
     storyboard: '分镜',
+    characters: ('主角', '对手', '猫'),
     events: ('配音', '交付', '作画会议'),
   ),
   LanguageChoice.device => throw ArgumentError.value(

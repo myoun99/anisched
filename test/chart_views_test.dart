@@ -204,13 +204,14 @@ void main() {
       final store = sampleCatalogue(now);
       final first = layoutOf(store);
       // Two bars that overlap, pinned to the same lane one after the other.
-      final a = first.spans[0];
-      final b = first.spans.firstWhere(
-        (s) =>
-            s.key != a.key &&
-            !s.start.isAfter(a.end) &&
-            !s.end.isBefore(a.start),
-      );
+      final (a, b) = [
+        for (final a in first.spans)
+          for (final b in first.spans)
+            if (b.key != a.key &&
+                !b.start.isAfter(a.end) &&
+                !b.end.isBefore(a.start))
+              (a, b),
+      ].first;
       store.pinLane(a.key, 0);
       store.pinLane(b.key, 0);
       final lanes = layoutOf(store);
