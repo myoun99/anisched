@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:sqlite3/common.dart';
 
@@ -11,6 +12,7 @@ import 'document_files.dart';
 import 'document_rows.dart' show documentUpdates;
 import 'document_session.dart';
 import 'recovery_snapshots.dart';
+import 'undo_history.dart';
 
 /// The one owner of "which document is this, and is it saved".
 ///
@@ -32,6 +34,7 @@ class DocumentSession implements DocumentSessionBase {
     this._clock,
     this.autosaveDelay,
     this.snapshots,
+    this._deviceGiven,
   );
 
   /// Loads the session state kept in [folder] (the app container), clears
@@ -43,6 +46,7 @@ class DocumentSession implements DocumentSessionBase {
     required DocumentFiles files,
     Clock clock = systemClock,
     Duration autosaveDelay = const Duration(seconds: 3),
+    DeviceIdentity? device,
   }) async {
     final session = DocumentSession._(
       writer,
@@ -52,6 +56,7 @@ class DocumentSession implements DocumentSessionBase {
       clock,
       autosaveDelay,
       RecoverySnapshots(_join(folder, 'recovery'), clock: clock),
+      device,
     );
     session._load();
     final staging = Directory(session._stagingFolder);
@@ -67,7 +72,9 @@ class DocumentSession implements DocumentSessionBase {
         // Kept bound: [resume] reports it, the user decides.
       }
     }
-    session._writes = documentUpdates(writer).listen((_) => session._onWrite());
+    session
+      .._syncLog()
+      .._writes = documentUpdates(writer).listen((_) => session._onWrite());
     if (session._dirty && session._ref != null) session._scheduleAutosave();
     return session;
   }
@@ -88,6 +95,32 @@ class DocumentSession implements DocumentSessionBase {
 
   @override
   final RecoverySnapshots snapshots;
+
+  final DeviceIdentity? _deviceGiven;
+
+  /// A lasting random id for this device, made once ([_load]).
+  String? _deviceId;
+
+  /// This device, as the document's `devices` list names it.
+  DeviceIdentity get device =>
+      _deviceGiven ??
+      (
+        id: _deviceId ??= _newDeviceId(),
+        name: Platform.localHostname,
+        platform: Platform.operatingSystem,
+      );
+
+  static String _newDeviceId() {
+    final random = Random.secure();
+    return [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+  }
+
+  /// The change log keeps what the bound document lacks; untitled, only
+  /// what undo needs.
+  void _syncLog() => UndoHistory.of(_writer)?.syncing = _ref != null;
 
   DocumentRef? _ref;
   DocumentFingerprint? _fingerprint;
@@ -218,6 +251,7 @@ class DocumentSession implements DocumentSessionBase {
         final ref = await _writeTo(place, name: name);
         if (ref == null) return false;
         _ref = ref;
+        _syncLog();
         _recents = touchRecent(_recents, ref, _clock());
         _persist();
         _emit(DocumentChange.state);
@@ -237,6 +271,17 @@ class DocumentSession implements DocumentSessionBase {
     String? pinTo,
   }) async {
     final editsAtStart = _edits;
+    final log = UndoHistory.of(_writer);
+    final upTo = log?.lastSeq;
+    if (log != null && upTo != null) {
+      // Not an edit: the rows' stamps and this device's row.
+      _importing = true;
+      try {
+        log.stamp(upTo: upTo, device: device, now: _clock());
+      } finally {
+        _importing = false;
+      }
+    }
     final folder = Directory(_stagingPath('out'))..createSync();
     final out = _join(folder.path, documentFileName(name ?? 'Untitled'));
     final DocumentRef? ref;
@@ -280,6 +325,7 @@ class DocumentSession implements DocumentSessionBase {
       }
     }
     _lastSaveError = null;
+    if (log != null && upTo != null) log.markSynced(upTo);
     if (_edits == editsAtStart) {
       _dirty = false;
     } else {
@@ -521,6 +567,7 @@ class DocumentSession implements DocumentSessionBase {
       _delete(empty);
     }
     _ref = null;
+    _syncLog();
     _fingerprint = null;
     _dirty = false;
     _persist();
@@ -648,6 +695,7 @@ class DocumentSession implements DocumentSessionBase {
 
   void _bindClean(DocumentRef ref, DocumentFingerprint fingerprint) {
     _ref = ref;
+    _syncLog();
     _fingerprint = fingerprint;
     _dirty = false;
     _lastSaveError = null;
@@ -691,6 +739,7 @@ class DocumentSession implements DocumentSessionBase {
     _ref = DocumentRef.fromJson(json['document']);
     _fingerprint = DocumentFingerprint.fromJson(json['fingerprint']);
     _dirty = json['dirty'] == true;
+    if (json['deviceId'] case final String id) _deviceId = id;
     final recents = json['recents'];
     _recents = [
       if (recents is List)
@@ -710,6 +759,7 @@ class DocumentSession implements DocumentSessionBase {
       'document': _ref?.toJson(),
       'fingerprint': _fingerprint?.toJson(),
       'dirty': _dirty,
+      if (_deviceId != null) 'deviceId': _deviceId,
       'recents': [
         for (final r in _recents)
           {

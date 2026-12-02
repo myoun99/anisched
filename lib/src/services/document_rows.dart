@@ -240,6 +240,10 @@ List<String> _tables(CommonDatabase db, String schema, {required bool local}) =>
         r.columnAt(0) as String,
     ];
 
+/// Every document table's column of when its row last changed (v29),
+/// stamped at save from this device's change log.
+const changedAtColumn = 'changed_at';
+
 /// Tables named with this prefix belong to this device's working database,
 /// never to the document: the change log (`local_changes`) and its
 /// counter. A written document leaves them out, a read one keeps them.

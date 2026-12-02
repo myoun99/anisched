@@ -18,14 +18,15 @@ Future<Booted> boot() async {
   final path = '${dir.path}${Platform.pathSeparator}anisched.db';
   final db = openAppDatabase(path);
   final reader = await BackgroundCatalogueReader.open(path, writer: db);
+  // Every write from here on can be undone (UndoHistory.of(db)); its log
+  // is also what the session saves and merges by, so it comes first.
+  UndoHistory.attach(db);
   final session = await DocumentSession.open(
     writer: db,
     workingPath: path,
     folder: dir.path,
     files: platformDocumentFiles(),
   );
-  // Every write from here on can be undone (UndoHistory.of(db)).
-  UndoHistory.attach(db);
   return (
     db: db,
     reader: reader,
