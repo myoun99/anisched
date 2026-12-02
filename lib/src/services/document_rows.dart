@@ -220,11 +220,35 @@ void _copyAllRows(CommonDatabase from, CommonDatabase to) {
   }
 }
 
-/// The user tables of [db]'s [schema], by name.
-List<String> tableNames(CommonDatabase db, [String schema = 'main']) => [
-  for (final r in db.select(
-    "SELECT name FROM $schema.sqlite_master WHERE type = 'table' "
-    "AND name NOT LIKE 'sqlite_%' ORDER BY name",
-  ))
-    r.columnAt(0) as String,
-];
+/// The document's tables in [db]'s [schema], by name: every user table but
+/// this device's own ([isLocalTable]).
+List<String> tableNames(CommonDatabase db, [String schema = 'main']) =>
+    _tables(db, schema, local: false);
+
+/// This device's own tables in [db]'s [schema] ([isLocalTable]).
+List<String> localTableNames(CommonDatabase db, [String schema = 'main']) =>
+    _tables(db, schema, local: true);
+
+List<String> _tables(CommonDatabase db, String schema, {required bool local}) =>
+    [
+      for (final r in db.select(
+        "SELECT name FROM $schema.sqlite_master WHERE type = 'table' "
+        "AND name NOT LIKE 'sqlite_%' "
+        "AND name ${local ? '' : 'NOT '}LIKE '$localTablePrefix%' "
+        'ORDER BY name',
+      ))
+        r.columnAt(0) as String,
+    ];
+
+/// Tables named with this prefix belong to this device's working database,
+/// never to the document: the change log (`local_changes`) and its
+/// counter. A written document leaves them out, a read one keeps them.
+const localTablePrefix = 'local_';
+
+/// Whether [table] is one of this device's own ([localTablePrefix]).
+bool isLocalTable(String table) => table.startsWith(localTablePrefix);
+
+/// [db]'s writes to the document's rows — not to this device's own tables
+/// (the change log): what makes a document unsaved or a read stale.
+Stream<SqliteUpdate> documentUpdates(CommonDatabase db) =>
+    db.updatesSync.where((u) => !isLocalTable(u.tableName));
