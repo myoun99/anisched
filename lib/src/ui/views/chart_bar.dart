@@ -305,9 +305,11 @@ class _ChartBarState extends State<ChartBar> {
   );
 
   Widget _face({required bool label}) {
-    // The label uses all the room it is given, no padding; tight bars
-    // condense it (FitText). A bar that is a drag source keeps its long
-    // press, so no tooltip there.
+    // The label uses all the room it is given, no padding; on a tight
+    // bar it is cut from the right, never squeezed (관제 2026-12-02) —
+    // the stage name first, so it stays; the whole words are the bar's
+    // hint. A bar that is a drag source keeps its long press, so no
+    // tooltip there.
     final face = SizedBox.expand(
       child: Align(
         alignment: Alignment.centerLeft,
@@ -326,6 +328,7 @@ class _ChartBarState extends State<ChartBar> {
                   ],
                 ),
                 tooltip: widget.wrapBody == null && widget.hint == null,
+                condense: false,
                 // A thin track's words a little smaller, still there.
                 style: TextStyle(
                   fontSize: widget.tracks > 1 ? 9.5 : 11,

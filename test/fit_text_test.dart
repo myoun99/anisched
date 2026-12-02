@@ -52,4 +52,33 @@ void main() {
     );
     expect(find.byType(Tooltip), findsNothing);
   });
+
+  test('words that keep their shapes are cut at once, never narrowed', () {
+    expect(fitWord(width: 52, gaps: 4, room: 50, condense: false), (
+      spacing: 0.0,
+      scaleX: 1.0,
+      cut: true,
+    ));
+    expect(fitWord(width: 50, gaps: 4, room: 50, condense: false).cut, false);
+  });
+
+  testWidgets('a chart bar\'s label is cut, not squeezed', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 60,
+            child: FitText(
+              'LO  Starlight Station #07 · 4 cut',
+              condense: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(Transform), findsNothing, reason: 'not narrowed');
+    final text = t.widget<Text>(find.byType(Text));
+    expect(text.overflow, TextOverflow.ellipsis);
+    expect(text.textSpan!.style?.letterSpacing, isNull, reason: 'gaps kept');
+  });
 }

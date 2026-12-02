@@ -7,6 +7,10 @@
 /// 2. then the word narrows sideways (height kept), down to [minScaleX];
 /// 3. only then is it cut from the right with an ellipsis.
 ///
+/// A place where words must keep their shapes (a chart bar's label:
+/// 관제 2026-12-02, squeezed words read badly there) skips 1–2 and is
+/// cut at once ([FitText.condense] false).
+///
 /// A word cut short shows its whole self in a tooltip (hover with a mouse
 /// or pen, long press on touch) unless the place's own long press is
 /// taken — then the details show it in full.
@@ -69,8 +73,10 @@ const double minScaleX = 0.7;
   required double width,
   required int gaps,
   required double room,
+  bool condense = true,
 }) {
   if (width <= room || room <= 0) return (spacing: 0, scaleX: 1, cut: false);
+  if (!condense) return (spacing: 0, scaleX: 1, cut: true);
   // 1. Letter gaps, in quarter pixels, up to the limit.
   var spacing = 0.0;
   if (gaps > 0) {
@@ -95,6 +101,7 @@ class FitText extends StatelessWidget {
     this.style,
     this.textAlign = TextAlign.start,
     this.tooltip = true,
+    this.condense = true,
   }) : span = TextSpan(text: text);
 
   const FitText.rich(
@@ -103,9 +110,14 @@ class FitText extends StatelessWidget {
     this.style,
     this.textAlign = TextAlign.start,
     this.tooltip = true,
+    this.condense = true,
   });
 
   final InlineSpan span;
+
+  /// False: never narrowed or tightened — cut from the right as soon as
+  /// it does not fit ([fitWord]).
+  final bool condense;
   final TextStyle? style;
   final TextAlign textAlign;
 
@@ -131,6 +143,7 @@ class FitText extends StatelessWidget {
           width: painter.width,
           gaps: gaps,
           room: box.maxWidth,
+          condense: condense,
         );
         final lineHeight = painter.height;
         painter.dispose();
