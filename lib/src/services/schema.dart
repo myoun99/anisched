@@ -70,7 +70,58 @@ CREATE TABLE work_intervals (
   const Migration(26, _v26Scenes),
   const Migration(27, _v27WorkColor),
   const Migration(28, _v28NoMoney, rebuildsTables: true),
+  const Migration(29, _v29ChangedAtAndDevices),
 ];
+
+/// The tables of v28, for v29's new column.
+const _v28Tables = [
+  'clients',
+  'cuts',
+  'due_revisions',
+  'episodes',
+  'events',
+  'group_order',
+  'items',
+  'lane_pins',
+  'part_stage_dues',
+  'part_stage_kickoffs',
+  'part_stage_plans',
+  'part_stage_waits',
+  'parts',
+  'plan_spans',
+  'retakes',
+  'role_stages',
+  'roles',
+  'settings',
+  'stage_preset_items',
+  'stage_presets',
+  'tasks',
+  'work_intervals',
+  'work_stages',
+  'works',
+];
+
+/// 유저 2026-12-02: several devices edit one document and their edits are
+/// merged, not overwritten. Every row gets `changed_at` — when it was last
+/// changed, stamped at save on the rows changed since the last one (a
+/// later change wins a cell both devices changed). Rows never changed
+/// since keep nothing (an added column costs an old row no bytes).
+/// `devices`: one row per device that saved the document — its name,
+/// platform and last edit and save — overwritten, not a history.
+void _v29ChangedAtAndDevices(CommonDatabase db) {
+  for (final t in _v28Tables) {
+    db.execute('ALTER TABLE "$t" ADD COLUMN changed_at INTEGER;');
+  }
+  db.execute('''
+CREATE TABLE devices (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  edited_at INTEGER,
+  saved_at INTEGER NOT NULL,
+  changed_at INTEGER
+);''');
+}
 
 /// 유저 2026-11-28: done and submitted swap roles. **done** = the work is
 /// finished, still in hand; **submitted** = handed to production, out of

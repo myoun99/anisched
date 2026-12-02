@@ -111,6 +111,7 @@ void main() {
     history.clear();
     db.execute('DROP TABLE local_changes;');
     db.execute('DROP TABLE local_seq;');
+    db.execute('DROP TABLE local_sync;');
     final without = exportDocumentSync(work, '${dir.path}/b.anisched');
     expect(withLog.size, without.size);
   });
@@ -136,7 +137,7 @@ void main() {
     await prepareImport(out);
     importDocumentInto(db, out);
     expect(store.clients().map((c) => c.name), ['A']);
-    expect(localTableNames(db), ['local_changes', 'local_seq']);
+    expect(localTableNames(db), ['local_changes', 'local_seq', 'local_sync']);
     expect(log(), isEmpty);
     expect(history.canUndo, isFalse);
     await turn(() => store.addClient('C'));

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:sqlite3/common.dart';
 
 import '../core/clock.dart';
+import '../models/document.dart';
 import 'document_rows.dart';
 
 /// Undo and redo for every write to the document (유저 2026-11-28), from
@@ -71,8 +72,17 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
         'INSERT INTO main.local_seq (n) '
         'SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM main.local_seq);',
       )
-      // A history starts empty.
-      ..execute('DELETE FROM main.local_changes;');
+      // The last change the document has ([markSynced]).
+      ..execute(
+        'CREATE TABLE IF NOT EXISTS main.local_sync '
+        '(synced INTEGER NOT NULL);',
+      )
+      ..execute(
+        'INSERT INTO main.local_sync (synced) '
+        'SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM main.local_sync);',
+      );
+    // A history starts empty; the changes not yet in the document stay
+    // (they outlive a restart, as the edits do).
     history
       .._createTriggers()
       .._end = history._lastSeq()
@@ -121,14 +131,120 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
   /// Does the last undone step again; false when there is none.
   bool redo() => _move(_redo, _undo);
 
-  /// Forgets every step.
+  /// Forgets every step — and every change: the rows were replaced
+  /// wholesale (a document read in is where changes count from again).
   void clear() {
     _closeStep();
     db.execute('DELETE FROM main.local_changes;');
     _undo.clear();
     _redo.clear();
     _end = _lastSeq();
+    _setSynced(_end);
     _emit();
+  }
+
+  /// The last change logged.
+  int get lastSeq => _lastSeq();
+
+  /// The last change the bound document has.
+  int get synced =>
+      db.select('SELECT synced FROM main.local_sync;').first.columnAt(0) as int;
+
+  /// Whether there is a document elsewhere to bring the changes to (a
+  /// bound document). Without one, a change is kept only while undo needs
+  /// it; with one, until it is in the document ([markSynced]).
+  bool get syncing => _syncing;
+  set syncing(bool on) {
+    _syncing = on;
+    if (!on) _setSynced(_lastSeq());
+    _prune();
+  }
+
+  bool _syncing = false;
+
+  /// The document now has every change up to [seq] (a save went out that
+  /// held them): those leave the log once undo no longer needs them.
+  void markSynced(int seq) {
+    _setSynced(seq);
+    _prune();
+  }
+
+  /// The changes the document does not have yet, oldest first.
+  ResultSet unsynced() => db.select(
+    'SELECT * FROM main.local_changes WHERE seq > ? ORDER BY seq;',
+    [synced],
+  );
+
+  /// Before a save that holds every change up to [upTo]: stamps the rows
+  /// those changed with when they last changed (`changed_at`, for a merge
+  /// with another device's copy), and writes [device]'s row of `devices`
+  /// — its last edit and this save, [now] — dropping the rows of devices
+  /// that have not saved for [forgetDevicesAfter]. Neither is a change.
+  void stamp({
+    required int upTo,
+    required DeviceIdentity device,
+    required DateTime now,
+  }) {
+    final changed = db.select(
+      'SELECT tbl, row_new, MAX(at) AS at FROM main.local_changes '
+      'WHERE seq > ? AND seq <= ? AND row_new IS NOT NULL '
+      'GROUP BY tbl, row_new;',
+      [synced, upTo],
+    );
+    final tables = tableNames(db).toSet();
+    int? edited;
+    db.execute('SAVEPOINT stamp;');
+    try {
+      for (final r in changed) {
+        final table = r['tbl'] as String;
+        final at = r['at'] as int;
+        if (edited == null || at > edited) edited = at;
+        if (!tables.contains(table)) continue;
+        db.execute(
+          'UPDATE main."$table" SET $changedAtColumn = ?1 '
+          'WHERE rowid = ?2 AND $changedAtColumn IS NOT ?1;',
+          [at, r['row_new']],
+        );
+      }
+      final saved = now.millisecondsSinceEpoch;
+      db
+        ..execute(
+          'INSERT INTO main.devices (id, name, platform, edited_at, saved_at) '
+          'VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET '
+          'name = excluded.name, platform = excluded.platform, '
+          'edited_at = COALESCE(excluded.edited_at, devices.edited_at), '
+          'saved_at = excluded.saved_at;',
+          [device.id, device.name, device.platform, edited, saved],
+        )
+        ..execute('DELETE FROM main.devices WHERE id <> ? AND saved_at < ?;', [
+          device.id,
+          saved - forgetDevicesAfter.inMilliseconds,
+        ])
+        ..execute('RELEASE stamp;');
+    } catch (_) {
+      db
+        ..execute('ROLLBACK TO stamp;')
+        ..execute('RELEASE stamp;');
+      rethrow;
+    }
+  }
+
+  /// A device that has not saved the document for this long leaves its
+  /// `devices` list (유저 2026-12-02: nothing piles up).
+  static const forgetDevicesAfter = Duration(days: 90);
+
+  void _setSynced(int seq) =>
+      db.execute('UPDATE main.local_sync SET synced = ?;', [seq]);
+
+  /// Drops the changes the document has and no step needs.
+  void _prune() {
+    if (!_syncing) _setSynced(_lastSeq());
+    var keepFrom = _end + 1;
+    for (final s in [..._undo, ..._redo]) {
+      if (s.first < keepFrom) keepFrom = s.first;
+    }
+    final upTo = synced < keepFrom - 1 ? synced : keepFrom - 1;
+    db.execute('DELETE FROM main.local_changes WHERE seq <= ?;', [upTo]);
   }
 
   /// Stops recording.
@@ -167,13 +283,9 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
           c['old'] as String?,
         );
       }
-      // Its way forward was logged above, after it.
-      db
-        ..execute('DELETE FROM main.local_changes WHERE seq BETWEEN ? AND ?;', [
-          step.first,
-          step.last,
-        ])
-        ..execute('RELEASE undo_replay;');
+      // Its way back was logged above, after it; the step's own rows stay
+      // until the document has them ([_prune]).
+      db.execute('RELEASE undo_replay;');
     } catch (_) {
       db
         ..execute('ROLLBACK TO undo_replay;')
@@ -186,6 +298,7 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
     final after = _lastSeq();
     if (after > before) to.add(_Step(before + 1, after));
     _end = after;
+    _prune();
     _emit();
     return true;
   }
@@ -243,20 +356,13 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
     if (last <= _end) return;
     _undo.add(_Step(_end + 1, last));
     _end = last;
-    for (final s in _redo) {
-      _forget(s);
-    }
     _redo.clear();
     while (_undo.length > limit) {
-      _forget(_undo.removeAt(0));
+      _undo.removeAt(0);
     }
+    _prune();
     _emit();
   }
-
-  void _forget(_Step s) => db.execute(
-    'DELETE FROM main.local_changes WHERE seq BETWEEN ? AND ?;',
-    [s.first, s.last],
-  );
 
   /// The highest log row ever written ([local_seq]: never reused).
   int _lastSeq() =>
@@ -289,8 +395,10 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
           'json_object(${cols.map((c) => "'$c', $row.\"$c\"").join(', ')})';
       final skipNew = _skip[table]?.call('new') ?? '1';
       final skipOld = _skip[table]?.call('old') ?? '1';
+      // A row's stamp alone ([stampChanges]) is not a change.
       final changed = [
-        for (final c in cols) 'old."$c" IS NOT new."$c"',
+        for (final c in cols)
+          if (c != changedAtColumn) 'old."$c" IS NOT new."$c"',
         'old.rowid IS NOT new.rowid',
       ].join(' OR ');
       String log(String op, String rows, String images) =>
@@ -332,6 +440,8 @@ END;''';
   /// `old`) that keeps the rest.
   static final _skip = <String, String Function(String row)>{
     'settings': (row) => "$row.key <> 'timer_target'",
+    // Each device writes its own row as it saves ([stamp]).
+    'devices': (_) => '0',
   };
 }
 
