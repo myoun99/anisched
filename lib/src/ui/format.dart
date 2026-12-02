@@ -82,6 +82,19 @@ String unitsText(List<(int, S)> units) {
   ].join(tight ? '' : ' ');
 }
 
+/// How long ago [then] was at [now]: 「방금」, 「5분 전」, 「3시간 전」,
+/// 「2일 전」 — the largest whole unit.
+String agoText(DateTime then, DateTime now) {
+  final d = now.difference(then);
+  if (d.inMinutes < 1) return S.justNow.t;
+  final v = d.inHours < 1
+      ? unitsText([(d.inMinutes, S.lenMinutes)])
+      : d.inDays < 1
+      ? unitsText([(d.inHours, S.lenHours)])
+      : unitsText([(d.inDays, S.lenDays)]);
+  return S.agoText.f({'v': v});
+}
+
 /// 「11/28(토)」 in local time.
 String formatDate(DateTime? d) {
   if (d == null) return '—';

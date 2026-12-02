@@ -34,5 +34,6 @@ Future<Booted> boot() async {
     reader: reader,
     session: session,
     device: loadDeviceSettings(dir.path),
+    deviceId: session.device.id,
   );
 }

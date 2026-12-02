@@ -24,5 +24,7 @@ Future<Booted> boot() async {
       download: downloadDocument,
     ),
     device: loadDeviceSettings('anisched.'),
+    // One browser, no devices list.
+    deviceId: null,
   );
 }
