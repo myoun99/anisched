@@ -33,7 +33,18 @@ const size = Size(1600, 900);
 /// The works in their own colours and with their clients, as a user's
 /// document reads.
 void dressed(CatalogueStore store) {
-  prepareClients(store);
+  // Two events in the screen's language (set before the document is
+  // prepared): a recording session and a meeting.
+  prepareClients(
+    store,
+    events: switch (appLang.value) {
+      Lang.en => ['Dubbing', 'Meeting'],
+      Lang.ja => ['アフレコ', '打ち合わせ'],
+      Lang.ko => ['더빙', '회의'],
+      Lang.fr => ['Doublage', 'Réunion'],
+      Lang.zhHans => ['配音', '会议'],
+    },
+  );
   final works = store.works();
   store
     ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
