@@ -356,6 +356,29 @@ FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
       merging.elapsedMicroseconds / 1000,
       0,
     );
+    // And one whose changes move bars: the lanes are settled again.
+    final theirs2 = '${dir.path}/theirs2.anisched';
+    exportDocumentSync(path, theirs2);
+    final cards = db.select(
+      'SELECT part_id, stage_id FROM part_stage_dues LIMIT 20;',
+    );
+    for (final c in cards) {
+      store.setPartDue(
+        c['part_id'] as int,
+        c['stage_id'] as int,
+        now.add(const Duration(days: 9)),
+      );
+      await Future<void>.value();
+    }
+    final merging2 = Stopwatch()..start();
+    exportDocumentSync(path, mine);
+    final moved = rebaseOnto(db, remotePath: theirs2, localPath: mine);
+    merging2.stop();
+    row(
+      'merge: ${moved.replayed} deadline changes (lanes settled again)',
+      merging2.elapsedMicroseconds / 1000,
+      0,
+    );
     await log.detach();
     db.close();
     // ignore: avoid_print
