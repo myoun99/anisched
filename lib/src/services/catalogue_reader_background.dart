@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../core/clock.dart';
 import '../models/catalogue.dart';
+import '../models/document.dart' show DeviceRow;
 import '../models/dashboard.dart';
 import '../models/holidays.dart';
 import '../models/lanes.dart';
@@ -284,6 +285,9 @@ class BackgroundCatalogueReader implements CatalogueReader {
   @override
   Future<Set<int>> stagesWithWork(int workId) =>
       _ask((s) => s.stagesWithWork(workId));
+
+  @override
+  Future<List<DeviceRow>> devices() => _ask((s) => s.devices());
 
   @override
   Future<List<PresetRow>> presets() => _ask((s) => s.presets());

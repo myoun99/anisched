@@ -26,6 +26,8 @@ Future<Booted> boot() async {
     workingPath: path,
     folder: dir.path,
     files: platformDocumentFiles(),
+    // Another device's changes come in while this one is in front.
+    watchEvery: const Duration(seconds: 30),
   );
   return (
     db: db,

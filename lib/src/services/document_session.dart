@@ -15,8 +15,14 @@ enum DocumentChange {
   state,
 
   /// The working database's rows were replaced wholesale (open, reload,
-  /// new, restore): every view must read again.
+  /// new, restore, a merge): every view must read again.
   content,
+
+  /// Another device's changes came in while the document was open — read
+  /// in, or merged under this device's ([RemoteMerged]) — and are saved.
+  /// For one short notice (유저 2026-12-02: 「다른 기기의 변경을
+  /// 반영했어요」); a newer one replaces it, they do not pile up.
+  merged,
 }
 
 /// The answer of [DocumentSession.resume].
@@ -39,11 +45,21 @@ final class RemoteReloaded extends RemoteCheck {
   const RemoteReloaded();
 }
 
-/// Another device changed it but this device has unsaved edits: the local
-/// version stays and will overwrite it (last writer wins). The other
-/// version is kept in [snapshot].
+/// Another device changed it while this device had unsaved changes it
+/// cannot merge (a snapshot put back, not edits): the local version stays
+/// and will overwrite it. The other version is kept in [snapshot].
 final class RemoteKeptLocal extends RemoteCheck {
   const RemoteKeptLocal(this.snapshot);
+
+  final RecoverySnapshot snapshot;
+}
+
+/// Another device changed it and this device had unsaved edits: theirs
+/// are merged under this device's (유저 2026-12-02) and the result is
+/// saved. Both versions as they were are kept: theirs in [snapshot],
+/// this device's in the snapshot taken just before.
+final class RemoteMerged extends RemoteCheck {
+  const RemoteMerged(this.snapshot);
 
   final RecoverySnapshot snapshot;
 }
