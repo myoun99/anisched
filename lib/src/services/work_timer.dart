@@ -169,6 +169,28 @@ class WorkTimerStore {
     }
   }
 
+  /// Time is one stretch at a time — after a merge of two devices' copies
+  /// (유저 2026-12-02: a timer ran on both) a stretch that runs into a
+  /// later one is cut at that one's start: the later start wins. Of two
+  /// starting together the later recorded (higher id) stays. Answers how
+  /// many were cut.
+  int settleOverlaps() {
+    final cut = _db.select('''
+SELECT a.id AS id, MIN(b.started_at) AS at FROM work_intervals a
+JOIN work_intervals b ON b.id <> a.id
+  AND (b.started_at > a.started_at
+       OR (b.started_at = a.started_at AND b.id > a.id))
+  AND (a.stopped_at IS NULL OR b.started_at < a.stopped_at)
+GROUP BY a.id;''');
+    for (final r in cut) {
+      _db.execute('UPDATE work_intervals SET stopped_at = ? WHERE id = ?;', [
+        r['at'],
+        r['id'],
+      ]);
+    }
+    return cut.length;
+  }
+
   /// Intervals that overlap `[from, to)`, oldest first, including a
   /// running one.
   List<WorkInterval> overlapping(DateTime from, DateTime to) {
