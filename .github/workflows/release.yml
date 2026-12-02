@@ -163,7 +163,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: anisched-macos
-          path: ios/build/mac/*.zip
+          path: ios/build/mac/Anisched-macOS.zip
           if-no-files-found: error
           retention-days: 90
 
@@ -256,7 +256,7 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          files=(dist/*.apk dist/*.zip dist/*.tar.gz)
+          files=(dist/Anisched-*)
           [ ${#files[@]} -gt 0 ] || { echo "::error::nothing to publish"; exit 1; }
           tag="build-$BUILD_NUMBER"
           # The notes are the build's "what's new", a "## <language>" section
