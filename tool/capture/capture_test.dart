@@ -1070,15 +1070,11 @@ void prepareClients(CatalogueStore store, {List<String>? events}) {
   final a = store.addClient('Studio Asa', color: 0xFFE0843B);
   final b = store.addClient('Studio Kumo', color: 0xFF2E9E6B);
   final groups = store.partGroups();
-  final works = [
-    for (final g in groups)
-      if (!groups.takeWhile((x) => x != g).any((x) => x.workId == g.workId))
-        g.workId,
-  ];
-  store.setWorkClient(works[0], a);
-  if (works.length > 1) store.setWorkClient(works[1], b);
-  if (works.length > 2) store.setWorkClient(works[2], a);
-  final first = groups.first;
+  final works = {for (final g in groups) g.workTitle: g.workId};
+  store.setWorkClient(works[_titles.$1]!, a);
+  store.setWorkClient(works[_titles.$2]!, b);
+  store.setWorkClient(works[_titles.$4]!, a);
+  final first = groups.firstWhere((g) => g.workTitle == _titles.$1);
   final (dub, meeting) = switch (events) {
     [final x, final y, ...] => (x, y),
     _ => ('アフレコ', '打ち合わせ'),
