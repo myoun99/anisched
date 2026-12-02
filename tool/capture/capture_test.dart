@@ -916,6 +916,7 @@ Future<void> shoot(
   final store = sampleCatalogue(
     now,
     timer: base.startsWith('stats') || base == 'dashboard',
+    lang: appLang.value.choice, // the example in the screen's language
   );
   // As the app runs: every write can be undone (↶ ↷ shown).
   UndoHistory.attach(store.db);

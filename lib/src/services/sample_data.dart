@@ -1,5 +1,6 @@
 import '../models/catalogue.dart';
 import 'catalogue_store.dart';
+import 'device_settings.dart';
 import 'work_timer.dart';
 
 /// Fills [store] with a small example catalogue — four works, a few parts
@@ -8,8 +9,19 @@ import 'work_timer.dart';
 /// Deadlines are relative to [now] (end of that local day). Written
 /// through the stores' own API, like the user's own entries.
 ///
+/// The names are in [lang] (유저 2026-12-02: the site's screenshots in
+/// five languages); numbers, dates and the catalogue's shape are the same
+/// in every language. Stage names stay the seeded ones — the screens
+/// label them in the user's language.
+///
 /// [timer]: also the last two weeks of timer records ([_fillTimer]).
-void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
+void fillSample(
+  CatalogueStore store,
+  DateTime now, {
+  required LanguageChoice lang,
+  bool timer = true,
+}) {
+  final words = sampleWords(lang);
   final day = DateTime(now.year, now.month, now.day, 23, 59);
   DateTime at(int days) => day.add(Duration(days: days));
 
@@ -66,11 +78,11 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
   const t = TaskStatus.retake;
 
   // Each client its own colour, so the views show what colours do.
-  final sky = store.addClient('스튜디오 하늘', color: 0xFF5B8DEF);
-  final works = store.addClient('애니웍스', color: 0xFFF29A4B);
-  final motion = store.addClient('모션랩', color: 0xFF4CB782);
+  final sky = store.addClient(words.clients.$1, color: 0xFF5B8DEF);
+  final works = store.addClient(words.clients.$2, color: 0xFFF29A4B);
+  final motion = store.addClient(words.clients.$3, color: 0xFF4CB782);
 
-  final star = store.createWork('별빛 정류장', clientId: sky);
+  final star = store.createWork(words.works.$1, clientId: sky);
   final star7 = store.addEpisode(star, '#07');
   part(star, star7, 'B', 'LO', -6, [
     ('C030', s, 1, '2+06', null),
@@ -100,7 +112,7 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
     plan: (-1, 6),
   );
 
-  final riko = store.createWork('마법소녀 리코', clientId: works);
+  final riko = store.createWork(words.works.$2, clientId: works);
   final riko11 = store.addEpisode(riko, '#11');
   part(riko, riko11, 'B', '원화/작감', 1, [
     ('C108', s, 1, '3+18', null),
@@ -109,18 +121,18 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
     ('C115', w, 1, '2+06', null),
   ]);
 
-  final wolf = store.createWork('푸른 늑대의 숲', clientId: sky);
-  final movie = store.addEpisode(wolf, '극장판');
+  final wolf = store.createWork(words.works.$3, clientId: sky);
+  final movie = store.addEpisode(wolf, words.movie);
   part(wolf, movie, 'A', '원화', 3, [
     ('C0290', s, 2, '4+00', null),
     ('C0291', t, 2, '3+06', null),
     ('C0295', w, 1, '2+12', null),
   ]);
 
-  final mv = store.createWork('여름 끝에서', clientId: motion);
+  final mv = store.createWork(words.works.$4, clientId: motion);
   final mvEp = store.addEpisode(mv, 'MV');
   final conte = stage(mv, '콘티');
-  final sb = store.addItem(mvEp, conte, '콘티');
+  final sb = store.addItem(mvEp, conte, words.storyboard);
   store.setStatus(store.addTask(conte, itemId: sb, dueAt: at(6)), w);
 
   // Events: one at a time of day, two all day.
@@ -129,10 +141,10 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
       episodeId: star7,
       date: at(2),
       timeMinutes: 14 * 60,
-      title: '아후레코',
+      title: words.events.$1,
     )
-    ..addEvent(episodeId: riko11, date: at(5), title: '납품')
-    ..addEvent(episodeId: movie, date: at(1), title: '작화 회의');
+    ..addEvent(episodeId: riko11, date: at(5), title: words.events.$2)
+    ..addEvent(episodeId: movie, date: at(1), title: words.events.$3);
 
   if (timer) _fillTimer(store, now);
 
@@ -141,6 +153,72 @@ void fillSample(CatalogueStore store, DateTime now, {bool timer = true}) {
     ..clearGroupOrder()
     ..clearLanePins();
 }
+
+/// The example catalogue's names in one language: three clients, four
+/// works, the film's episode label, the storyboard item and three events
+/// (recording, delivery, animation meeting). All made up — no real
+/// company or title.
+typedef SampleWords = ({
+  (String, String, String) clients,
+  (String, String, String, String) works,
+  String movie,
+  String storyboard,
+  (String, String, String) events,
+});
+
+/// [SampleWords] for each language the app ships: the one table.
+SampleWords sampleWords(LanguageChoice lang) => switch (lang) {
+  LanguageChoice.en => (
+    clients: ('Studio Sora', 'AniWorks', 'Motion Lab'),
+    works: (
+      'Starlight Station',
+      'Magical Girl Riko',
+      'Forest of the Blue Wolf',
+      'At Summer\'s End',
+    ),
+    movie: 'Film',
+    storyboard: 'Storyboard',
+    events: ('Voice recording', 'Delivery', 'Animation meeting'),
+  ),
+  LanguageChoice.ja => (
+    clients: ('スタジオそら', 'アニワークス', 'モーションラボ'),
+    works: ('星明かりの停留所', '魔法少女リコ', '青い狼の森', '夏の終わりに'),
+    movie: '劇場版',
+    storyboard: '絵コンテ',
+    events: ('アフレコ', '納品', '作画打ち合わせ'),
+  ),
+  LanguageChoice.ko => (
+    clients: ('스튜디오 하늘', '애니웍스', '모션랩'),
+    works: ('별빛 정류장', '마법소녀 리코', '푸른 늑대의 숲', '여름 끝에서'),
+    movie: '극장판',
+    storyboard: '콘티',
+    events: ('아후레코', '납품', '작화 회의'),
+  ),
+  LanguageChoice.fr => (
+    clients: ('Studio Ciel', 'AniWorks', 'Motion Lab'),
+    works: (
+      'La Station des étoiles',
+      'Riko, magical girl',
+      'La Forêt du loup bleu',
+      'À la fin de l\'été',
+    ),
+    movie: 'Film',
+    storyboard: 'Storyboard',
+    events: ('Doublage', 'Livraison', 'Réunion animation'),
+  ),
+  LanguageChoice.zhHans => (
+    clients: ('天空工作室', '动画工坊', '动态实验室'),
+    works: ('星光车站', '魔法少女莉子', '蓝狼之森', '在夏末'),
+    movie: '剧场版',
+    storyboard: '分镜',
+    events: ('配音', '交付', '作画会议'),
+  ),
+  LanguageChoice.device => throw ArgumentError.value(
+    lang,
+    'lang',
+    'a language the app ships, not the device\'s choice',
+  ),
+};
 
 /// The last two weeks of timer records (유저 2026-11-30: the 「작업 시간」
 /// card had nothing to show): the days before today, stages, works and

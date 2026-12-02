@@ -158,8 +158,9 @@ const wordsInData = {
       'Reading a stage name the user typed (작업/검수자): the words are '
       'what is matched, not shown',
   'src/services/sample_data.dart':
-      'The example catalogue\'s titles and names: a document\'s content, '
-      'as a user would have typed it',
+      'The example catalogue\'s titles and names in the five languages '
+      '(sampleWords, the one table): a document\'s content, as a user '
+      'would have typed it',
   'src/services/schema.dart':
       'Seeds and renames written by past migrations, frozen as they '
       'ran',

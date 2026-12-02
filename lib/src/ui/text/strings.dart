@@ -26,6 +26,9 @@ enum Lang {
   /// Language code for [Locale].
   final String code;
 
+  /// The same language as the device settings and the data side name it.
+  LanguageChoice get choice => LanguageChoice.values.byName(name);
+
   /// The language's own name, as the picker shows it.
   final String native;
 
