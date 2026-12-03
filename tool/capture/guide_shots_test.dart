@@ -85,7 +85,11 @@ final shots = <String, List<GuideShot>>{
       worded: {
         'icon-empty-register': find.byKey(const Key('empty-register')),
         'icon-empty-sample': find.byKey(const Key('empty-sample')),
-        'start-empty-panel': find.byType(EmptyStart),
+        // The words and buttons with their margin, not the whole empty view.
+        'start-empty-panel': find.descendant(
+          of: find.byType(EmptyStart),
+          matching: find.byType(SingleChildScrollView),
+        ),
       },
       plain: const {},
     ),
