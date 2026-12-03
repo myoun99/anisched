@@ -13,6 +13,7 @@ import 'package:anisched/src/ui/document_menu.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/services/document_rows.dart';
@@ -823,7 +824,7 @@ void main() {
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: DocumentMenu(
-                    session: _MenuSession(
+                    session: MenuSession(
                       document: ref('11월 일정'),
                       recents: [
                         for (final n in ['10월 정산', 'MV 콘티', '극장판 원화'])
@@ -884,7 +885,10 @@ void main() {
 /// One capture: the example document on [view] at [size], [act] played
 /// on it, the screen written to [file] at twice its size. [base] names
 /// the scenario (some prepare the document by it); [lang] is the
-/// screen's language, [prepare] anything more on the document.
+/// screen's language, [prepare] anything more on the document. [blank]
+/// starts from an empty document instead; [session] shows a document's
+/// name and file menu. [crops]: pieces of the same picture (a button, a
+/// panel) by what finds them, each to its own file.
 Future<void> shoot(
   WidgetTester t, {
   required String base,
@@ -895,6 +899,9 @@ Future<void> shoot(
   required File file,
   Lang lang = Lang.ko,
   void Function(CatalogueStore store)? prepare,
+  bool blank = false,
+  DocumentSessionBase? session,
+  Map<File, Finder> crops = const {},
 }) async {
   Folds.cutsInDetails.value = false;
   chartPeriod.value = ChartPeriod.running;
@@ -915,11 +922,13 @@ Future<void> shoot(
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
   // The example's timer records where time is what is shown.
-  final store = sampleCatalogue(
-    now,
-    timer: base.startsWith('stats') || base == 'dashboard',
-    lang: appLang.value.choice, // the example in the screen's language
-  );
+  final store = blank
+      ? CatalogueStore(openAppDatabase(':memory:'), clock: () => now)
+      : sampleCatalogue(
+          now,
+          timer: base.startsWith('stats') || base == 'dashboard',
+          lang: appLang.value.choice, // the example in the screen's language
+        );
   // As the app runs: every write can be undone (↶ ↷ shown).
   UndoHistory.attach(store.db);
   if (base.startsWith('bands')) {
@@ -971,6 +980,9 @@ Future<void> shoot(
               : SyncCatalogueReader(store),
           store: store,
           timer: WorkTimerStore(store.db, clock: () => now),
+          session: session,
+          picker: const PathPromptPicker(),
+          onSample: blank ? (s, at) {} : null,
           clock: () => now,
         ),
       ),
@@ -987,6 +999,26 @@ Future<void> shoot(
     file
       ..parent.createSync(recursive: true)
       ..writeAsBytesSync(png!.buffer.asUint8List());
+    for (final MapEntry(key: out, value: finder) in crops.entries) {
+      if (finder.evaluate().isEmpty) {
+        throw StateError('nothing to crop for ${out.path}');
+      }
+      final r = t.getRect(finder.first);
+      final w = (r.width * 2).round();
+      final h = (r.height * 2).round();
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawImageRect(
+        image,
+        Rect.fromLTWH(r.left * 2, r.top * 2, w.toDouble(), h.toDouble()),
+        Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+        Paint(),
+      );
+      final piece = await recorder.endRecording().toImage(w, h);
+      final bytes = await piece.toByteData(format: ui.ImageByteFormat.png);
+      out
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(bytes!.buffer.asUint8List());
+    }
   });
   debugDisableShadows = true;
 }
@@ -1093,8 +1125,8 @@ void prepareClients(CatalogueStore store, {List<String>? events}) {
 }
 
 /// A document session for the file menu's capture alone.
-class _MenuSession implements DocumentSessionBase {
-  _MenuSession({this.document, this.recents = const []});
+class MenuSession implements DocumentSessionBase {
+  MenuSession({this.document, this.recents = const []});
 
   @override
   final DocumentRef? document;
@@ -1112,6 +1144,9 @@ class _MenuSession implements DocumentSessionBase {
 
   @override
   bool hasLastWritten(DocumentRef ref) => false;
+
+  @override
+  Stream<DocumentChange> get changes => const Stream.empty();
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
