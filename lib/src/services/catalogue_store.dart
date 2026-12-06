@@ -2940,13 +2940,17 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// overflow rows instead, and stays there until the user drags it back
   /// — of the two, the one in [moved] (just adjusted or dropped), else
   /// the one that starts later (see [layoutLanes]).
-  void _settleLanes(List<Span> spans, {Set<String> moved = const {}}) {
+  ///
+  /// The trailing bars of [bars] (not worked on) are laid last and never
+  /// push a bar in hand off its lane; their own pins are kept as they are.
+  void _settleLanes(_Bars bars, {Set<String> moved = const {}}) {
     final pins = _pins();
     final settled = settledPins(
-      spans,
+      bars.spans,
       settings.parallelLanes,
       pinned: pins,
       moved: moved,
+      trailing: bars.trailing,
     );
     for (final MapEntry(:key, value: lane) in settled.entries) {
       if (pins[key] != lane) _writePin(key, lane);
@@ -2956,9 +2960,8 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// After a merge with another device's copy: bars the two copies put in
   /// one lane on the same days go to the overflow rows, the later one
   /// ([_settleLanes] — the rule of every write).
-  void settleLanes() => _transaction(
-    () => _settleLanes(_bars(partGroups(), CalendarBasis.work).spans),
-  );
+  void settleLanes() =>
+      _transaction(() => _settleLanes(_bars(partGroups(), CalendarBasis.work)));
 
   /// Keeps everything where it is now (유저 2026-11-28: lines and row order
   /// change only when the user moves something or asks to sort): every
@@ -2974,7 +2977,10 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   void _hold(List<PartGroup> groups) {
     final layout = _layout(groups, CalendarBasis.work).layout;
     for (final MapEntry(key: key, value: shown) in layout.laneOf.entries) {
-      if (layout.pinned.contains(key)) continue;
+      // Pinned already, or not worked on (held only while in hand).
+      if (layout.pinned.contains(key) || layout.trailing.contains(key)) {
+        continue;
+      }
       // A bar on the overflow rows is held there, whatever the lane count.
       final lane = shown >= layout.lanes ? overflowPin : shown;
       if (_spanId(key) case final id?) {
@@ -3027,7 +3033,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     final bars = kept != null && kept.revision == stamp
         ? kept.bars
         : _bars(partGroups(), CalendarBasis.work);
-    _settleLanes(bars.spans, moved: {key});
+    _settleLanes(bars, moved: {key});
     _barsSettled = (revision: revision, bars: bars);
   });
 
@@ -4047,7 +4053,7 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
     bars ??= _bars(partGroups(), CalendarBasis.work);
     // What shows is what is kept: bars overlapping in a lane already (a
     // document of the old rule) are settled before anything moves.
-    _settleLanes(bars.spans);
+    _settleLanes(bars);
     _barsBefore = bars;
   }
 
@@ -4072,21 +4078,26 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
         for (final e in before.works.entries)
           if (!touched.contains(e.value)) e.key: e.value,
       };
+      final trailing = {
+        for (final k in before.trailing)
+          if (works.containsKey(k)) k,
+      };
       for (final work in touched) {
         final again = _bars(partGroups(workId: work), CalendarBasis.work);
         spans.addAll(again.spans);
         works.addAll(again.works);
+        trailing.addAll(again.trailing);
       }
       bars = (
         spans: spans,
         unplaced: const [],
         works: works,
-        trailing: const {},
+        trailing: trailing,
       );
     }
     final was = {for (final s in before.spans) s.key: (s.start, s.end)};
     _settleLanes(
-      bars.spans,
+      bars,
       moved: {
         for (final s in bars.spans)
           if (was[s.key] != (s.start, s.end)) s.key,

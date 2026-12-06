@@ -138,9 +138,12 @@ class LaneLayout {
 ///    Without pins this is "after the lane's last bar ends".
 /// 3. A bar with no room in any of the [lanes] lanes overflows.
 /// 4. Bars in [trailing] (shown, not worked on: done, handed off, put
-///    away) come last, earliest first, into the first lane with room or
-///    past the limit — their pins ignored, so showing them never moves
-///    another bar.
+///    away) come last, so showing them never moves another bar: the
+///    pinned ones first, earliest first, back on their own lane when it
+///    has room (유저 2026-12-06: 「원래 위치로 시도하고 안되면 남는줄」),
+///    then the rest; else the first lane with room, else past the limit.
+///    Their pins are kept as they are, not reported in
+///    [LaneLayout.pinned].
 ///
 /// Overflowing bars are still placed, on lanes past the limit, and show
 /// up in [LaneLayout.overflow].
@@ -203,11 +206,22 @@ LaneLayout layoutLanes(
     for (final s in spans)
       if (!pinned.containsKey(s.key) && !trailing.contains(s.key)) s,
   ]..sort(byStart);
-  final after = [
-    for (final s in spans)
-      if (trailing.contains(s.key)) s,
-  ]..sort(byStart);
+  final after =
+      [
+        for (final s in spans)
+          if (trailing.contains(s.key)) s,
+      ]..sort((a, b) {
+        final ap = pinned.containsKey(a.key);
+        return ap == pinned.containsKey(b.key) ? byStart(a, b) : (ap ? -1 : 1);
+      });
   for (final s in [...rest, ...after]) {
+    if (trailing.contains(s.key)) {
+      final own = pinned[s.key];
+      if (own != null && own >= 0 && own < lanes && fits(own, s)) {
+        put(s, own);
+        continue;
+      }
+    }
     var lane = 0;
     while (lane < lanes && !fits(lane, s)) {
       lane++;

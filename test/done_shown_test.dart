@@ -20,7 +20,12 @@ final now = DateTime(2026, 11, 27, 14);
 
 /// A card with a bar of its own on both charts (no plan spans), its
 /// tasks all handed in.
-PartGroup handIn(CatalogueStore s) {
+/// Each handed-in card's lane while it was in hand.
+final laneInHand = <String, int>{};
+
+/// With [raise], first dragged to the highest lane that holds it, above
+/// the first free one — so its own lane is not where it would land anyway.
+PartGroup handIn(CatalogueStore s, {bool raise = false}) {
   final lanes = s.board().layout;
   final g = s.partGroups().firstWhere(
     (g) =>
@@ -29,6 +34,19 @@ PartGroup handIn(CatalogueStore s) {
         g.dueAt != null &&
         lanes.laneOf.containsKey(g.key),
   );
+  laneInHand[g.key] = lanes.laneOf[g.key]!;
+  if (raise) {
+    final first = lanes.laneOf[g.key]!;
+    for (var l = s.settings.parallelLanes - 1; l > first; l--) {
+      s.pinLane(g.key, l);
+      if (s.board().layout.laneOf[g.key] == l) {
+        laneInHand[g.key] = l;
+        break;
+      }
+      s.pinLane(g.key, first);
+    }
+    expect(laneInHand[g.key], greaterThan(first), reason: 'raised');
+  }
   s.setStatusMany([for (final t in g.tasks) t.id], TaskStatus.submitted);
   return g;
 }
@@ -46,9 +64,23 @@ void main() {
     Span s(String k, int a, int b) =>
         Span(k, d.add(Duration(days: a)), d.add(Duration(days: b)));
 
-    test('come after the rest, pins ignored, never over the limit', () {
-      // The done bar starts first and is pinned to lane 0 (from when it
-      // was open); the pinned open bar keeps lane 0 all the same.
+    test('back on their own lane when it has room', () {
+      // Done, pinned to lane 1 (from when it was open), lane 1 free: it
+      // goes back there, not to the first free lane (0).
+      final l = layoutLanes(
+        [s('done', 0, 9), s('open', 2, 5)],
+        3,
+        pinned: {'done': 1, 'open': 2},
+        trailing: {'done'},
+      );
+      expect(l.laneOf['done'], 1);
+      expect(l.laneOf['open'], 2);
+      expect(l.pinned, {'open'}, reason: 'a done bar\'s pin is not shown');
+    });
+
+    test('else the first lane with room, never over the limit', () {
+      // The done bar starts first and is pinned to lane 0; the pinned
+      // open bar keeps lane 0 all the same.
       final l = layoutLanes(
         [s('done', 0, 9), s('open', 2, 5), s('free', 3, 4)],
         1,
@@ -63,6 +95,19 @@ void main() {
       expect(l.overflow, {'free'}, reason: 'a shown bar is not over');
       // Busy days count the work in hand only.
       expect(l.busyDays.map((b) => b.count).reduce((a, b) => a > b ? a : b), 2);
+    });
+
+    test('pinned done bars before unpinned ones', () {
+      // The unpinned done bar starts first, but the pinned one has its
+      // lane back.
+      final l = layoutLanes(
+        [s('loose', 0, 9), s('held', 1, 5)],
+        2,
+        pinned: {'held': 0},
+        trailing: {'loose', 'held'},
+      );
+      expect(l.laneOf['held'], 0);
+      expect(l.laneOf['loose'], 1);
     });
 
     test('showing them moves no other bar', () {
@@ -83,7 +128,8 @@ void main() {
 
   test('the board lays out what the filter shows, done cards trailing', () {
     final store = sampleCatalogue(now);
-    final g = handIn(store);
+    store.holdPlaces();
+    final g = handIn(store, raise: true);
     final pinned = {
       for (final e in store.board().layout.laneOf.entries) e.key: e.value,
     };
@@ -102,6 +148,9 @@ void main() {
       expect(shown.layout.laneOf[e.key], e.value, reason: e.key);
     }
     expect(shown.layout.trailing, everyElement(isNot(isIn(pinned.keys))));
+    // Its place was kept: back on the lane it had while in hand.
+    expect(shown.layout.laneOf[g.key], laneInHand[g.key]);
+    expect(shown.layout.pinned, isNot(contains(g.key)));
   });
 
   testWidgets('hand in, then 「완료한 것도 보기」 on both charts, faded', (t) async {
