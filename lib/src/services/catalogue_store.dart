@@ -2903,12 +2903,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         if (!live) trailing.add(g.key);
       }
     }
-    return (
-      spans: spans,
-      unplaced: unplaced,
-      works: works,
-      trailing: trailing,
-    );
+    return (spans: spans, unplaced: unplaced, works: works, trailing: trailing);
   }
 
   /// Every pinned bar's lane: the cards' and the plan spans'.

@@ -224,6 +224,34 @@ final rules = <Rule>[
     owed: {},
     planted: 'final _fields = <TextEditingController>[];',
   ),
+  (
+    // 유저 2026-12-06: done work shows on both charts the same way.
+    name:
+        'what is drawn faded is judged in one place (PartGroup.faded): '
+        'the list line and both charts\' bars',
+    by: RegExp(
+      r'waiting\s*>\s*0\s*&&\s*\w+\.inHand\s*==\s*0'
+      r'|\bfaded:\s*[^,\n]*\b(isOpen|isHanded|archived|handedOff)\b',
+    ),
+    home: {'src/models/progress.dart'},
+    owed: {},
+    planted: 'ChartBar(faded: !g.status.isOpen)',
+  ),
+  (
+    name:
+        'the charts lay out the groups the shared filter shows (board): '
+        'no second read of the cards for the lanes',
+    by: RegExp(r'\b_(layout|laid)\(\s*[^,]*partGroups\('),
+    home: {},
+    owed: {
+      'src/services/catalogue_store.dart': (
+        1,
+        'calendarLayout: the default calendar for the reader\'s own '
+            'callers, the very groups board() reads with no flag',
+      ),
+    },
+    planted: '_layout(plain ? groups : partGroups(), basis)',
+  ),
 ];
 
 // 유저 2026-12-01: the app keeps schedules, not money — no rate,
