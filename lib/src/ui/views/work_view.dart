@@ -40,7 +40,12 @@ class WorkView extends StatefulWidget {
     this.wiring,
     this.onRulerPress,
     this.onRulerEvent,
+    this.toolbar,
   });
+
+  /// The shell's tools for this chart (the shared filter), after the
+  /// tray's button.
+  final List<Widget>? toolbar;
 
   /// What a tapped bar's opened work acts through (the shell's); null
   /// keeps bars closed.
@@ -59,7 +64,8 @@ class WorkView extends StatefulWidget {
   /// The data lane's layout (basis: work); null while loading.
   final LaneLayout? lanes;
 
-  /// Units by group key, for the bars' labels.
+  /// The units the shared filter shows, by group key: the bars drawn and
+  /// their labels.
   final Map<String, PartGroup> parts;
   final DateTime now;
   final ScreenLayout layout;
@@ -306,10 +312,12 @@ class _WorkViewState extends State<WorkView> {
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
       // Bars never share days in a lane: one that would goes to the
       // overflow rows ([layoutLanes]).
+      // The bars of the cards the shared filter shows ([parts]).
       bars: (context, i, window) => [
         for (final s in lanes.spans)
-          if (lanes.laneOf[s.key] == rows[i])
-            _bar(s, window, lanes.overflow, red),
+          if (lanes.laneOf[s.key] == rows[i] &&
+              widget.parts.containsKey(s.group))
+            _bar(s, window, lanes, red),
       ],
       rowTint: (i) =>
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
@@ -457,6 +465,7 @@ class _WorkViewState extends State<WorkView> {
         selected: _tray,
         onTap: () => setState(() => _tray = !_tray),
       ),
+    ...?widget.toolbar,
     if (widget.onAddLane case final add?)
       ToolbarButton(
         key: const Key('lane-add'),
@@ -570,7 +579,7 @@ class _WorkViewState extends State<WorkView> {
   Widget _bar(
     Span s,
     ValueListenable<ChartWindow> window,
-    Set<String> overflow,
+    LaneLayout lanes,
     Color red,
   ) {
     // A plan span's bar names its card in [Span.group].
@@ -582,7 +591,10 @@ class _WorkViewState extends State<WorkView> {
     // The stage's colour; work past the lanes is ringed red.
     final color = g == null ? stageTones.first : stageColor(g.stageName);
     // Past the lanes: ringed red.
-    final over = overflow.contains(s.key);
+    final over = lanes.overflow.contains(s.key);
+    // Done, handed off or put away work only shows where there is room:
+    // it keeps no lane, so it is not dragged between them.
+    final trailing = lanes.trailing.contains(s.key);
     return ChartBar(
       key: Key('work-bar-${s.key}'),
       window: window,
@@ -591,6 +603,7 @@ class _WorkViewState extends State<WorkView> {
       color: color,
       textColor: barInk,
       outline: over ? red : null,
+      faded: g?.faded ?? false,
       stage: g == null ? null : stageText(g.stageName),
       hint: g == null ? null : barHint(g, s.start, s.end),
       label: label,
@@ -613,6 +626,7 @@ class _WorkViewState extends State<WorkView> {
                 child: face,
               )
             : face;
+        if (trailing) return ring;
         final body = LongPressDraggable<String>(
           data: s.key,
           feedback: Material(
@@ -658,7 +672,14 @@ LaneLayout _settled(
 ) => layoutLanes(
   spans,
   l.lanes,
-  pinned: settledPins(spans, l.lanes, pinned: pinned, moved: {moved}),
+  pinned: settledPins(
+    spans,
+    l.lanes,
+    pinned: pinned,
+    moved: {moved},
+    trailing: l.trailing,
+  ),
+  trailing: l.trailing,
 );
 
 /// [l] once [key]'s bar runs [start]..[end]: a change of dates holds

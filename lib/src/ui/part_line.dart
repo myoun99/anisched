@@ -246,9 +246,7 @@ class PartLine extends StatelessWidget {
     );
     final fade =
         dimmed ||
-        (g.waiting > 0 && g.inHand == 0) ||
-        g.tasks.every((t) => t.handedOff) ||
-        g.archived ||
+        g.faded ||
         (signals?.plan is PlanNotStarted &&
             planTone(signals!.plan) == PlanTone.none);
     return fade ? Opacity(opacity: 0.5, child: line) : line;

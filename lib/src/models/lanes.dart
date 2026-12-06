@@ -42,7 +42,13 @@ class LaneLayout {
     required this.lanes,
     required this.busyDays,
     this.pinned = const {},
+    this.trailing = const {},
   });
+
+  /// Bars shown only to be seen (done, handed off or put away work, by
+  /// the shared filter): laid after the others, in whatever room is
+  /// left, never pinned, never counted as busy or over the limit.
+  final Set<String> trailing;
 
   /// Bars the user pinned to a lane (or to the overflow rows).
   final Set<String> pinned;
@@ -67,7 +73,9 @@ class LaneLayout {
     if (lanes != o.lanes ||
         spans.length != o.spans.length ||
         pinned.length != o.pinned.length ||
-        !pinned.containsAll(o.pinned)) {
+        !pinned.containsAll(o.pinned) ||
+        trailing.length != o.trailing.length ||
+        !trailing.containsAll(o.trailing)) {
       return false;
     }
     for (var i = 0; i < spans.length; i++) {
@@ -87,10 +95,11 @@ class LaneLayout {
   /// Lanes actually used (may exceed [lanes]).
   int get usedLanes => laneOf.values.fold(0, (a, l) => l + 1 > a ? l + 1 : a);
 
-  /// Bars placed past the limit.
+  /// Bars placed past the limit ([trailing] ones are not over it: they
+  /// only went where there was room).
   Set<String> get overflow => {
     for (final e in laneOf.entries)
-      if (e.value >= lanes) e.key,
+      if (e.value >= lanes && !trailing.contains(e.key)) e.key,
   };
 
   /// Runs of consecutive days with more bars than [lanes].
@@ -128,6 +137,10 @@ class LaneLayout {
 ///    go into the first lane with room — no bar there overlapping it.
 ///    Without pins this is "after the lane's last bar ends".
 /// 3. A bar with no room in any of the [lanes] lanes overflows.
+/// 4. Bars in [trailing] (shown, not worked on: done, handed off, put
+///    away) come last, earliest first, into the first lane with room or
+///    past the limit — their pins ignored, so showing them never moves
+///    another bar.
 ///
 /// Overflowing bars are still placed, on lanes past the limit, and show
 /// up in [LaneLayout.overflow].
@@ -136,6 +149,7 @@ LaneLayout layoutLanes(
   int lanes, {
   Map<String, int> pinned = const {},
   Set<String> moved = const {},
+  Set<String> trailing = const {},
 }) {
   if (lanes < 1) throw ArgumentError.value(lanes, 'lanes');
   int byStart(Span a, Span b) {
@@ -172,7 +186,7 @@ LaneLayout layoutLanes(
   final pins =
       [
         for (final s in spans)
-          if (pinned.containsKey(s.key)) s,
+          if (pinned.containsKey(s.key) && !trailing.contains(s.key)) s,
       ]..sort((a, b) {
         final am = moved.contains(a.key);
         return am == moved.contains(b.key) ? byStart(a, b) : (am ? 1 : -1);
@@ -187,9 +201,13 @@ LaneLayout layoutLanes(
   }
   final rest = [
     for (final s in spans)
-      if (!pinned.containsKey(s.key)) s,
+      if (!pinned.containsKey(s.key) && !trailing.contains(s.key)) s,
   ]..sort(byStart);
-  for (final s in rest) {
+  final after = [
+    for (final s in spans)
+      if (trailing.contains(s.key)) s,
+  ]..sort(byStart);
+  for (final s in [...rest, ...after]) {
     var lane = 0;
     while (lane < lanes && !fits(lane, s)) {
       lane++;
@@ -200,10 +218,10 @@ LaneLayout layoutLanes(
       overflowPut(s);
     }
   }
-  final sorted = [...pins, ...rest];
-  // Busy days by a sweep over start/end+1 events.
+  final sorted = [...pins, ...rest, ...after];
+  // Busy days by a sweep over start/end+1 events (the work in hand).
   final delta = <DateTime, int>{};
-  for (final s in spans) {
+  for (final s in [...pins, ...rest]) {
     delta[s.start] = (delta[s.start] ?? 0) + 1;
     final after = s.end.add(const Duration(days: 1));
     delta[after] = (delta[after] ?? 0) - 1;
@@ -228,6 +246,7 @@ LaneLayout layoutLanes(
     lanes: lanes,
     busyDays: busy,
     pinned: {for (final s in pins) s.key},
+    trailing: {for (final s in after) s.key},
   );
 }
 
@@ -242,8 +261,15 @@ Map<String, int> settledPins(
   int lanes, {
   required Map<String, int> pinned,
   Set<String> moved = const {},
+  Set<String> trailing = const {},
 }) {
-  final layout = layoutLanes(spans, lanes, pinned: pinned, moved: moved);
+  final layout = layoutLanes(
+    spans,
+    lanes,
+    pinned: pinned,
+    moved: moved,
+    trailing: trailing,
+  );
   return {
     ...pinned,
     for (final key in layout.overflow)

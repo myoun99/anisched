@@ -573,6 +573,19 @@ class PartGroup {
 
   TaskStatus get status => deriveStatus(counts);
 
+  /// Work in hand: some task still to hand in, neither handed off (빠짐)
+  /// nor put away (보관). Only these hold a place on the work chart's
+  /// lanes; the rest show there, when the shared filter asks, in the
+  /// room left over ([layoutLanes]'s trailing bars).
+  bool get live =>
+      tasks.any((t) => t.status.isOpen && !t.handedOff && !t.archived);
+
+  /// Drawn faded wherever it shows — the list's line, the schedule
+  /// chart's and the work chart's bars (one rule for all of them): not
+  /// [live] (handed in, handed off or put away), or waiting with nothing
+  /// in hand.
+  bool get faded => !live || (waiting > 0 && inHand == 0);
+
   /// The part's deadline for the stage; for part-less cuts and items, the
   /// earliest of their deadlines.
   DateTime? get dueAt => switch (kind) {
