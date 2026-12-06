@@ -141,6 +141,19 @@ final rules = <Rule>[
   ),
   (
     name:
+        'which days carry a number (and a weekday) is judged in one place '
+        '(DayLabels: one ladder, hung on each month\'s 1st)',
+    by: RegExp(
+      r'%\s*\w*[sS]tep\b'
+      r'|\b\w*([sS]teps|[lL]adder)\s*=\s*\[\s*1\s*,'
+      r'|\bstep\s*==\s*1\b',
+    ),
+    home: {'src/ui/views/chart_days.dart'},
+    owed: {},
+    planted: 'if (i % step == 0) label(i)',
+  ),
+  (
+    name:
         'a work\'s or a client\'s colour is read and drawn in one place '
         '(palette · ColorBand/ColorChip · ColorPickButton)',
     by: RegExp(
