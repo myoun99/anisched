@@ -2,6 +2,7 @@ import 'package:anisched/src/core/size_class.dart';
 import 'package:anisched/src/models/lanes.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
 import 'package:anisched/src/ui/views/timeline_view.dart';
@@ -62,46 +63,112 @@ void main() {
       expect(numberFits(13, 8.3), isFalse);
     });
 
-    test('every day while a number fits, sparser only when it does not', () {
+    test('every day while a number fits, then up the ladder', () {
       expect(DayLabels(w, 13, 13).step, 1, reason: 'cell = number');
       expect(DayLabels(w, 9, 13).step, 1, reason: 'squeezed in');
       expect(DayLabels(w, 8, 13).step, 2, reason: 'under 70%');
-      expect(DayLabels(w, 3, 13).step, 3);
-      expect(DayLabels(w, 1.5, 13).step, 7);
+      expect(DayLabels(w, 3, 13).step, 4);
+      expect(DayLabels(w, 1.5, 13).step, 8);
+      expect(DayLabels(w, 0.6, 13).step, 16);
+      expect(DayLabels(w, 0.3, 13).step, 32, reason: 'the 1st alone');
+      expect(DayLabels.ladder, [1, 2, 4, 8, 16, 32]);
     });
 
-    test('numbered days stay put while the window scrolls', () {
-      final a = DayLabels(w, 9, 13);
-      final b = DayLabels(
-        ChartWindow(w.start.add(const Duration(days: 1)), 70),
-        9,
-        13,
-      );
-      for (var i = 2; i < 60; i++) {
-        expect(b.labelled(i - 1), a.labelled(i), reason: 'day $i');
-        expect(b.shaded(i - 1), a.shaded(i), reason: 'day $i');
-      }
-    });
-
-    test('a band runs from one number to the next, alternating', () {
-      final l = DayLabels(w, 6, 13); // every 2 days
-      expect(l.step, 2);
-      final firsts = [
-        for (var i = 0; i < 20; i++)
-          if (l.labelled(i)) i,
+    // The days of [month] numbered at [dw] pixels a day.
+    List<int> numbered(double dw, int month) {
+      final l = DayLabels(w, dw, 13);
+      return [
+        for (var i = 0; i < w.days; i++)
+          if (w.dayAt(i).month == month && l.labelled(i)) w.dayAt(i).day,
       ];
-      for (var k = 0; k + 1 < firsts.length; k++) {
-        final band = l.shaded(firsts[k]);
-        for (var i = firsts[k]; i < firsts[k + 1]; i++) {
-          expect(l.shaded(i), band);
+    }
+
+    test('numbers hang on each month\'s 1st: 1,3,5 · 1,5,9 · 1,9,17,25', () {
+      // December: 31 days, wholly in the window.
+      expect(numbered(13, 12), [for (var d = 1; d <= 31; d++) d]);
+      expect(numbered(6, 12), [for (var d = 1; d <= 29; d += 2) d]);
+      expect(numbered(3, 12), [1, 5, 9, 13, 17, 21, 25, 29]);
+      expect(numbered(1.5, 12), [1, 9, 17, 25]);
+      expect(numbered(0.6, 12), [1, 17]);
+      expect(numbered(0.3, 12), [1]);
+      // And again in January, whatever December ended on.
+      expect(numbered(3, 1), [1, 5, 9]);
+    });
+
+    test('a month\'s last number too close to the next 1st gives way', () {
+      // Every 2 days: the 31st is a day from January's 1st — dropped; a
+      // 30-day month's 29th is two days off and fits.
+      expect(numbered(6, 12).last, 29);
+      expect(numbered(6, 11).last, 29);
+      // Every 4 days at 2.2 px: the 29th's three days (6.6 px) will not
+      // hold a number.
+      expect(DayLabels(w, 2.2, 13).step, 4);
+      expect(numbered(2.2, 12), [1, 5, 9, 13, 17, 21, 25]);
+    });
+
+    test('numbered days and bands stay put while the window scrolls', () {
+      for (final dw in const <double>[13, 6, 3, 2.2, 1.5, 0.6, 0.3]) {
+        final a = DayLabels(w, dw, 13);
+        final b = DayLabels(
+          ChartWindow(w.start.add(const Duration(days: 9)), 70),
+          dw,
+          13,
+        );
+        for (var i = 9; i < 70; i++) {
+          expect(b.labelled(i - 9), a.labelled(i), reason: '$dw: day $i');
+          expect(b.shaded(i - 9), a.shaded(i), reason: '$dw: day $i');
         }
-        expect(l.shaded(firsts[k + 1]), isNot(band));
       }
-      final weekly = DayLabels(w, 1.5, 13);
-      expect(weekly.step, 7);
-      for (var i = 1; i < 70; i++) {
-        if (weekly.labelled(i)) {
-          expect(w.dayAt(i).weekday, DateTime.monday);
+    });
+
+    testWidgets('weekdays share the numbers\' rung: the wider decides', (
+      t,
+    ) async {
+      addTearDown(() => appLang.value = Lang.ko);
+      late double numbers;
+      late double both;
+      Future<void> measure(Lang lang) async {
+        appLang.value = lang;
+        await t.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) {
+                numbers = chartLabelWidth(context, weekdays: false);
+                both = chartLabelWidth(context, weekdays: true);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+      }
+
+      // 「Wed」 is wider than 「30」: with the weekday row, the ruler
+      // steps sooner, numbers and weekdays alike.
+      await measure(Lang.en);
+      expect(both, greaterThan(numbers));
+      final dw = both * 0.6;
+      expect(numberFits(numbers, dw), isTrue);
+      expect(numberFits(both, dw), isFalse);
+      expect(DayLabels(w, dw, numbers).step, 1);
+      expect(DayLabels(w, dw, both).step, 2);
+      await measure(Lang.ko);
+      expect(both, greaterThanOrEqualTo(numbers));
+    });
+
+    test('a band runs from one number to the next, neighbours unlike', () {
+      for (final dw in const <double>[13, 6, 3, 2.2, 1.5, 0.6, 0.3]) {
+        final l = DayLabels(w, dw, 13);
+        final firsts = [
+          for (var i = 0; i < w.days; i++)
+            if (l.labelled(i)) i,
+        ];
+        for (var k = 0; k + 1 < firsts.length; k++) {
+          final band = l.shaded(firsts[k]);
+          for (var i = firsts[k]; i < firsts[k + 1]; i++) {
+            expect(l.shaded(i), band, reason: '$dw: day $i');
+          }
+          // Across a month's end too: never two alike in a row.
+          expect(l.shaded(firsts[k + 1]), isNot(band), reason: '$dw');
         }
       }
     });

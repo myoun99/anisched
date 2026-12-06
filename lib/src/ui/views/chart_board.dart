@@ -263,13 +263,7 @@ class _ChartBoardState extends State<ChartBoard> {
                 children: [
                   // A band's rows come and go as it scrolls: each paints
                   // its own stretch of the ground.
-                  if (widget.shrinkWrap)
-                    _DayLayers(
-                      window: widget.window,
-                      today: widget.today,
-                      days: widget.days,
-                      columns: true,
-                    ),
+                  if (widget.shrinkWrap) _ground(),
                   if (tint != null) ColoredBox(color: tint),
                   // The row's line over its own ground (the running
                   // view's ground lies under the whole rows).
@@ -310,6 +304,19 @@ class _ChartBoardState extends State<ChartBoard> {
     return row;
   }
 
+  /// The days' ground under the rows, its stripes on the ruler's rung
+  /// (which hangs on whether the ruler shows weekdays).
+  Widget _ground() => ValueListenableBuilder<RulerRows>(
+    valueListenable: widget.ruler ?? _defaultRows,
+    builder: (context, rows, _) => _DayLayers(
+      window: widget.window,
+      today: widget.today,
+      days: widget.days,
+      weekdays: rows.weekday,
+      columns: true,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -317,16 +324,7 @@ class _ChartBoardState extends State<ChartBoard> {
     // The ground follows the window by paint alone.
     final layers = Padding(
       padding: EdgeInsets.only(left: widget.labelWidth),
-      child: DaySlide(
-        window: widget.window,
-        slide: _slide,
-        child: _DayLayers(
-          window: widget.window,
-          today: widget.today,
-          days: widget.days,
-          columns: true,
-        ),
-      ),
+      child: DaySlide(window: widget.window, slide: _slide, child: _ground()),
     );
     final rows = RepaintBoundary(
       child: OwnScroll(

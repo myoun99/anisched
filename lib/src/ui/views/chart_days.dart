@@ -7,47 +7,82 @@ part of 'chart.dart';
 /// month and year cells alike.
 bool chartBand(int index) => index.isOdd;
 
-/// Which day columns carry a number and how the stripes run: every
-/// [step] days, the step the smallest that leaves a number its real width.
-/// Anchored to the calendar, not the window, so scrolling never moves which
-/// days are numbered. Steps under a week count days; a week or more starts
-/// on Mondays.
+/// Which day columns carry a number (and, under it, a weekday) and how
+/// the stripes run. One ladder, as Anicel's frame ruler: every [step]th
+/// day counted from each month's 1st (1, 3, 5 … · 1, 5, 9 … · 1, 9, 17,
+/// 25 · 1, 17 · the 1st alone), each rung twice the one before, the
+/// densest whose label keeps its real width. Anchored to the calendar, so
+/// scrolling never moves which days are numbered. A month's last number
+/// too close to the next 1st to fit gives way to it.
 @immutable
 class DayLabels {
-  DayLabels(this.window, this.dayWidth, double numberWidth)
-    : need = numberWidth,
-      step = _steps.firstWhere(
-        (k) => numberFits(numberWidth, dayWidth * k),
-        orElse: () => _steps.last,
+  DayLabels(this.window, this.dayWidth, double labelWidth)
+    : need = labelWidth,
+      step = ladder.firstWhere(
+        (k) => numberFits(labelWidth, dayWidth * k),
+        orElse: () => ladder.last,
       );
 
-  static const _steps = [1, 2, 3, 7, 14, 28];
+  /// The rungs: days between numbers within a month. The last is longer
+  /// than any month — the 1st alone.
+  static const ladder = [1, 2, 4, 8, 16, 32];
 
   final ChartWindow window;
   final double dayWidth;
 
-  /// Pixels the widest number takes unsqueezed.
+  /// Pixels the widest label (number or weekday) takes unsqueezed.
   final double need;
   final int step;
 
-  static int _epochDay(DateTime d) =>
-      DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/
-      Duration.millisecondsPerDay;
+  static int _daysIn(int year, int month) =>
+      DateTime.utc(year, month + 1, 0).day;
 
-  /// Weeks counted from a Monday (1970-01-01 was a Thursday).
-  static int _week(int epochDay) => (epochDay + 3) ~/ 7;
-
-  int _block(DateTime d) {
-    final e = _epochDay(d);
-    return step < 7 ? e ~/ step : _week(e) ~/ (step ~/ 7);
+  /// The last day of a month [days] long that carries a number.
+  int _last(int days) {
+    final last = 1 + (days - 1) ~/ step * step;
+    // Too close to the next 1st: the 1st wins.
+    return last == 1 || numberFits(need, dayWidth * (days - last + 1))
+        ? last
+        : last - step;
   }
 
-  /// The first day of its stripe carries the number.
-  bool labelled(int i) =>
-      _block(window.dayAt(i - 1)) != _block(window.dayAt(i));
+  /// Numbers in a month [days] long.
+  int _count(int days) => (_last(days) - 1) ~/ step + 1;
 
-  /// Alternate stripes, Excel-like: one per numbered stretch.
-  bool shaded(int i) => chartBand(_block(window.dayAt(i)));
+  /// Stretches (one per number) before [year]-[month], counted from
+  /// 1970 — their parity is all the bands need.
+  int _before(int year, int month) {
+    var n = 0;
+    final at = year * 12 + month - 1;
+    const from = 1970 * 12;
+    for (var m = from; m < at; m++) {
+      n += _count(_daysIn(m ~/ 12, m % 12 + 1));
+    }
+    for (var m = at; m < from; m++) {
+      n -= _count(_daysIn(m ~/ 12, m % 12 + 1));
+    }
+    return n;
+  }
+
+  final Map<int, int> _bases = {};
+
+  /// The index (from 1970) of the stretch [d] lies in.
+  int _stretch(DateTime d) {
+    final base = _bases[d.year * 12 + d.month] ??= _before(d.year, d.month);
+    final k = (d.day - 1) ~/ step;
+    final last = (_last(_daysIn(d.year, d.month)) - 1) ~/ step;
+    return base + (k < last ? k : last);
+  }
+
+  bool _numbered(DateTime d) =>
+      (d.day - 1) % step == 0 && d.day <= _last(_daysIn(d.year, d.month));
+
+  /// Whether the [i]th day carries a number (and a weekday).
+  bool labelled(int i) => _numbered(window.dayAt(i));
+
+  /// Alternate stripes, Excel-like: one per numbered stretch, neighbours
+  /// always unlike (across a month's end too).
+  bool shaded(int i) => chartBand(_stretch(window.dayAt(i)));
 
   @override
   bool operator ==(Object other) =>
@@ -67,14 +102,26 @@ class DayLabels {
 bool numberFits(double width, double room) =>
     !fitWord(width: width, gaps: 1, room: room).cut;
 
-/// How wide a day number is drawn: the widest two digits at the header's
-/// size.
-double chartNumberWidth(BuildContext context) {
-  final style = DefaultTextStyle.of(context).style.copyWith(fontSize: 11);
-  return (TextPainter(
-    text: TextSpan(text: '30', style: style),
+/// How wide a day's label is drawn, the one width [DayLabels] steps by:
+/// the widest two digits at the header's size, or with [weekdays] the
+/// widest weekday's name if wider — numbers and weekdays share one rung.
+double chartLabelWidth(BuildContext context, {required bool weekdays}) {
+  final style = DefaultTextStyle.of(context).style;
+  double width(String s, double size) => (TextPainter(
+    text: TextSpan(
+      text: s,
+      style: style.copyWith(fontSize: size),
+    ),
     textDirection: TextDirection.ltr,
   )..layout()).width;
+  var w = width('30', 11);
+  if (weekdays) {
+    for (final n in weekdayNames(appLang.value)) {
+      final x = width(n, 10);
+      if (x > w) w = x;
+    }
+  }
+  return w;
 }
 
 /// What a day is to the chart's background and header.
@@ -249,7 +296,7 @@ class _BackgroundPainter extends CustomPainter {
     required this.days,
     required this.stripe,
     required this.wash,
-    required this.numberWidth,
+    required this.labelWidth,
   }) : super(repaint: window);
 
   /// Followed by paint alone: a scroll of the days rebuilds nothing.
@@ -261,14 +308,14 @@ class _BackgroundPainter extends CustomPainter {
 
   /// Marked days' fills (opaque: in place of the band, not over it).
   final Map<DayKind, Color> wash;
-  final double numberWidth;
+  final double labelWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     ChartPaints.background++;
     final window = this.window.value;
     final dw = size.width / window.days;
-    final labels = DayLabels(window, dw, numberWidth);
+    final labels = DayLabels(window, dw, labelWidth);
     final band = Paint()..color = stripe;
     for (var i = 0; i < window.days; i++) {
       final r = Rect.fromLTWH(i * dw, 0, dw, size.height);
@@ -287,7 +334,7 @@ class _BackgroundPainter extends CustomPainter {
       old.window != window ||
       old.stripe != stripe ||
       !mapEquals(old.wash, wash) ||
-      old.numberWidth != numberWidth ||
+      old.labelWidth != labelWidth ||
       old.days != days;
 }
 
@@ -349,8 +396,13 @@ class _DayLayers extends StatelessWidget {
     required this.window,
     required this.today,
     required this.days,
+    required this.weekdays,
     this.columns = false,
   });
+
+  /// Whether the ruler shows weekdays: they share the numbers' rung, so
+  /// the stripes follow it too.
+  final bool weekdays;
 
   /// The grid's line at each day's edge, over the grounds (the board's
   /// body; the ruler draws its own).
@@ -372,7 +424,7 @@ class _DayLayers extends StatelessWidget {
               days: days,
               stripe: chartStripe(context),
               wash: chartDayFills(context),
-              numberWidth: chartNumberWidth(context),
+              labelWidth: chartLabelWidth(context, weekdays: weekdays),
             ),
           ),
         ),
@@ -494,7 +546,12 @@ class ChartHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _DayLayers(window: FixedWindow(window), today: today, days: days),
+          _DayLayers(
+            window: FixedWindow(window),
+            today: today,
+            days: days,
+            weekdays: rows.weekday,
+          ),
           RepaintBoundary(
             child: CustomPaint(
               painter: _HeaderPainter(
@@ -506,7 +563,7 @@ class ChartHeader extends StatelessWidget {
                 red: Theme.of(context).colorScheme.error,
                 style: style,
                 lang: appLang.value,
-                numberWidth: chartNumberWidth(context),
+                labelWidth: chartLabelWidth(context, weekdays: rows.weekday),
                 dateTop: at.date,
                 noteTop: at.note,
                 grid: chartGrid(context),
@@ -828,8 +885,9 @@ class _RulerNote extends StatelessWidget {
   }
 }
 
-/// The ruler's day numbers and weekdays, each by [numberFits]: every
-/// day's while it fits its cell squeezed; else one per stretch.
+/// The ruler's day numbers and weekdays on one [DayLabels] rung: every
+/// day's while the wider of the two fits its cell squeezed; else on the
+/// days the ladder numbers, a weekday under each number.
 class _HeaderPainter extends CustomPainter {
   _HeaderPainter({
     required this.window,
@@ -840,7 +898,7 @@ class _HeaderPainter extends CustomPainter {
     required this.red,
     required this.style,
     required this.lang,
-    required this.numberWidth,
+    required this.labelWidth,
     required this.dateTop,
     required this.noteTop,
     required this.grid,
@@ -852,7 +910,7 @@ class _HeaderPainter extends CustomPainter {
   final Color grid;
   final double noteTop;
 
-  final double numberWidth;
+  final double labelWidth;
   final ChartWindow window;
   final int today;
   final ChartDays days;
@@ -888,17 +946,15 @@ class _HeaderPainter extends CustomPainter {
     maxLines: 1,
   )..layout();
 
-  /// One row of day labels at [top]: [text] of each day, [width] the
-  /// widest one's.
+  /// One row of day labels at [top]: [text] of each day [labels] numbers.
   void _row(
     Canvas canvas,
-    double dw,
+    DayLabels labels,
     double top,
-    double width,
     double size,
     String Function(DateTime d) text,
   ) {
-    final labels = DayLabels(window, dw, width);
+    final dw = labels.dayWidth;
     final every = labels.step == 1;
     for (var i = 0; i < window.days; i++) {
       final d = window.dayAt(i);
@@ -943,15 +999,12 @@ class _HeaderPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _grid(canvas, size, dw);
-    _row(canvas, dw, dateTop, numberWidth, 11, (d) => '${d.day}');
-    // Weekdays only while every day has its number: thinned to a day a
-    // stretch they would say little.
-    if (weekdayTop case final y?
-        when DayLabels(window, dw, numberWidth).step == 1) {
+    // One rung for both rows: a weekday under every number.
+    final labels = DayLabels(window, dw, labelWidth);
+    _row(canvas, labels, dateTop, 11, (d) => '${d.day}');
+    if (weekdayTop case final y?) {
       final names = weekdayNames(lang);
-      final widest = [for (final n in names) _text(n, muted, size: 10).width]
-          .reduce((a, b) => a > b ? a : b);
-      _row(canvas, dw, y, widest, 10, (d) => names[d.weekday - 1]);
+      _row(canvas, labels, y, 10, (d) => names[d.weekday - 1]);
     }
     canvas.restore();
   }
@@ -977,7 +1030,7 @@ class _HeaderPainter extends CustomPainter {
       old.today != today ||
       old.muted != muted ||
       old.lang != lang ||
-      old.numberWidth != numberWidth ||
+      old.labelWidth != labelWidth ||
       old.dateTop != dateTop ||
       old.weekdayTop != weekdayTop ||
       !mapEquals(old.marks, marks) ||
