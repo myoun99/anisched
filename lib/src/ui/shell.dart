@@ -667,7 +667,7 @@ class _AppShellState extends State<AppShell> {
     _write((s) => s.pinLane(key, lane), drawn: true);
   }
 
-  /// The shared filter: the list, the timeline and the statistics.
+  /// The shared filter: the list, both charts and the statistics.
   Widget _filterButton() => FilterButton(
     filter: _filter,
     onChanged: _setFilter,
@@ -1165,7 +1165,9 @@ class _AppShellState extends State<AppShell> {
       AppView.work => WorkView(
         lanes: _lanes,
         wiring: wiring,
-        parts: {for (final g in _groups) g.key: g},
+        // The same filter as the list's and the schedule chart's.
+        parts: {for (final g in shown) g.key: g},
+        toolbar: [_filterButton()],
         now: now,
         layout: layout,
         days: _days,

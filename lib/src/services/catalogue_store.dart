@@ -2864,14 +2864,18 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     return (layout: l.layout, unplaced: l.unplaced);
   }
 
-  /// The calendar's bars on [basis] dates, each with its work, and the
-  /// open cards with no bar (missing an end).
+  /// The calendar's bars on [basis] dates for [groups] (what the shared
+  /// filter shows), each with its work; the bars of cards not
+  /// [PartGroup.live] (done, handed off, put away) as trailing ones —
+  /// laid in the room left, never moving another ([layoutLanes]); and
+  /// the live cards with no bar (missing an end).
   _Bars _bars(List<PartGroup> groups, CalendarBasis basis) {
     final spans = <Span>[];
     final unplaced = <String>[];
     final works = <String, int>{};
+    final trailing = <String>{};
     for (final g in groups) {
-      if (!g.status.isOpen) continue;
+      final live = g.live;
       // The work plan's spans (유저 2026-11-29): a bar each.
       final plan = basis == CalendarBasis.work
           ? g.planSpans
@@ -2880,6 +2884,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         for (final p in plan) {
           spans.add(Span(p.key, p.start, p.end, group: g.key));
           works[p.key] = g.workId;
+          if (!live) trailing.add(p.key);
         }
         continue;
       }
@@ -2891,13 +2896,19 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         ),
       };
       if (start == null || end == null || end.isBefore(start)) {
-        unplaced.add(g.key);
+        if (live) unplaced.add(g.key);
       } else {
         spans.add(Span(g.key, start, end));
         works[g.key] = g.workId;
+        if (!live) trailing.add(g.key);
       }
     }
-    return (spans: spans, unplaced: unplaced, works: works);
+    return (
+      spans: spans,
+      unplaced: unplaced,
+      works: works,
+      trailing: trailing,
+    );
   }
 
   /// Every pinned bar's lane: the cards' and the plan spans'.
@@ -2918,7 +2929,12 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     final bars = _bars(groups, basis);
     final pins = _pins();
     return (
-      layout: layoutLanes(bars.spans, settings.parallelLanes, pinned: pins),
+      layout: layoutLanes(
+        bars.spans,
+        settings.parallelLanes,
+        pinned: pins,
+        trailing: bars.trailing,
+      ),
       unplaced: bars.unplaced,
       pins: pins,
     );
@@ -3243,8 +3259,10 @@ GROUP BY s.name;''',
 
   /// [partGroups], [signals], [calendarLayout] and [stagePaces] in one
   /// answer from one read of the tasks — what a schedule tab loads, and
-  /// loads again after a write. With any of the flags the calendar still
-  /// lays out the open cards only (a second read then).
+  /// loads again after a write. The calendar lays out the same groups
+  /// the list shows (유저 2026-12-06: the two charts show done work the
+  /// same way): with a flag, done, handed off or put away cards come as
+  /// trailing bars, in the room the work in hand leaves.
   ScheduleBoard board({
     bool includeDone = false,
     bool includeHandedOff = false,
@@ -3256,8 +3274,7 @@ GROUP BY s.name;''',
       includeHandedOff: includeHandedOff,
       includeArchived: includeArchived,
     );
-    final plain = !includeDone && !includeHandedOff && !includeArchived;
-    final lanes = _layout(plain ? groups : partGroups(), basis);
+    final lanes = _layout(groups, basis);
     return ScheduleBoard(
       groups: groups,
       signals: _signalsOf(groups, clock()),
@@ -4065,7 +4082,12 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
         spans.addAll(again.spans);
         works.addAll(again.works);
       }
-      bars = (spans: spans, unplaced: const [], works: works);
+      bars = (
+        spans: spans,
+        unplaced: const [],
+        works: works,
+        trailing: const {},
+      );
     }
     final was = {for (final s in before.spans) s.key: (s.start, s.end)};
     _settleLanes(
@@ -4161,6 +4183,7 @@ typedef _Bars = ({
   List<Span> spans,
   List<String> unplaced,
   Map<String, int> works,
+  Set<String> trailing,
 });
 
 /// What deleting a set of tasks takes away: the tasks that exist, and the

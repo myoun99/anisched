@@ -393,7 +393,6 @@ class _TimelineViewState extends State<TimelineView> {
     final start = g.kickoffAt;
     final end = g.dueAt;
     final dated = start != null && end != null && !end.isBefore(start);
-    final handed = !g.status.isOpen; // submitted or done
     final onSchedule = widget.onSchedule;
     final onNew = widget.onNewEvent;
     bool onBar(DateTime d) =>
@@ -413,7 +412,7 @@ class _TimelineViewState extends State<TimelineView> {
           hint: barHint(g, start, end),
           track: track?.track ?? 0,
           tracks: track?.of ?? 1,
-          faded: handed || (g.waiting > 0 && g.inHand == 0),
+          faded: g.faded,
           onDates: onSchedule == null ? null : (s, e) => onSchedule(g, s, e),
           // A tap on the bar opens the row (as the work tab's bars do).
           onTap:
