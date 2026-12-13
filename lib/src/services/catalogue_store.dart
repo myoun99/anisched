@@ -917,6 +917,17 @@ ORDER BY sort_key, id;''')) {
   static DateTime _utc(int ms) =>
       DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 
+  /// When each take was handed in, take → time: 1 from `submitted_at`,
+  /// the rest from `take:ms` pairs joined by commas.
+  static Map<int, DateTime> _handedIn(Object? first, Object? takes) => {
+    1: ?_utcOrNull(first),
+    if (takes case final String joined)
+      for (final pair in joined.split(','))
+        int.parse(pair.split(':').first): _utcOrNull(
+          int.parse(pair.split(':').last),
+        )!,
+  };
+
   static DateTime? _utcOrNull(Object? ms) =>
       ms == null ? null : _utc(ms as int);
 
@@ -2616,6 +2627,35 @@ WHERE id = ? AND submitted_at IS NULL;''',
     });
   }
 
+  /// Corrects when [taskId] was handed in (유저 2026-12-13): [take] 1
+  /// the first hand-in (`submitted_at`, what pace and statistics count),
+  /// n retake n's. Moved to the working day [day], its time of day kept
+  /// ([movedToWorkDay]). A shared (겸용) cut moves whole, as [setStatus]
+  /// does; a take not handed in is left alone.
+  void setHandedInDay(int taskId, DateTime day, {int take = 1}) =>
+      _transaction(() {
+        for (final id in [taskId, ..._sharedSiblings(taskId)]) {
+          _setOneHandedIn(id, day, take);
+        }
+      });
+
+  void _setOneHandedIn(int taskId, DateTime day, int take) {
+    final (table, where, args) = take == 1
+        ? ('tasks', 'id = ?', [taskId])
+        : ('retakes', 'task_id = ? AND take = ?', [taskId, take]);
+    final rows = db.select(
+      'SELECT submitted_at FROM $table WHERE $where;',
+      args,
+    );
+    final was = rows.isEmpty ? null : _utcOrNull(rows.first['submitted_at']);
+    if (was == null) return;
+    final at = movedToWorkDay(was, day, settings.dayStartMinutes);
+    db.execute('UPDATE $table SET submitted_at = ? WHERE $where;', [
+      _ms(at),
+      ...args,
+    ]);
+  }
+
   /// Records the next take (2, 3, …) and moves the task to retake.
   ///
   /// A shared (겸용) cut is retaken whole (유저 2026-11-28): every live cut
@@ -2698,6 +2738,10 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        p.id AS part_id, p.label AS part_label, p.planned_cut_count,
        (SELECT COALESCE(MAX(take), 1) FROM retakes WHERE task_id = t.id)
          AS take,
+       t.submitted_at,
+       (SELECT group_concat(take || ':' || submitted_at)
+          FROM retakes WHERE task_id = t.id AND submitted_at IS NOT NULL)
+         AS takes_in,
        (SELECT COALESCE(SUM(MAX(COALESCE(stopped_at, ?1) - started_at, 0)), 0)
          FROM work_intervals WHERE task_id = t.id) AS worked_ms
 FROM tasks t
@@ -2820,6 +2864,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           partWaitReason: r['part_wait_reason'] as String?,
           partWaitUntil: _utcOrNull(r['part_wait_until']),
           handedOffAt: _utcOrNull(r['handed_off_at']),
+          handedIn: _handedIn(r['submitted_at'], r['takes_in']),
           handedOffNote: r['handed_off_note'] as String?,
           archived: r['archived'] == 1,
         ),

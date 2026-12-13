@@ -990,6 +990,29 @@ class _AppShellState extends State<AppShell> {
     _selection.clear();
   }
 
+  /// The picked cuts' first hand-in, moved to one day; the ones not
+  /// handed in are skipped (유저 2026-12-13).
+  Future<void> _handedInForPicked() async {
+    final picked = [
+      for (final t in _pickedTasks)
+        if (t.handedIn[1] != null) t,
+    ];
+    if (picked.isEmpty) return;
+    final d = await pickDay(
+      context,
+      title: S.handedIn.t,
+      value: picked.first.handedIn[1],
+      today: widget.clock(),
+    );
+    if (d == null || !mounted) return;
+    _write((store) {
+      for (final t in picked) {
+        store.setHandedInDay(t.id, d);
+      }
+    });
+    _selection.clear();
+  }
+
   /// The picked tasks, for the selection bar's hold button.
   List<TaskRow> get _pickedTasks {
     final ids = _selection.ids;
@@ -1113,6 +1136,9 @@ class _AppShellState extends State<AppShell> {
       revisionsOf: widget.reader == null ? null : _revisions,
       onEditRevision: writable ? _editRevision : null,
       onAddCuts: writable ? (g) => unawaited(_addCuts(g)) : null,
+      onHandedIn: writable
+          ? (t, take, d) => _write((s) => s.setHandedInDay(t.id, d, take: take))
+          : null,
       onTaskTap: widget.timer == null
           ? null
           // A shared group's chip runs the timer on its first cut, and
@@ -1297,6 +1323,10 @@ class _AppShellState extends State<AppShell> {
               : () => unawaited(_toggleHold(_pickedTasks)),
           onHandOff: widget.store == null ? null : _handOff,
           onDue: widget.store == null ? null : () => unawaited(_dueForPicked()),
+          onHandedIn: widget.store == null
+              ? null
+              : () => unawaited(_handedInForPicked()),
+          anyHandedIn: () => _pickedTasks.any((t) => t.handedIn[1] != null),
           onArchive: widget.store == null ? null : _archive,
           allArchived: () {
             final p = _pickedTasks;

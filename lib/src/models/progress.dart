@@ -165,7 +165,12 @@ class TaskRow {
     this.handedOffAt,
     this.handedOffNote,
     this.archived = false,
+    this.handedIn = const {},
   });
+
+  /// When each take was handed in, take → time (1 the first hand-in, what
+  /// statistics count; 2 for T2, …); takes not handed in are missing.
+  final Map<int, DateTime> handedIn;
 
   /// Put away (보관) — only in lists asked with `includeArchived`.
   final bool archived;
@@ -335,6 +340,8 @@ class TaskRow {
   bool sameAs(TaskRow o) =>
       identical(this, o) ||
       archived == o.archived &&
+          handedIn.length == o.handedIn.length &&
+          handedIn.entries.every((e) => o.handedIn[e.key] == e.value) &&
           handedOffAt == o.handedOffAt &&
           handedOffNote == o.handedOffNote &&
           id == o.id &&
