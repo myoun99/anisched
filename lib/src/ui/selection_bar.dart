@@ -22,6 +22,8 @@ class SelectionBar extends StatelessWidget {
     this.onHandOff,
     this.allHandedOff,
     this.onDue,
+    this.onHandedIn,
+    this.anyHandedIn,
     this.onArchive,
     this.allArchived,
     this.onDelete,
@@ -57,6 +59,11 @@ class SelectionBar extends StatelessWidget {
 
   /// Deletes the picked tasks for good (asks first); null hides it.
   final VoidCallback? onDelete;
+
+  /// Moves the picked cuts' first hand-in to one day (the ones not
+  /// handed in are skipped); usable when [anyHandedIn]. Null hides it.
+  final VoidCallback? onHandedIn;
+  final bool Function()? anyHandedIn;
 
   /// Gives the picked cuts their own deadline (a new round each); null
   /// hides it.
@@ -150,6 +157,14 @@ class SelectionBar extends StatelessWidget {
                   Icons.event_outlined,
                   S.due.t,
                   n > 0 ? onDue : null,
+                ),
+              if (onHandedIn != null)
+                _Action(
+                  'handed_in',
+                  const Key('pick-handed-in'),
+                  Icons.event_available_outlined,
+                  S.handedIn.t,
+                  n > 0 && (anyHandedIn?.call() ?? false) ? onHandedIn : null,
                 ),
               if (onHold != null)
                 _Action(

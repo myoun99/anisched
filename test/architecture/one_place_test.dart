@@ -141,6 +141,29 @@ final rules = <Rule>[
   ),
   (
     name:
+        'when a cut was handed in is written in two places: setStatus '
+        '(stamped) and setHandedInDay (corrected)',
+    by: RegExp(
+      r'UPDATE\s+(tasks|retakes|\$\w+)\s+SET\b[^;]*?\bsubmitted_at\s*=',
+    ),
+    home: {},
+    // Counted exactly: a third writer in the store breaks the count.
+    owed: {
+      'src/services/catalogue_store.dart': (
+        3,
+        '_setOneStatus stamps the first hand-in and a retake take; '
+            '_setOneHandedIn corrects either (one UPDATE on its table)',
+      ),
+      'src/services/schema.dart': (
+        2,
+        'Migrations of old documents: done tasks given the submitted '
+            'status and a hand-in time once',
+      ),
+    },
+    planted: "db.execute('UPDATE tasks SET submitted_at = ? WHERE id = ?')",
+  ),
+  (
+    name:
         'which days carry a number (and a weekday) is judged in one place '
         '(DayLabels: one ladder, hung on each month\'s 1st)',
     by: RegExp(

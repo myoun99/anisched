@@ -421,7 +421,12 @@ class PartDetails extends StatelessWidget {
     this.onEditRevision,
     this.client,
     this.onAddCuts,
+    this.onHandedIn,
   });
+
+  /// Corrects when a cut's [take] was handed in (the folded 「완료일」
+  /// list); null keeps the dates fixed.
+  final void Function(TaskRow task, int take, DateTime day)? onHandedIn;
 
   /// Adds cuts to the unit (the 「+」 at the end of its cuts); null hides
   /// it.
@@ -609,6 +614,11 @@ class PartDetails extends StatelessWidget {
       if (plan case PlanNotStarted(:final startAt)) ('IN', formatDate(startAt)),
       ...extra,
     ];
+    // The cuts handed in, a shared group once (its first cut speaks).
+    final handed = [
+      for (final u in cutUnits(g.tasks))
+        if (u.first.handedIn.isNotEmpty) u,
+    ];
     final reason = plan == null ? null : planReason(plan!);
     final reasonColor = plan == null
         ? null
@@ -671,6 +681,19 @@ class PartDetails extends StatelessWidget {
                           current: g.dueAt,
                           onEdit: onEditRevision,
                         ),
+                ),
+              ],
+              if (handed.isNotEmpty) ...[
+                FoldToggle(
+                  key: Key('fold-handed-${g.key}'),
+                  state: Folds.handedIn,
+                  label: S.handedIn.t,
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: Folds.handedIn,
+                  builder: (context, open, _) => !open
+                      ? const SizedBox.shrink()
+                      : _HandedInList(units: handed, onPicked: onHandedIn),
                 ),
               ],
               if (reason != null)
@@ -742,6 +765,70 @@ class PartDetails extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// When each cut was handed in: the cut, then each take's date (the
+/// first plain, a retake's after its 「T2」), each date a button that
+/// corrects it.
+class _HandedInList extends StatelessWidget {
+  const _HandedInList({required this.units, this.onPicked});
+
+  final List<List<TaskRow>> units;
+  final void Function(TaskRow task, int take, DateTime day)? onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Wrap(
+      spacing: 18,
+      runSpacing: 4,
+      children: [
+        for (final u in units)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              Text(unitText(u), style: TextStyle(fontSize: 12, color: c.muted)),
+              for (final MapEntry(key: take, value: at)
+                  in (u.first.handedIn.entries.toList()
+                    ..sort((a, b) => a.key.compareTo(b.key))))
+                DueButton(
+                  key: Key('handed-${u.first.id}-$take'),
+                  title: take == 1 ? S.handedIn.t : 'T$take · ${S.handedIn.t}',
+                  due: at,
+                  onPicked: onPicked == null
+                      ? null
+                      : (d) => onPicked!(u.first, take, d),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (take > 1)
+                          TextSpan(
+                            text: 'T$take ',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.retake,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        TextSpan(
+                          text: formatDate(at),
+                          style: onPicked == null
+                              ? null
+                              : TextStyle(
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: c.faint,
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -982,7 +1069,11 @@ class UnitWiring {
     this.revisionsOf,
     this.onEditRevision,
     this.onAddCuts,
+    this.onHandedIn,
   });
+
+  /// Corrects when a cut's take was handed in.
+  final void Function(TaskRow task, int take, DateTime day)? onHandedIn;
 
   /// Adds cuts to a unit (not a storyboard).
   final void Function(PartGroup group)? onAddCuts;
@@ -1043,6 +1134,7 @@ class UnitWiring {
           ? null
           : (n, d) => onEditRevision!(p, n, d),
       onAddCuts: onAddCuts == null ? null : () => onAddCuts!(p),
+      onHandedIn: onHandedIn,
     );
   }
 }
