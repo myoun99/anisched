@@ -87,25 +87,27 @@ class PlanActions {
     data.write((s) => s.addPlanSpan(g.key, a, b, lane: lane));
   }
 
-  /// [g] planned where its deadline and the lanes have room
-  /// ([freePlace]), as long as its cuts left take at the usual pace; says
-  /// where. Null: nothing was written.
-  ({DateTime start, DateTime end})? placeByDue(PartGroup g) {
-    final lanes = data.lanes;
-    if (lanes == null || !data.writable) return null;
-    final p = freePlace(
-      lanes,
-      days: planDays(g, data.paces[g.stageName]?.overall.perDay),
-      today: data.clock(),
-      due: g.dueAt,
-    );
-    addSpan(g, p.start, p.end, lane: p.lane);
+  /// The cards [keys] planned by the document's one rule (its deadline,
+  /// its usual speed, the lanes' room), one undo step; says where. Null:
+  /// none was, else the first one's days.
+  ({DateTime start, DateTime end})? placeInPlan(Iterable<String> keys) {
+    var placed = const <String, PlanSpan>{};
+    data.write((s) => placed = s.placeInPlan(keys));
+    final first = placed.values.firstOrNull;
+    if (first == null) return null;
+    final (start, end) = (startOfDay(first.start), startOfDay(first.end));
+    final over = placed.values.where((p) => p.lane == overflowPin).length;
     _done(
-      p.lane == null
-          ? S.placedOver.t
-          : S.placedOn.f({'d': daysText(p.start, p.end)}),
+      placed.length == 1
+          ? (over > 0
+                ? S.placedOver.t
+                : S.placedOn.f({'d': daysText(start, end)}))
+          : [
+              S.placedN.f({'n': placed.length}),
+              if (over > 0) '${S.overflow.t} $over',
+            ].join(' · '),
     );
-    return (start: p.start, end: p.end);
+    return (start: start, end: end);
   }
 
   /// Says what was just written, with its undo — while it is still the
@@ -140,22 +142,15 @@ class PlanActions {
 
   void removeSpan(int id) => data.write((s) => s.deletePlanSpan(id));
 
-  /// [bar] carried to [lane] and [start]..[end], drawn at once. One that
-  /// stands on its card's production dates (no plan yet) becomes the
-  /// card's plan when its dates change.
+  /// [bar] carried to [lane] and [start]..[end], drawn at once.
   void moveBar(Span bar, DateTime start, DateTime end, int lane) {
     final (a, b) = wholeDays(start, end);
     final dated = chartDay(a) != bar.start || chartDay(b) != bar.end;
-    final span = planSpanOf(bar.key);
     if (dated) data.drawDates(bar.key, a, b);
     data
       ..drawPin(bar.key, lane)
       ..write((s) {
-        if (dated && span == null) {
-          s.addPlanSpan(bar.group, a, b, lane: _lane(lane));
-          return;
-        }
-        if (dated) s.updatePlanSpan(span!, a, b);
+        if (dated) s.updatePlanSpan(planSpanOf(bar.key), a, b);
         s.pinLane(bar.key, lane);
       }, drawn: true);
     _landed(bar.key, a, b);
@@ -170,21 +165,13 @@ class PlanActions {
         : S.movedTo.f({'d': daysText(a, startOfDay(b))}),
   );
 
-  /// A bar with no stretch given dates by its end: the card's plan.
-  void plan(PartGroup g, DateTime start, DateTime end) {
-    final (a, b) = wholeDays(start, end);
-    data
-      ..drawDates(g.key, a, b)
-      ..write((s) => planUnit(s, g, start, end), drawn: true);
-    _landed(g.key, a, b);
-  }
-
   /// Empty days of a lane: asks which card they are for.
   Future<void> planInto(int lane, DateTime start, DateTime end) async {
     final now = data.clock();
     final g = await pickCard(
       context,
       title: S.workOn.f({'d': daysText(startOfDay(start), startOfDay(end))}),
+      first: data.unplanned(now),
       groups: data.visible(now),
       now: now,
     );

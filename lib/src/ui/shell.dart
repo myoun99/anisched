@@ -402,10 +402,14 @@ class _AppShellState extends State<AppShell> {
       Expanded(child: PillArea(child: _viewFor(v, layout))),
       if (v == AppView.work)
         UnplannedStrip(
-          groups: unplanned(_data.visible(now)),
+          groups: _data.unplanned(now),
           now: now,
-          lying: layout.landscape,
-          onPlace: _do.when((g) => _place(g, layout)),
+          onPlace: _do.when((g) => _place([g.key], layout)),
+          onPlaceAll: _do.when(
+            () => _place([
+              for (final g in _data.unplanned(widget.clock())) g.key,
+            ], layout),
+          ),
           onUnfold: _data.opened.value == null || layout.landscape
               ? null
               : _data.opened.close,
@@ -413,9 +417,9 @@ class _AppShellState extends State<AppShell> {
     ],
   );
 
-  /// A card of the strip pressed: planned, and brought into sight.
-  void _place(PartGroup g, ScreenLayout layout) {
-    final p = _do.placeByDue(g);
+  /// Cards of the strip pressed: planned, the first brought into sight.
+  void _place(List<String> keys, ScreenLayout layout) {
+    final p = _do.placeInPlan(keys);
     if (p == null) return;
     chartView.value = chartView.value.bringing(
       p.start,
@@ -493,7 +497,6 @@ class _AppShellState extends State<AppShell> {
         onRulerEvent: _do.when(_do.editEvent),
         onMove: _do.when(_do.moveBar),
         onEmpty: _do.when((lane, a, b) => unawaited(_do.planInto(lane, a, b))),
-        onPlan: _do.when(_do.plan),
         onDropCard: _do.when(
           (g, lane, a, b) => _do.addSpan(g, a, b, lane: lane),
         ),

@@ -543,3 +543,60 @@ class DialogTitle extends StatelessWidget {
     ],
   );
 }
+
+/// One choice by its name, filled dark while [selected].
+class ChoicePill extends StatelessWidget {
+  const ChoicePill({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.icon,
+    this.dot,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool selected;
+  final IconData? icon;
+  final Color? dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final ink = selected ? scheme.surface : scheme.onSurface;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? scheme.onSurface : c.panelAlt,
+        shape: StadiumBorder(
+          side: BorderSide(color: selected ? scheme.onSurface : c.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 38, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 6,
+                children: [
+                  if (dot case final d?) Dot(d, size: 9),
+                  if (icon case final i?) Icon(i, size: 18, color: ink),
+                  Flexible(
+                    child: FitText(label, style: TextStyle(color: ink)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

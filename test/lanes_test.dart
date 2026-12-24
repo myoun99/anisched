@@ -71,17 +71,18 @@ void main() {
     }
 
     // Kickoff defaults to 11/27 for all three.
-    part('A', 29);
+    final a = part('A', 29);
     final b = part('B', 30);
-    part('C', 30);
+    final c = part('C', 30);
     store.settings.parallelLanes = 2;
     var cal = store.calendarLayout(basis: CalendarBasis.production);
     expect(cal.layout.lanes, 2);
     expect(cal.layout.overflow, hasLength(1));
     expect(cal.unplaced, isEmpty);
 
-    // On the work basis, B's own plan takes it out of the crowd — but a
-    // bar never changes lane by itself: only 「자동 정렬」 re-lays it.
+    // The work chart has only what is planned; the rest wait, the soonest
+    // deadline first.
+    expect(store.calendarLayout().layout.spans, isEmpty);
     store.setPartPlan(
       b,
       lo,
@@ -89,15 +90,16 @@ void main() {
       end: DateTime(2026, 12, 2),
     );
     cal = store.calendarLayout();
-    expect(cal.layout.overflow, hasLength(1));
-    store.clearLanePins();
-    expect(store.calendarLayout().layout.overflow, isEmpty);
-    // A unit with no deadline cannot be placed.
+    expect(cal.layout.laneOf.values, [0]);
+    expect(cal.unplaced, ['part:$a:$lo', 'part:$c:$lo']);
+    // On the production chart a unit with no deadline cannot be placed.
     final p = store.addPart(ep, 'D');
     store
       ..addCut(ep, 'CD', partId: p)
       ..addTasksForPart(p, lo);
-    expect(store.calendarLayout().unplaced, hasLength(1));
+    cal = store.calendarLayout(basis: CalendarBasis.production);
+    expect(cal.unplaced, ['part:$p:$lo']);
+    expect(store.calendarLayout().unplaced.last, 'part:$p:$lo');
     expect(() => store.settings.parallelLanes = 0, throwsRangeError);
   });
 
@@ -198,7 +200,7 @@ void main() {
       expect((two.laneOf['a'], two.laneOf['b']), (1, 2));
     });
 
-    test('the store saves pins by group key and can clear them', () {
+    test('the store saves pins by bar and can clear them', () {
       final db = openAppDatabase(':memory:');
       addTearDown(db.close);
       final store = CatalogueStore(db, clock: () => DateTime(2026, 11, 27, 9));
@@ -210,9 +212,15 @@ void main() {
         store
           ..addCut(ep, 'C$label', partId: p)
           ..addTasksForPart(p, lo)
-          ..setPartDue(p, lo, DateTime(2026, 11, 30));
+          ..setPartPlan(
+            p,
+            lo,
+            start: DateTime(2026, 11, 27),
+            end: DateTime(2026, 11, 30),
+          );
       }
-      final keys = [for (final g in store.partGroups()) g.key];
+      store.clearLanePins();
+      final keys = [for (final g in store.partGroups()) g.planSpans.single.key];
       expect(store.calendarLayout().layout.laneOf[keys[0]], 0);
       store.pinLane(keys[0], 1);
       var lanes = store.calendarLayout().layout.laneOf;
@@ -228,9 +236,7 @@ void main() {
       expect(both.laneOf[keys[0]], 1);
       expect(both.overflow, {keys[1]});
       expect(
-        db.select('SELECT lane FROM lane_pins WHERE group_key = ?;', [
-          keys[1],
-        ]).single['lane'],
+        db.select('SELECT lane FROM plan_spans ORDER BY id;').last['lane'],
         overflowPin,
       );
       store.clearLanePins();
@@ -251,11 +257,11 @@ void main() {
       store
         ..addCut(ep, 'C$label', partId: p)
         ..addTasksForPart(p, lo)
-        ..setPartSchedule(
+        ..setPartPlan(
           p,
           lo,
-          kickoffAt: DateTime(2026, 12, start),
-          dueAt: DateTime(2026, 12, end),
+          start: DateTime(2026, 12, start),
+          end: DateTime(2026, 12, end),
         );
       return p;
     }
@@ -263,19 +269,20 @@ void main() {
     final a = part('A', 1, 5);
     part('B', 3, 8);
     Map<String?, int> lanes() {
-      final l = store.calendarLayout(basis: CalendarBasis.production).layout;
+      final l = store.calendarLayout().layout;
       return {
-        for (final g in store.partGroups()) g.partLabel: l.laneOf[g.key]!,
+        for (final g in store.partGroups())
+          g.partLabel: l.laneOf[g.planSpans.single.key]!,
       };
     }
 
     expect(lanes(), {'A': 0, 'B': 1});
     // A moves after B: fresh placement would swap them; it stays.
-    store.setPartSchedule(
+    store.setPartPlan(
       a,
       lo,
-      kickoffAt: DateTime(2026, 12, 6),
-      dueAt: DateTime(2026, 12, 7),
+      start: DateTime(2026, 12, 6),
+      end: DateTime(2026, 12, 7),
     );
     expect(lanes(), {'A': 0, 'B': 1});
     // A new bar takes the first lane with room (A left 12/1–2 free).

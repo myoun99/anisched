@@ -127,6 +127,13 @@ class CatalogueController extends ChangeNotifier {
     ];
   }
 
+  /// The cards waiting for a place in the work chart that pass the filter
+  /// as of [now], soonest deadline first.
+  List<PartGroup> unplanned(DateTime now) {
+    final by = {for (final g in visible(now)) g.key: g};
+    return [for (final k in _board?.unplaced ?? const <String>[]) ?by[k]];
+  }
+
   /// The picked tasks' rows, in the cards' order.
   List<TaskRow> get picked {
     final ids = selection.ids;

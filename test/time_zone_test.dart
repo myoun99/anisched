@@ -1,6 +1,7 @@
 @TestOn('linux || mac-os')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -46,4 +47,61 @@ void main() {
       expect(r.stdout, contains('checked '));
     }, timeout: const Timeout(Duration(minutes: 2)));
   }
+
+  // 관제 2026-12-24: what is stored is the instant, so two devices agree on
+  // which change was later whatever their walls say.
+  group('two devices in different zones', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('zones'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    Future<Map<String, dynamic>> device(String zone, List<String> args) async {
+      final r = await Process.run(
+        dart,
+        ['run', 'test/zones/sync_probe.dart', dir.path, ...args],
+        environment: {'TZ': zone},
+      );
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      final out = RegExp('RESULT (.*)').firstMatch('${r.stdout}')?[1];
+      return out == null ? {} : jsonDecode(out) as Map<String, dynamic>;
+    }
+
+    // 8 in the morning of the 25th in Tokyo is 6 in the evening of the
+    // 24th in New York: by the wall Tokyo is always hours later.
+    final instant = DateTime.utc(2026, 12, 24, 23).millisecondsSinceEpoch;
+    const minute = Duration.millisecondsPerMinute;
+
+    for (final (what, tokyo, newYork) in [
+      ('New York ten minutes later', instant, instant + 10 * minute),
+      ('Tokyo ten minutes later', instant + 10 * minute, instant),
+    ]) {
+      test(
+        '$what: its change wins, and every time is kept as it was',
+        () async {
+          await device('UTC', ['make']);
+          final first = await device('Asia/Tokyo', ['edit', 'tokyo', '$tokyo']);
+          expect((first['offset'], first['title']), (540, 'tokyo'));
+          expect((first['submittedAt'], first['titleAt']), (tokyo, tokyo));
+          final r = await device('America/New_York', [
+            'merge',
+            'new_york',
+            '$newYork',
+            'tokyo',
+          ]);
+          expect(r['offset'], -300);
+          final later = newYork > tokyo ? 'new_york' : 'tokyo';
+          expect((r['title'], r['note']), (later, later));
+          expect(r['submittedAt'], newYork > tokyo ? newYork : tokyo);
+          // Both stretches: the earlier cut where the later begins.
+          final starts = [tokyo - 30 * minute, newYork - 30 * minute]..sort();
+          expect(r['timers'], [
+            [starts[0], starts[1]],
+            [starts[1], starts[1] + 30 * minute],
+          ]);
+          expect(r['savedAt'], {'tokyo': tokyo, 'new_york': newYork});
+        },
+        timeout: const Timeout(Duration(minutes: 2)),
+      );
+    }
+  });
 }

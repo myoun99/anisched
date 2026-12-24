@@ -128,9 +128,9 @@ void main() {
     final r = store.addEpisodeWithCuts(w, '#1', 'C1~C3', partLabel: 'A');
     final genga = stage(w, '원화');
     store
-      ..setCutLength(r.cutIds[0], 2000)
-      ..setCutLength(r.cutIds[1], 3000)
-      ..setCutLength(r.cutIds[2], 4000)
+      ..oldCutLength(r.cutIds[0], 2000)
+      ..oldCutLength(r.cutIds[1], 3000)
+      ..oldCutLength(r.cutIds[2], 4000)
       ..addTasksForPart(r.partId!, genga)
       ..linkSharedCuts([r.cutIds[1], r.cutIds[2]]);
     final g = store.partGroups().single;

@@ -101,15 +101,6 @@ class LaneLayout {
         laneOf[o.key]!,
   };
 
-  /// The first lane with room for [s]; null: none.
-  int? roomFor(Span s) {
-    final taken = takenFor(s);
-    for (var lane = 0; lane < lanes; lane++) {
-      if (!taken.contains(lane)) return lane;
-    }
-    return null;
-  }
-
   /// Lanes actually used (may exceed [lanes]).
   int get usedLanes => laneOf.values.fold(0, (a, l) => l + 1 > a ? l + 1 : a);
 
@@ -320,9 +311,9 @@ enum CalendarBasis {
   /// The production schedule: kickoff to deadline.
   production,
 
-  /// The user's real work: planned start to planned end, falling back to
-  /// the kickoff and the deadline where the plan is empty (as the pace
-  /// does).
+  /// The user's own plan: its spans, and nothing where there are none
+  /// (유저 2026-12-24 — those cards wait in the strip under the chart; the
+  /// pace still falls back to the kickoff and the deadline).
   work,
 }
 

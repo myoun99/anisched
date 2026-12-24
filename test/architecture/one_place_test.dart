@@ -240,6 +240,24 @@ final rules = <Rule>[
   ),
   (
     name:
+        'where and how long a card is planned by itself is decided in one '
+        'place (placeInPlan, by models/auto_plan.dart)',
+    by: RegExp(r'\b(autoPlan|daysNeeded)\('),
+    home: {
+      'src/models/auto_plan.dart',
+      'src/services/catalogue/writes/plan_writes.dart',
+    },
+    owed: {
+      'src/ui/views/work_view.dart': (
+        1,
+        'A card dropped by hand keeps the day and lane it was dropped on; '
+            'its length alone is the rule\'s',
+      ),
+    },
+    planted: 'final p = autoPlan(today: now, days: 3);',
+  ),
+  (
+    name:
         'a date is not taken through the time zone (dateOf); chartDay is for '
         'instants, on their way into a chart',
     by: RegExp(

@@ -150,25 +150,23 @@ void main() {
     expect(pinOf('B'), overflowPin);
   });
 
-  test('bars with no plan (착수–마감) follow the same rule', () {
-    final e = card('E'); // 12/20–22
-    final f = card('F'); // 12/24–26
-    int part(String key) => int.parse(key.split(':')[1]);
-    store
-      ..setPartSchedule(part(e), lo, kickoffAt: d(20), dueAt: d(22))
-      ..setPartSchedule(part(f), lo, kickoffAt: d(24), dueAt: d(26))
-      ..pinLane(e, 0)
-      ..pinLane(f, 0);
-    expect((layout().laneOf[e], layout().laneOf[f]), (0, 0));
-    // E's deadline moves over F.
-    store.setPartDue(part(e), lo, d(25));
-    final l = layout();
-    expect((l.overflow.contains(e), l.laneOf[f]), (true, 0));
+  // 유저 2026-12-24: only what the user planned is a bar.
+  test('a card with no plan has no bar, whatever its production dates and '
+      'its old pin; the pin stays in the document', () {
+    final e = card('E');
+    final part = int.parse(e.split(':')[1]);
+    db.execute('INSERT INTO lane_pins (group_key, lane) VALUES (?, 0);', [e]);
+    store.setPartSchedule(part, lo, kickoffAt: d(1), dueAt: d(5));
+    expect(layout().spans.map((s) => s.group), isNot(contains(e)));
+    expect(store.board().unplaced, [e]);
+    // Nor does it push anything: its days and its lane are A's.
+    store.setPartDue(part, lo, d(9));
+    expect(where(), {'A': 0, 'B': 0, 'C': 1});
     expect(
-      db.select('SELECT lane FROM lane_pins WHERE group_key = ?;', [
-        e,
-      ]).single['lane'],
-      overflowPin,
+      db.select('SELECT group_key, lane FROM lane_pins;').map((r) => r.values),
+      [
+        [e, 0],
+      ],
     );
   });
 
@@ -316,14 +314,12 @@ void main() {
         .toList();
     store
       ..setPartSchedule(partOf('E'), lo, kickoffAt: d(20), dueAt: d(22))
-      ..pinLane(e, 0);
+      ..addPlanSpan(e, d(20), d(22), lane: 0);
     settled('set up');
     store.setPartKickoff(partOf('E'), lo, d(10));
     settled('setPartKickoff');
     store
-      ..pinLane(e, 0)
       ..setPartKickoff(partOf('E'), lo, d(20))
-      ..pinLane(e, 0)
       ..extendDue(DueTarget.part(partOf('E'), lo), d(30));
     settled('extendDue');
     store.updatePlanSpan(spans['B']!, d(8), d(25));

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/size_class.dart';
 import '../../controllers/selection.dart';
 import '../../controllers/unit_actions.dart';
+import '../../models/auto_plan.dart';
 import '../../models/lanes.dart';
 import '../../models/progress.dart';
 import '../format.dart';
@@ -33,7 +34,6 @@ class WorkView extends StatefulWidget {
     this.days = const ChartDays(),
     this.onMove,
     this.onEmpty,
-    this.onPlan,
     this.onDropCard,
     this.onSpan,
     this.laneNames = const [],
@@ -80,9 +80,6 @@ class WorkView extends StatefulWidget {
 
   /// Empty days of a lane held and dragged over.
   final void Function(int lane, DateTime start, DateTime end)? onEmpty;
-
-  /// Saves a dragged work start and end (local days).
-  final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
 
   /// A card of the strip under the chart ([UnplannedStrip]) dropped on
   /// [lane]'s day: a stretch of work for it there, [start] to [end].
@@ -173,8 +170,8 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
     final drop = widget.onDropCard;
     if (drop == null) return child;
     (DateTime, DateTime) span(PartGroup g, DateTime start) {
-      final pace = widget.wiring?.paces[g.stageName]?.overall.perDay;
-      final days = planDays(g, pace);
+      final pace = widget.wiring?.paces[g.stageName]?.recent.perDay;
+      final days = daysNeeded(g.toSubmit, pace) ?? 1;
       return (start, start.add(Duration(days: days - 1)));
     }
 
@@ -400,7 +397,6 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
   ) {
     // A plan span's bar names its card in [Span.group].
     final g = widget.parts[s.group];
-    final span = planSpanOf(s.key);
     final label = g == null ? s.key : workBarLabel(g);
     // The stage's colour; work past the lanes is ringed red.
     final color = g == null ? stageTones.first : stageColor(g.stageName);
@@ -423,13 +419,9 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
           ? null
           : barHint(g, startOfDay(s.start), startOfDay(s.end)),
       label: label,
-      onDates: g == null
+      onDates: g == null || widget.onSpan == null
           ? null
-          : span != null
-          ? (widget.onSpan == null
-                ? null
-                : (a, b) => widget.onSpan!(span, a, b))
-          : (widget.onPlan == null ? null : (a, b) => widget.onPlan!(g, a, b)),
+          : (a, b) => widget.onSpan!(planSpanOf(s.key), a, b),
       onMoved: widget.onMove == null
           ? null
           : (a, b, row) {
@@ -441,7 +433,9 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       movesRows: !trailing,
       clashes: (a, b, row) =>
           row < lanes.lanes &&
-          lanes.takenFor(Span(s.key, a, b, group: s.group)).contains(row),
+          lanes
+              .takenFor(Span(s.key, startOfDay(a), startOfDay(b)))
+              .contains(row),
       picked:
           opened.value == s.group ||
           (g != null &&

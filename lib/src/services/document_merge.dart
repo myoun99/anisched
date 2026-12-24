@@ -118,13 +118,19 @@ const textColumns = <String, bool>{
   'works.title': false,
 };
 
-/// Tables whose rows put no bar anywhere, and columns that only name or
-/// describe a row: changes to just these leave every bar where it is.
+/// Tables whose rows put no bar anywhere, and columns that say nothing of
+/// one: changes to just these leave every bar where it is. (A bar is a
+/// plan span; the production dates and holds draw none.)
 const _offBoardTables = {
   'clients',
   'devices',
   'events',
+  'due_revisions',
   'group_order',
+  'lane_pins',
+  'part_stage_dues',
+  'part_stage_kickoffs',
+  'part_stage_waits',
   'role_stages',
   'roles',
   'stage_preset_items',
@@ -133,7 +139,9 @@ const _offBoardTables = {
 };
 const _offBoardColumns = {
   'color',
+  'due_at',
   'handed_off_note',
+  'kickoff_at',
   'label',
   'name',
   'note',

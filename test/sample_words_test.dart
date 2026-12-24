@@ -140,13 +140,14 @@ void main() {
       greaterThan(store.works().length),
       reason: 'a work with more than one episode',
     );
-    // Received on different days: on five lanes the bars fit, with room
-    // for the shots' plan periods to overflow once.
+    // Received on different days: on five lanes the bars fit. Two cards
+    // wait to be planned, in the strip.
     store
       ..settings.parallelLanes = 5
       ..clearLanePins();
     final l = store.calendarLayout();
-    expect(l.unplaced, isEmpty);
+    expect(l.unplaced, hasLength(2));
+    expect(l.layout.spans, hasLength(groups.length - 2));
     expect(l.layout.laneOf.values.where((v) => v >= 5), isEmpty);
   });
 

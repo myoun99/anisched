@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../controllers/unit_actions.dart';
 import '../models/progress.dart';
 import 'app_window.dart';
 import 'format.dart';
@@ -9,19 +8,19 @@ import 'text/strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Asks which card: the ones with no plan yet first, then the rest with
+/// Asks which of [groups]: the [first] (no plan yet), then the rest with
 /// work left, soonest deadline first.
 Future<PartGroup?> pickCard(
   BuildContext context, {
   required String title,
+  required List<PartGroup> first,
   required List<PartGroup> groups,
   required DateTime now,
 }) {
-  final first = unplanned(groups);
   final rest = [
-    for (final g in soonestFirst(groups))
-      if (g.live && cutsLeft(g) > 0 && !first.contains(g)) g,
-  ];
+    for (final g in groups)
+      if (g.live && !first.contains(g)) g,
+  ]..sort(byDue);
   return showAppWindow<PartGroup>(
     context,
     title: title,
@@ -86,7 +85,7 @@ class _CardRow extends StatelessWidget {
                     [
                       stageText(g.stageName),
                       if (g.partLabel != null) groupTitle(g),
-                      '${cutsLeft(g)} cut',
+                      cutsLeftLabel(g),
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

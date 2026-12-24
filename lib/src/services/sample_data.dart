@@ -32,22 +32,19 @@ void fillSample(
   int stage(int workId, String name) =>
       store.stages(workId).firstWhere((s) => s.name == name).id;
 
-  int ms(String sec) {
-    final p = sec.split('+');
-    return int.parse(p[0]) * 1000 + (int.parse(p[1]) * 1000 / 24).round();
-  }
-
-  /// cuts: (number, status, take, length, own due in days or null);
-  /// [from]: the day the part came in.
+  /// cuts: (number, status, take, own due in days or null);
+  /// [from]: the day the part came in; [plan]: the user's own dates when
+  /// not that day to the deadline, none unless [planned].
   void part(
     int workId,
     int episodeId,
     String label,
     String stageName,
     int due,
-    List<(String, TaskStatus, int, String, int?)> cuts, {
+    List<(String, TaskStatus, int, int?)> cuts, {
     required int from,
     (int, int)? plan,
+    bool planned = true,
   }) {
     final s = stage(workId, stageName);
     final partId = store.addPart(
@@ -58,16 +55,12 @@ void fillSample(
     store
       ..setPartDue(partId, s, at(due))
       ..setPartKickoff(partId, s, on(from));
-    if (plan != null) {
-      store.setPartPlan(partId, s, start: at(plan.$1), end: at(plan.$2));
+    if (planned) {
+      final (first, last) = plan ?? (from, due);
+      store.setPartPlan(partId, s, start: on(first), end: at(last));
     }
-    for (final (number, status, take, len, own) in cuts) {
-      final cutId = store.addCut(
-        episodeId,
-        number,
-        lengthMs: ms(len),
-        partId: partId,
-      );
+    for (final (number, status, take, own) in cuts) {
+      final cutId = store.addCut(episodeId, number, partId: partId);
       final task = store.addTask(
         s,
         cutId: cutId,
@@ -93,16 +86,16 @@ void fillSample(
   final star = store.createWork(words.works.$1, clientId: sky);
   final star7 = store.addEpisode(star, '#07');
   part(star, star7, 'B', 'LO', -6, from: -12, [
-    ('C030', s, 1, '2+06', null),
-    ('C031', s, 1, '1+12', null),
-    ('C032', s, 2, '5+00', null),
-    ('C033', w, 1, '3+00', null),
+    ('C030', s, 1, null),
+    ('C031', s, 1, null),
+    ('C032', s, 2, null),
+    ('C033', w, 1, null),
   ]);
   part(star, star7, 'A', '원화', 0, from: -5, [
-    ('C012', w, 1, '3+12', null),
-    ('C014', r, 1, '2+00', null),
-    ('C015', t, 2, '4+06', null),
-    ('C021', w, 1, '1+18', 2),
+    ('C012', w, 1, null),
+    ('C014', r, 1, null),
+    ('C015', t, 2, null),
+    ('C021', w, 1, 2),
   ]);
   part(
     star,
@@ -111,52 +104,53 @@ void fillSample(
     'LO',
     4,
     [
-      ('C044', t, 3, '2+18', 1),
-      ('C045', r, 1, '0+18', null),
-      ('C046', w, 1, '3+06', null),
-      ('C047', r, 1, '2+12', null),
-      ('C048', s, 1, '1+06', null),
+      ('C044', t, 3, 1),
+      ('C045', r, 1, null),
+      ('C046', w, 1, null),
+      ('C047', r, 1, null),
+      ('C048', s, 1, null),
     ],
     from: -2,
     plan: (-1, 6),
   );
   final star8 = store.addEpisode(star, '#08');
-  part(star, star8, 'A', 'LO', 10, from: 7, [
-    ('C005', r, 1, '2+00', null),
-    ('C006', r, 1, '3+12', null),
-    ('C009', r, 1, '1+06', null),
+  // Two cards wait to be planned (the strip under the work chart).
+  part(star, star8, 'A', 'LO', 10, from: 7, planned: false, [
+    ('C005', r, 1, null),
+    ('C006', r, 1, null),
+    ('C009', r, 1, null),
   ]);
 
   final riko = store.createWork(words.works.$2, clientId: works);
   final riko11 = store.addEpisode(riko, '#11');
   part(riko, riko11, 'B', '원화/작감', 1, from: -3, [
-    ('C108', s, 1, '3+18', null),
-    ('C109', t, 2, '2+00', -1),
-    ('C110', s, 1, '1+00', null),
-    ('C115', w, 1, '2+06', null),
+    ('C108', s, 1, null),
+    ('C109', t, 2, -1),
+    ('C110', s, 1, null),
+    ('C115', w, 1, null),
   ]);
   part(riko, riko11, 'C', '원화', 5, from: 3, [
-    ('C140', r, 1, '2+12', null),
-    ('C141', r, 1, '1+18', null),
+    ('C140', r, 1, null),
+    ('C141', r, 1, null),
   ]);
   final riko12 = store.addEpisode(riko, '#12');
   part(riko, riko12, 'A', 'LO', 8, from: 6, [
-    ('C010', r, 1, '4+00', null),
-    ('C011', r, 1, '2+06', null),
-    ('C013', r, 1, '3+00', null),
-    ('C018', r, 1, '1+12', null),
+    ('C010', r, 1, null),
+    ('C011', r, 1, null),
+    ('C013', r, 1, null),
+    ('C018', r, 1, null),
   ]);
 
   final wolf = store.createWork(words.works.$3, clientId: sky);
   final movie = store.addEpisode(wolf, words.movie);
   part(wolf, movie, 'A', '원화', 3, from: -2, [
-    ('C0290', s, 2, '4+00', null),
-    ('C0291', t, 2, '3+06', null),
-    ('C0295', w, 1, '2+12', null),
+    ('C0290', s, 2, null),
+    ('C0291', t, 2, null),
+    ('C0295', w, 1, null),
   ]);
-  part(wolf, movie, 'B', 'LO', 12, from: 7, [
-    ('C0410', r, 1, '5+00', null),
-    ('C0412', r, 1, '2+18', null),
+  part(wolf, movie, 'B', 'LO', 12, from: 7, planned: false, [
+    ('C0410', r, 1, null),
+    ('C0412', r, 1, null),
   ]);
 
   /// An item card (콘티, characters): its items, each a task.
@@ -177,6 +171,8 @@ void fillSample(
       );
       store
         ..setTaskKickoff(task, on(from))
+        // The items of a stage share one plan: the card's.
+        ..setTaskPlan(task, start: on(from), end: at(due))
         ..setStatus(task, status);
     }
   }
