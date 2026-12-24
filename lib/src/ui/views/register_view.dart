@@ -616,6 +616,11 @@ class _RegisterViewState extends State<RegisterView> {
       final own = _ownDates[s];
       kickoff = own?.kickoff ?? kickoff;
       due = own?.due ?? due;
+      // Never a deadline before the start: the stage's own date stands,
+      // the one copied from above meets it.
+      if (due != null && due.isBefore(kickoff)) {
+        own?.kickoff == null ? kickoff = due : due = kickoff;
+      }
       if (s == stage) {
         return (
           kickoff: kickoff,
@@ -639,10 +644,16 @@ class _RegisterViewState extends State<RegisterView> {
     );
     if (d == null || !mounted) return;
     setState(() {
-      final own = _ownDates[stage];
-      _ownDates[stage] = due
-          ? (kickoff: own?.kickoff, due: d)
-          : (kickoff: d, due: own?.due);
+      // The date just picked stands; the other moves to it if they cross.
+      var (from, to) = (_ownDates[stage]?.kickoff, _ownDates[stage]?.due);
+      if (due) {
+        to = d;
+        if (from != null && d.isBefore(from)) from = d;
+      } else {
+        from = d;
+        if (to != null && to.isBefore(d)) to = d;
+      }
+      _ownDates[stage] = (kickoff: from, due: to);
     });
   }
 

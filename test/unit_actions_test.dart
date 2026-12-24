@@ -32,6 +32,37 @@ void main() {
     });
   });
 
+  // The date just picked stands; the other meets it, never crosses it.
+  group('a start and a deadline never cross', () {
+    test('a deadline before the start brings the start to that day', () {
+      final s = sampleCatalogue(now);
+      final g = openPart(s);
+      final due = g.kickoffAt!.subtract(const Duration(days: 3));
+      extendUnitDue(s, g, endOfDay(due));
+      final after = again(s, g);
+      expect(after.dueAt, endOfDay(due).toUtc());
+      expect(startOfDay(after.kickoffAt!), startOfDay(due));
+    });
+
+    test('a start past the deadline starts that day', () {
+      final s = sampleCatalogue(now);
+      final g = openPart(s);
+      kickOffUnit(s, g, g.dueAt!.add(const Duration(days: 9)));
+      final after = again(s, g);
+      expect(after.dueAt, g.dueAt);
+      expect(startOfDay(after.kickoffAt!), startOfDay(g.dueAt!));
+    });
+
+    test('the latest round corrected before the start moves it too', () {
+      final s = sampleCatalogue(now);
+      final g = openPart(s);
+      final due = endOfDay(g.kickoffAt!.subtract(const Duration(days: 1)));
+      editUnitRevision(s, g, g.dueRevision, due);
+      final after = again(s, g);
+      expect(after.kickoffAt!.isAfter(after.dueAt!), isFalse);
+    });
+  });
+
   group('HoldPlan', () {
     test('a whole part waits as a part, so later cuts follow', () {
       final s = sampleCatalogue(now);

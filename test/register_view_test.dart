@@ -481,6 +481,35 @@ void main() {
     expect(blocks(t), isEmpty);
   });
 
+  // Found by the walk: a deadline picked before the start threw, and the
+  // button did nothing.
+  testWidgets('a deadline before the start brings the start with it', (
+    t,
+  ) async {
+    final store = await pumpRegister(t, const Size(1440, 900));
+    await pickWork(t);
+    await t.tap(find.byKey(const Key('pick-episode')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('pick-search')), '#97');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('pick-create')));
+    await t.pumpAndSettle();
+    await addRange(t, 1, 2);
+    final due = find.byWidgetPredicate((w) => '${w.key}'.contains("'reg-due-"));
+    await tapIn(t, due.first);
+    await t.tap(find.text('10').last);
+    await t.pump();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await tapIn(t, find.byKey(const Key('register')));
+    expect(t.takeException(), isNull);
+    final made = store
+        .partGroups(includeDone: true)
+        .firstWhere((g) => g.episodeNumber.contains('97'));
+    expect(made.dueAt!.toLocal().day, 10);
+    expect(made.kickoffAt!.toLocal().day, 10);
+  });
+
   testWidgets('a cell\'s name is edited as its value, the C outside', (
     t,
   ) async {
