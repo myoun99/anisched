@@ -32,11 +32,19 @@ mixin PlanWrites on PlaceWrites {
   /// where each went ([overflowPin]: no lane had room), to say so.
   Map<String, PlanSpan> placeInPlan(Iterable<String> keys) => transaction(() {
     final wanted = keys.toSet();
+    if (wanted.isEmpty) return const <String, PlanSpan>{};
+    final stages = [
+      jsonIds({for (final k in wanted) ?cardPlace(k).stage}),
+    ];
     // First, so that the lanes read below are the ones the bars keep.
-    if (!placesHeld) holdPlaces();
-    final groups = partGroups();
+    final there = barsBeforeDates(worksOfStages, stages);
+    // One work's cards by themselves, a small part of the document; of
+    // several, all: equal deadlines go in the order the list shows.
+    final works = db.select(worksOfStages, stages);
     final cards = [
-      for (final g in groups)
+      for (final g in partGroups(
+        workId: works.length == 1 ? works.single['work_id'] as int : null,
+      ))
         if (wanted.contains(g.key) && g.live && g.planSpans.isEmpty) g,
     ];
     if (cards.isEmpty) return const <String, PlanSpan>{};
@@ -46,7 +54,7 @@ mixin PlanWrites on PlaceWrites {
       return c != 0 ? c : at[a.key]!.compareTo(at[b.key]!);
     });
 
-    final layout = layoutOf(groups, CalendarBasis.work).layout;
+    final layout = laidOut(there);
     final bars = [for (var i = 0; i < layout.lanes; i++) <Span>[]];
     for (final s in layout.spans) {
       final lane = layout.laneOf[s.key]!;

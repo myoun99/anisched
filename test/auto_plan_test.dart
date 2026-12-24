@@ -358,6 +358,27 @@ void main() {
       expect(placed(wall), (7, 18, 0));
     });
 
+    test('in one write with others, beside what they have just put', () {
+      twoADay();
+      store.settings.parallelLanes = 1;
+      final a = card('A', 4, due: 18);
+      final b = card('B', 4, due: 18);
+      store
+        ..placeInPlan([a])
+        ..deletePlanSpan(group(a).planSpans.single.id)
+        ..batch(() {
+          store
+            ..addPlanSpan(
+              a,
+              DateTime(2026, 12, 17),
+              DateTime(2026, 12, 18),
+              lane: 0,
+            )
+            ..placeInPlan([b]);
+        });
+      expect(placed(b), (15, 16, 0));
+    });
+
     test('a planned card, one done or an unknown key is left as it is', () {
       final a = card('A', 1, due: 10);
       final done = card('done', 1, due: 10);

@@ -41,28 +41,18 @@ mixin BoardReads on TaskReads, PaceReads {
     List<PartGroup> groups,
     CalendarBasis basis,
   ) {
-    final l = _laid(groups, basis);
-    return (layout: l.layout, unplaced: l.unplaced);
+    final bars = barsOf(groups, basis);
+    return (layout: laidOut(bars), unplaced: bars.unplaced);
   }
 
-  /// [layoutOf] with the pins it used.
-  ({LaneLayout layout, List<String> unplaced, Map<String, int> pins}) _laid(
-    List<PartGroup> groups,
-    CalendarBasis basis,
-  ) {
-    final bars = barsOf(groups, basis);
-    final pins = lanePins();
-    return (
-      layout: layoutLanes(
-        bars.spans,
-        settings.parallelLanes,
-        pinned: pins,
-        trailing: bars.trailing,
-      ),
-      unplaced: bars.unplaced,
-      pins: pins,
-    );
-  }
+  /// [bars] on the user's lanes, where the pins hold them.
+  @protected
+  LaneLayout laidOut(CalendarBars bars) => layoutLanes(
+    bars.spans,
+    settings.parallelLanes,
+    pinned: lanePins(),
+    trailing: bars.trailing,
+  );
 
   /// The calendar's bars on [basis] dates for [groups] (what the shared
   /// filter shows), each with its work; the bars of cards not
