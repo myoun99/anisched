@@ -43,6 +43,22 @@ class AppFrame extends StatefulWidget {
 class _AppFrameState extends State<AppFrame> {
   // The screens keep their state when the device turns.
   final _screen = GlobalKey();
+  final _room = GlobalKey();
+
+  /// The frame on screen: a notice asks for its room ([noticeLift]).
+  static _AppFrameState? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = this;
+  }
+
+  @override
+  void dispose() {
+    if (_shown == this) _shown = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -368,22 +384,20 @@ class PillHost extends InheritedWidget {
   bool updateShouldNotify(PillHost old) => old.pill != pill;
 }
 
-/// The screens' room and the pill in it, as they lie now: a notice asks,
-/// to keep clear of the pill ([noticeLift]).
-final _room = GlobalKey();
-final _pill = GlobalKey();
-
 /// How high off the floor a notice stands: under the pill where the pill
 /// leaves it the room, else over it.
 double noticeLift() {
-  Rect? rect(GlobalKey k) => switch (k.currentContext?.findRenderObject()) {
+  Rect? rect(GlobalKey? k) => switch (k?.currentContext?.findRenderObject()) {
     final RenderBox b when b.hasSize => b.localToGlobal(Offset.zero) & b.size,
     _ => null,
   };
   const low = 8.0;
   // Two lines of a notice and its button.
   const tall = 84.0;
-  final (room, pill) = (rect(_room), rect(_pill));
+  final (room, pill) = (
+    rect(_AppFrameState._shown?._room),
+    _PillAreaState._all.map((a) => rect(a._pill)).nonNulls.firstOrNull,
+  );
   if (room == null || pill == null) return low;
   if (room.bottom - pill.bottom >= tall + low * 2) return low;
   final over = room.bottom - pill.top + low;
@@ -414,6 +428,22 @@ class PillArea extends StatefulWidget {
 
 class _PillAreaState extends State<PillArea> {
   final _area = GlobalKey();
+  final _pill = GlobalKey();
+
+  /// Every screen's area; the one in sight has the pill.
+  static final _all = <_PillAreaState>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _all.add(this);
+  }
+
+  @override
+  void dispose() {
+    _all.remove(this);
+    super.dispose();
+  }
 
   /// The pill's corner while it is dragged, in the area.
   Offset? _at;
