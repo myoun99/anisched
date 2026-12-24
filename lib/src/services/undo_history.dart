@@ -289,8 +289,28 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
   /// `devices` list (유저 2026-12-02: nothing piles up).
   static const forgetDevicesAfter = Duration(days: 90);
 
-  void _setSynced(int seq) =>
-      db.execute('UPDATE main.local_sync SET synced = ?;', [seq]);
+  void _setSynced(int seq) => _onOwnTables(
+    () => db.execute('UPDATE main.local_sync SET synced = ?;', [seq]),
+  );
+
+  /// How many rows this log has changed for itself, apart from any write to
+  /// the document: what a stamp of the document leaves out
+  /// (`CatalogueDb.revision`). Counted here, not heard from the update
+  /// hook, which a table emptied whole does not call.
+  int get ownChanges => _ownChanges;
+  int _ownChanges = 0;
+
+  /// Runs [write], which touches this device's own tables only.
+  void _onOwnTables(void Function() write) {
+    int total() =>
+        db.select('SELECT total_changes();').first.columnAt(0) as int;
+    final before = total();
+    try {
+      write();
+    } finally {
+      _ownChanges += total() - before;
+    }
+  }
 
   /// Drops the changes the document has and no step needs.
   void _prune() {
@@ -300,7 +320,10 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
       if (s.first < keepFrom) keepFrom = s.first;
     }
     final upTo = synced < keepFrom - 1 ? synced : keepFrom - 1;
-    db.execute('DELETE FROM main.local_changes WHERE seq <= ?;', [upTo]);
+    _onOwnTables(
+      () =>
+          db.execute('DELETE FROM main.local_changes WHERE seq <= ?;', [upTo]),
+    );
   }
 
   /// Stops recording.
