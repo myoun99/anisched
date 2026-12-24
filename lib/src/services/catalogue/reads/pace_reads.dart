@@ -12,42 +12,14 @@ mixin PaceReads on EventReads, TaskReads {
   /// Each stage name's recent average (the last
   /// [SettingsStore.recentPaceDays] days) and overall average (from its
   /// first handed-over cut to today), both in cuts per working day.
-  List<StagePace> stagePaces() {
-    final recent = recentPaces();
-    final calendar = workCalendar();
-    final today = dayRange(clock(), calendar.dayStartMinutes);
-    final overall = {
-      for (final s in _handedOver(until: today.end))
-        s.stageName: UsualPace(
-          stageName: s.stageName,
-          cuts: s.cuts,
-          workDays: calendar.workDays(calendar.dayOf(s.first), today.start),
-        ),
-    };
-    return [
-      for (final name in {...overall.keys, ...recent.keys}.toList()..sort())
-        StagePace(
-          stageName: name,
-          recent:
-              recent[name] ??
-              UsualPace(
-                stageName: name,
-                cuts: 0,
-                workDays: recent.values.firstOrNull?.workDays ?? 0,
-              ),
-          overall:
-              overall[name] ?? UsualPace(stageName: name, cuts: 0, workDays: 0),
-        ),
-    ];
-  }
+  List<StagePace> stagePaces() => pacesNow().values.toList();
 
-  /// The usual pace by stage name: cuts handed over (submitted) in the
-  /// last [SettingsStore.recentPaceDays] days up to today, divided by the
-  /// working days in that window. Stages of every work with the same name
-  /// pool together ("LO" in two works is one LO speed).
+  /// [stagePaces] by stage name, in name order: read once for a view that
+  /// needs both them and the signals.
   @protected
-  Map<String, UsualPace> recentPaces() {
-    final dayStart = settings.dayStartMinutes;
+  Map<String, StagePace> pacesNow() {
+    final calendar = workCalendar();
+    final dayStart = calendar.dayStartMinutes;
     final today = dayRange(clock(), dayStart);
     final first = today.start;
     final from = workDayStart(
@@ -58,47 +30,67 @@ mixin PaceReads on EventReads, TaskReads {
       ),
       dayStart,
     );
-    final workDays = workCalendar(from: from).workDays(from, today.start);
+    // Working days in the recent window: the same for every stage. With
+    // no cut handed over in it there is no pace to count them for.
+    final counts = _handedOver(from, today.end);
+    final recentDays = counts.any((s) => s.recent > 0)
+        ? calendar.workDays(from, today.start)
+        : 0;
     return {
-      for (final s in _handedOver(from: from, until: today.end))
-        s.stageName: UsualPace(
+      for (final s in counts)
+        s.stageName: StagePace(
           stageName: s.stageName,
-          cuts: s.cuts,
-          workDays: workDays,
+          recent: UsualPace(
+            stageName: s.stageName,
+            cuts: s.recent,
+            workDays: recentDays,
+          ),
+          overall: UsualPace(
+            stageName: s.stageName,
+            cuts: s.cuts,
+            workDays: calendar.workDays(calendar.dayOf(s.first), today.start),
+          ),
         ),
     };
   }
 
-  /// The cuts handed over in `[from, until)` by stage name, and when the
-  /// first of them was.
-  List<({String stageName, int cuts, DateTime first})> _handedOver({
-    DateTime? from,
-    required DateTime until,
-  }) => [
+  /// The cuts handed over before [until] by stage name: all of them, those
+  /// since [from], and when the first was. Stages of every work with the
+  /// same name pool together ("LO" in two works is one LO speed).
+  List<({String stageName, int cuts, int recent, DateTime first})> _handedOver(
+    DateTime from,
+    DateTime until,
+  ) => [
     for (final r in db.select(
       '''
-SELECT s.name AS stage_name, COUNT(DISTINCT ${unitKeySql('t', 'c')}) AS cuts,
-       MIN(t.submitted_at) AS first_at
-FROM live_tasks t JOIN work_stages s ON s.id = t.stage_id
-LEFT JOIN cuts c ON c.id = t.cut_id
-WHERE t.handed_off_at IS NULL
-  AND t.submitted_at >= ?
-  AND t.submitted_at < ?
-GROUP BY s.name ORDER BY s.name;''',
-      // Without a start, from the first.
-      [msOrNull(from) ?? 0, msOf(until)],
+WITH handed AS MATERIALIZED (
+  SELECT s.name AS stage_name, ${unitKeySql('t', 'c')} AS unit, t.submitted_at
+  FROM live_tasks t JOIN work_stages s ON s.id = t.stage_id
+  LEFT JOIN cuts c ON c.id = t.cut_id
+  WHERE t.handed_off_at IS NULL AND t.submitted_at < ?2
+)
+SELECT stage_name, COUNT(DISTINCT unit) AS cuts,
+       COUNT(DISTINCT CASE WHEN submitted_at >= ?1 THEN unit END) AS recent,
+       MIN(submitted_at) AS first_at
+FROM handed GROUP BY stage_name ORDER BY stage_name;''',
+      [msOf(from), msOf(until)],
     ))
       (
         stageName: r['stage_name'] as String,
         cuts: r['cuts'] as int,
+        recent: r['recent'] as int,
         first: utcOf(r['first_at'] as int),
       ),
   ];
 
   /// The deadline and plan signals and needed pace of each of [groups] as
-  /// of [now], by group key.
+  /// of [now], by group key; [paces] are [pacesNow]'s.
   @protected
-  Map<String, GroupSignals> signalsOf(List<PartGroup> groups, DateTime now) {
+  Map<String, GroupSignals> signalsOf(
+    List<PartGroup> groups,
+    DateTime now,
+    Map<String, StagePace> paces,
+  ) {
     // From the working day, not the date: before the day start it is
     // still yesterday, a day off or not.
     final calendar = workCalendar(
@@ -106,8 +98,6 @@ GROUP BY s.name ORDER BY s.name;''',
     );
     final dayStart = calendar.dayStartMinutes;
     final paceEnd = settings.paceEnd;
-    // The speed the plan signal compares against.
-    final recent = recentPaces();
     GroupSignals signals(PartGroup g) {
       final pace = calendar.paceOf(g, now, endAt: paceEnd);
       return GroupSignals(
@@ -117,12 +107,20 @@ GROUP BY s.name ORDER BY s.name;''',
           now: now,
           dayStartMinutes: dayStart,
           pace: pace,
-          recentPerDay: recent[g.stageName]?.perDay,
+          recentPerDay: recentPerDay(paces, g),
         ),
         pace: pace,
       );
     }
 
     return {for (final g in groups) g.key: signals(g)};
+  }
+
+  /// The usual speed the signals and the plan go by for [g]'s stage: the
+  /// recent one. Null with no cut of it handed over lately.
+  @protected
+  static double? recentPerDay(Map<String, StagePace> paces, PartGroup g) {
+    final recent = paces[g.stageName]?.recent;
+    return recent == null || recent.cuts == 0 ? null : recent.perDay;
   }
 }

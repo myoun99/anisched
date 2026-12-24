@@ -190,6 +190,63 @@ void main() {
     expect(where(), {'A': 0, 'B': 'over', 'C': 1});
   });
 
+  group('the bars kept from one write to the next', () {
+    late UndoHistory history;
+    setUp(() async {
+      history = UndoHistory.attach(db);
+      addTearDown(history.detach);
+      await Future<void>.value();
+    });
+
+    test('outlive what the undo history writes for itself, not a write to '
+        'the document', () async {
+      for (final syncing in [false, true]) {
+        history.syncing = syncing;
+        store.updatePlanSpan(spans['A']!, d(1), d(3));
+        final after = store.revision;
+        await Future<void>.value();
+        expect(store.revision, after, reason: 'syncing $syncing');
+        history.markSynced(history.lastSeq);
+        expect(store.revision, after);
+        store.renameWork(1, 'W$syncing');
+        expect(store.revision, isNot(after));
+      }
+    });
+
+    test('are not used past an undo or a redo', () async {
+      // Another work's bar: a write reads its own work's bars again, so
+      // only this one can be an old one.
+      final w2 = store.createWork('W2');
+      final lo2 = store.stages(w2).firstWhere((s) => s.name == 'LO').id;
+      final p2 = store.addPart(store.addEpisode(w2, '1'), 'Z');
+      store
+        ..addCut(store.episodes(w2).single.id, 'CZ', partId: p2)
+        ..addTasksForPart(p2, lo2);
+      spans['Z'] = store.addPlanSpan('part:$p2:$lo2', d(14), d(16), lane: 0);
+      await Future<void>.value();
+
+      // Z leaves its days and the undo puts it back: B meets it there.
+      store.updatePlanSpan(spans['Z']!, d(24), d(26));
+      await Future<void>.value();
+      expect(history.undo(), isTrue);
+      await Future<void>.value();
+      store.updatePlanSpan(spans['B']!, d(8), d(15));
+      await Future<void>.value();
+      expect(where(), {'A': 0, 'B': 'over', 'C': 1, 'Z': 0});
+
+      // Gone again by the redo: its days are free.
+      expect(history.undo(), isTrue);
+      store.updatePlanSpan(spans['Z']!, d(24), d(26));
+      await Future<void>.value();
+      expect(history.undo(), isTrue);
+      await Future<void>.value();
+      expect(history.redo(), isTrue);
+      await Future<void>.value();
+      store.updatePlanSpan(spans['B']!, d(8), d(15));
+      expect(where(), {'A': 0, 'B': 0, 'C': 1, 'Z': 0});
+    });
+  });
+
   test('a document saved with bars overlapping in a lane: the later start '
       'shows on the overflow rows, and is held there at the next date '
       'write', () {

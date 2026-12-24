@@ -4,7 +4,9 @@ import '../support/dart_sources.dart';
 
 /// The catalogue's pieces (`lib/src/services/catalogue/`): which piece may
 /// ask which, that a read piece writes nothing, that a write goes through
-/// the one transaction, and that no two pieces answer to one name (the
+/// the one transaction, that none reads this device's own tables
+/// (`local_*`: the stamp of the document does not count them), and that no
+/// two pieces answer to one name (the
 /// later mixin would silently win).
 ///
 /// The compiler keeps a piece to what its `on` clause names; this map
@@ -86,6 +88,9 @@ List<String> faults(
       out.add('$file: a read piece writes: ${_writes.firstMatch(code)![0]}');
     }
     if (reads && code.contains('writes/')) out.add('$file: asks a write piece');
+    if (code.contains('local_')) {
+      out.add('$file: reads this device\'s own tables');
+    }
     if (file != 'writes/transactions.dart' && _opens.hasMatch(code)) {
       out.add('$file: opens a transaction of its own');
     }
@@ -171,7 +176,7 @@ void main() {
         {
           'reads/a_reads.dart': '''
 mixin AReads on CatalogueDb {
-  int count() => 1;
+  int count() => db.select('SELECT 1 FROM local_changes;').length;
   void touch() => db.execute('DELETE FROM cuts;');
 }
 ''',
@@ -193,6 +198,7 @@ mixin BWrites on CatalogueDb, AReads, CWrites {
       ),
       [
         'reads/a_reads.dart: a read piece writes: .execute(',
+        'reads/a_reads.dart: reads this device\'s own tables',
         'writes/b_writes.dart: opens a transaction of its own',
         'writes/b_writes.dart: BWrites asks CWrites',
         'writes/b_writes.dart: BWrites no longer asks DReads — take it off '
