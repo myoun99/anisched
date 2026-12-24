@@ -190,7 +190,7 @@ final rules = <Rule>[
       'src/ui/client_chip.dart',
       'src/ui/color_pick.dart',
       // The document's own fields and sums of them (data lane).
-      'src/models/progress.dart',
+      'src/models/task_rows.dart',
       'src/models/stats.dart',
       'src/models/work_time.dart',
       'src/services/catalogue/reads/stats_reads.dart',
@@ -271,7 +271,7 @@ final rules = <Rule>[
       r'waiting\s*>\s*0\s*&&\s*\w+\.inHand\s*==\s*0'
       r'|\bfaded:\s*[^,\n]*\b(isOpen|isHanded|archived|handedOff)\b',
     ),
-    home: {'src/models/progress.dart'},
+    home: {'src/models/task_rows.dart'},
     owed: {},
     planted: 'ChartBar(faded: !g.status.isOpen)',
   ),

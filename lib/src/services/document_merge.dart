@@ -5,6 +5,8 @@ import 'package:sqlite3/common.dart';
 
 import 'catalogue_store.dart';
 import 'document_rows.dart';
+import 'document_shape.dart';
+import 'row_changes.dart';
 import 'undo_history.dart';
 import 'work_timer.dart';
 
@@ -47,8 +49,8 @@ MergeOutcome rebaseOnto(
 }) {
   final log = UndoHistory.of(db);
   if (log == null) throw StateError('No change log to merge from.');
-  final schema = _readSchema(db);
-  final entities = _entities(log.unsynced(), schema);
+  final schema = readShape(db);
+  final entities = rowChanges(log.unsynced(), schema);
   db
     ..execute('ATTACH DATABASE ? AS theirs', [remotePath])
     ..execute('ATTACH DATABASE ? AS mine', [localPath]);
@@ -65,14 +67,6 @@ MergeOutcome rebaseOnto(
       ..execute('DETACH DATABASE mine');
   }
 }
-
-/// Unique keys the document keeps by rule rather than by index: rows made
-/// on two devices that share one are the same row.
-const appKeys = <String, List<List<String>>>{
-  'work_stages': [
-    ['work_id', 'name'],
-  ],
-};
 
 /// Unique indexes that choose one row rather than name one thing, and the
 /// flag they hold: the later choice keeps it.
@@ -147,7 +141,7 @@ const _offBoardColumns = {
   'wait_reason',
 };
 
-bool _movesBars(_Entity e) =>
+bool _movesBars(RowChange e) =>
     !_offBoardTables.contains(e.table.name) &&
     (e.isNew ||
         e.last == null ||
@@ -161,252 +155,24 @@ const _keyIds = {
   'span': ['plan_spans'],
 };
 
-// ---- the document's shape ----
-
-class _Table {
-  _Table(this.name, this.cols, this.key, this.fks, this.uniques);
-
-  final String name;
-  final List<String> cols;
-
-  /// The primary key's columns (`id` for most).
-  final List<String> key;
-
-  /// Foreign-key column → the table it points into (always its `id`).
-  final Map<String, String> fks;
-  final List<_Unique> uniques;
-
-  bool get byId => key.length == 1 && key.single == 'id';
-
-  /// The columns a merge compares and writes (not the stamp).
-  late final data = [
-    for (final c in cols)
-      if (c != changedAtColumn) c,
-  ];
-}
-
-class _Unique {
-  const _Unique(this.name, this.cols, this.where);
-
-  final String? name;
-  final List<String> cols;
-  final String? where;
-}
-
-Map<String, _Table> _readSchema(CommonDatabase db) {
-  final tables = <String, _Table>{};
-  for (final t in tableNames(db)) {
-    final info = db.select(
-      "SELECT name, pk FROM pragma_table_info(?, 'main');",
-      [t],
-    );
-    final key = [
-      for (final r
-          in info.where((r) => (r['pk'] as int) > 0).toList()
-            ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int)))
-        r['name'] as String,
-    ];
-    final fks = {
-      for (final r in db.select(
-        'SELECT "from", "table" FROM pragma_foreign_key_list(?);',
-        [t],
-      ))
-        r['from'] as String: r['table'] as String,
-    };
-    final uniques = <_Unique>[
-      for (final r in db.select(
-        'SELECT name, partial FROM pragma_index_list(?) '
-        "WHERE \"unique\" = 1 AND origin <> 'pk';",
-        [t],
-      ))
-        _Unique(
-          r['name'] as String,
-          _keysOf(db, r['name'] as String),
-          r['partial'] == 1 ? _whereOf(db, r['name'] as String) : null,
-        ),
-      for (final cols in appKeys[t] ?? const <List<String>>[])
-        _Unique(null, [for (final c in cols) '"$c"'], null),
-    ];
-    tables[t] = _Table(
-      t,
-      [for (final r in info) r['name'] as String],
-      key,
-      fks,
-      uniques,
-    );
-  }
-  return tables;
-}
-
-/// An index's keys as SQL expressions over its table's columns: from its
-/// SQL (an expression key: `COALESCE(scene, '')`), else its columns.
-List<String> _keysOf(CommonDatabase db, String index) {
-  final sql =
-      db.select('SELECT sql FROM sqlite_master WHERE name = ?;', [
-            index,
-          ]).firstOrNull?['sql']
-          as String?;
-  if (sql == null) {
-    return [
-      for (final c in db.select(
-        'SELECT name FROM pragma_index_info(?) ORDER BY seqno;',
-        [index],
-      ))
-        '"${c['name']}"',
-    ];
-  }
-  final open = sql.indexOf('(');
-  final keys = <String>[];
-  var depth = 0;
-  var from = open + 1;
-  for (var i = open; i < sql.length; i++) {
-    final ch = sql[i];
-    if (ch == '(') depth++;
-    if (ch == ')' && --depth == 0) {
-      keys.add(sql.substring(from, i).trim());
-      break;
-    }
-    if (ch == ',' && depth == 1) {
-      keys.add(sql.substring(from, i).trim());
-      from = i + 1;
-    }
-  }
-  return keys;
-}
-
-/// A partial index's condition, from its SQL.
-String? _whereOf(CommonDatabase db, String index) {
-  final sql =
-      db.select('SELECT sql FROM sqlite_master WHERE name = ?;', [
-            index,
-          ]).firstOrNull?['sql']
-          as String?;
-  final m = RegExp(
-    r'\bWHERE\b(.*)$',
-    caseSensitive: false,
-    dotAll: true,
-  ).firstMatch(sql ?? '');
-  return m?[1]!.replaceAll(';', '').trim();
-}
-
-// ---- this device's changes, per row ----
-
-typedef _Image = Map<String, Object?>;
-
-/// One row's changes since the last save: as it was ([base], null when
-/// made here), as it is ([last], null when deleted here), and when each
-/// column last changed.
-class _Entity {
-  _Entity(
-    this.table, {
-    required this.isNew,
-    required this.base,
-    required int seq,
-  }) : firstSeq = seq,
-       lastSeq = seq;
-
-  final _Table table;
-  final bool isNew;
-  final _Image? base;
-  final int firstSeq;
-  int lastSeq;
-  _Image? last;
-  int deletedAt = 0;
-  final times = <String, int>{};
-
-  int get at => [deletedAt, ...times.values].fold(0, max);
-}
-
-_Image? _decode(Object? json) =>
-    json == null ? null : (jsonDecode(json as String) as Map).cast();
-
-bool _same(_Table t, _Image? a, _Image? b) {
-  if (a == null || b == null) return a == b;
-  return t.data.every((c) => a[c] == b[c]);
-}
-
-List<_Entity> _entities(ResultSet changes, Map<String, _Table> schema) {
-  final current = <String, _Entity>{};
-  final all = <_Entity>[];
-  _Entity made(
-    _Table t,
-    String k,
-    _Image? base,
-    int seq, {
-    required bool isNew,
-  }) {
-    final e = _Entity(t, isNew: isNew, base: base, seq: seq);
-    current[k] = e;
-    all.add(e);
-    return e;
-  }
-
-  for (final c in changes) {
-    final t = schema[c['tbl']];
-    if (t == null) continue;
-    final seq = c['seq'] as int;
-    final at = c['at'] as int;
-    final old = _decode(c['old']);
-    final now = _decode(c['new']);
-    switch (c['op']) {
-      case 'i':
-        final k = '${t.name}#${c['row_new']}';
-        final e = current[k];
-        if (e != null && e.last == null && !e.isNew && _same(t, e.base, now)) {
-          // Deleted and put back as it was (undo): the same row.
-          e
-            ..last = now
-            ..lastSeq = seq
-            ..deletedAt = 0;
-        } else {
-          final n = made(t, k, null, seq, isNew: true)..last = now;
-          for (final col in t.data) {
-            n.times[col] = at;
-          }
-        }
-      case 'u':
-        final k = '${t.name}#${c['row_old']}';
-        final e = current[k] ?? made(t, k, old, seq, isNew: false);
-        for (final col in t.data) {
-          if (old![col] != now![col]) e.times[col] = at;
-        }
-        e
-          ..last = now
-          ..lastSeq = seq;
-        if (c['row_new'] != c['row_old']) {
-          current
-            ..remove(k)
-            ..['${t.name}#${c['row_new']}'] = e;
-        }
-      default:
-        final k = '${t.name}#${c['row_old']}';
-        (current[k] ?? made(t, k, old, seq, isNew: false))
-          ..last = null
-          ..lastSeq = seq
-          ..deletedAt = at;
-    }
-  }
-  return all;
-}
-
 // ---- writing them again ----
 
-typedef _Found = ({int rowid, _Image row});
+typedef _Found = ({int rowid, RowImage row});
 
 class _Replay {
   _Replay(this.db, this.log, this.schema, this.entities);
 
   final CommonDatabase db;
   final UndoHistory log;
-  final Map<String, _Table> schema;
-  final List<_Entity> entities;
+  final Map<String, TableShape> schema;
+  final List<RowChange> entities;
 
   /// This device's id of a row it made → the id it has now.
   final ids = <String, Map<Object?, Object?>>{};
 
   /// Rows deleted here, as they were: brought back when the other copy
   /// put something under them.
-  final gone = <String, Map<Object?, _Image>>{};
+  final gone = <String, Map<Object?, RowImage>>{};
 
   /// The highest id handed out per table so far.
   final _top = <String, int>{};
@@ -444,7 +210,7 @@ class _Replay {
   }
 
   /// [image] with this device's ids turned into the merged ones.
-  _Image _mapped(_Table t, _Image image) {
+  RowImage _mapped(TableShape t, RowImage image) {
     final out = {...image};
     for (final MapEntry(key: col, value: parent) in t.fks.entries) {
       final v = out[col];
@@ -472,10 +238,10 @@ class _Replay {
     ].join(':');
   }
 
-  String _json(_Table t) =>
+  String _json(TableShape t) =>
       'json_object(${t.cols.map((c) => "'$c', \"$c\"").join(', ')})';
 
-  _Found? _find(_Table t, String where, List<Object?> args) {
+  _Found? _find(TableShape t, String where, List<Object?> args) {
     final r = db
         .select(
           'SELECT rowid AS r, ${_json(t)} AS j FROM main."${t.name}" '
@@ -483,17 +249,17 @@ class _Replay {
           args,
         )
         .firstOrNull;
-    return r == null ? null : (rowid: r['r'] as int, row: _decode(r['j'])!);
+    return r == null ? null : (rowid: r['r'] as int, row: imageOf(r['j'])!);
   }
 
-  _Found? _byKey(_Table t, _Image image) => _find(
+  _Found? _byKey(TableShape t, RowImage image) => _find(
     t,
     t.key.map((c) => '"$c" IS ?').join(' AND '),
     [for (final c in t.key) image[c]],
   );
 
   /// [exprs] worked out over [image]'s columns.
-  List<Object?> _over(_Table t, _Image image, List<String> exprs) => db
+  List<Object?> _over(TableShape t, RowImage image, List<String> exprs) => db
       .select(
         'SELECT ${exprs.map((e) => '($e)').join(', ')} FROM (SELECT '
         '${t.cols.map((c) => '${_value(c)} AS "$c"').join(', ')});',
@@ -503,7 +269,7 @@ class _Replay {
       .values;
 
   /// Whether [image] meets a partial index's condition.
-  bool _meets(_Table t, _Image image, String? where) =>
+  bool _meets(TableShape t, RowImage image, String? where) =>
       where == null ||
       db.select(
         'SELECT 1 FROM (SELECT ${t.cols.map((c) => 'json_extract(?1, \'\$."$c"\') AS "$c"').join(', ')}) '
@@ -512,7 +278,7 @@ class _Replay {
       ).isNotEmpty;
 
   /// The row there already that [image] is, by one of the unique keys.
-  _Found? _sameRow(_Table t, _Image image) {
+  _Found? _sameRow(TableShape t, RowImage image) {
     if (!t.byId) {
       final row = _byKey(t, image);
       if (row != null) return row;
@@ -548,7 +314,7 @@ class _Replay {
 
   String _value(String c) => 'json_extract(?1, \'\$."$c"\')';
 
-  void _insertRow(_Table t, _Image image, int? at) {
+  void _insertRow(TableShape t, RowImage image, int? at) {
     _choose(t, image, at);
     _write(
       at,
@@ -559,7 +325,7 @@ class _Replay {
   }
 
   /// A one-of-a-kind flag ([_choiceIndexes]) both copies set: the later.
-  void _choose(_Table t, _Image image, int? at) {
+  void _choose(TableShape t, RowImage image, int? at) {
     for (final u in t.uniques) {
       if (!_choiceIndexes.containsKey(u.name) || !_meets(t, image, u.where)) {
         continue;
@@ -586,7 +352,7 @@ class _Replay {
     }
   }
 
-  int _nextId(_Table t) {
+  int _nextId(TableShape t) {
     final there =
         db
                 .select(
@@ -604,7 +370,7 @@ class _Replay {
     return next;
   }
 
-  void _insert(_Entity e) {
+  void _insert(RowChange e) {
     final t = e.table;
     final image = _mapped(t, e.last!);
     final same = _sameRow(t, image);
@@ -623,7 +389,7 @@ class _Replay {
     replayed++;
   }
 
-  void _update(_Entity e) {
+  void _update(RowChange e) {
     final t = e.table;
     final base = _mapped(t, e.base!);
     final image = _mapped(t, e.last!);
@@ -646,11 +412,11 @@ class _Replay {
   /// for a row made on both — [base] null) unless the other copy changed
   /// them later.
   void _cells(
-    _Table t,
+    TableShape t,
     _Found there,
-    _Image mine,
+    RowImage mine,
     Map<String, int> times,
-    _Image? base,
+    RowImage? base,
   ) {
     final theirs = there.row;
     final theirTime = theirs[changedAtColumn] as int? ?? 0;
@@ -684,12 +450,12 @@ class _Replay {
     }
   }
 
-  void _delete(_Entity e) {
+  void _delete(RowChange e) {
     final t = e.table;
     final base = _mapped(t, e.base!);
     final there = _byKey(t, base);
     if (there == null) return;
-    if (!_same(t, there.row, base)) {
+    if (!sameData(t, there.row, base)) {
       kept++; // changed there: kept
       return;
     }
@@ -728,7 +494,7 @@ class _Replay {
       for (final (table, id) in missing) {
         final t = schema[table]!;
         final back =
-            _decode(
+            imageOf(
               db.select(
                 'SELECT ${_json(t)} AS j FROM mine."$table" WHERE id = ?;',
                 [id],
