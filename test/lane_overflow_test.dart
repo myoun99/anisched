@@ -214,24 +214,36 @@ void main() {
     });
 
     test('are not used past an undo or a redo', () async {
-      // A leaves its days on lane 0; the undo puts it back there.
-      store.updatePlanSpan(spans['A']!, d(20), d(22));
+      // Another work's bar: a write reads its own work's bars again, so
+      // only this one can be an old one.
+      final w2 = store.createWork('W2');
+      final lo2 = store.stages(w2).firstWhere((s) => s.name == 'LO').id;
+      final p2 = store.addPart(store.addEpisode(w2, '1'), 'Z');
+      store
+        ..addCut(store.episodes(w2).single.id, 'CZ', partId: p2)
+        ..addTasksForPart(p2, lo2);
+      spans['Z'] = store.addPlanSpan('part:$p2:$lo2', d(14), d(16), lane: 0);
       await Future<void>.value();
-      expect(history.undo(), isTrue);
-      await Future<void>.value();
-      store.updatePlanSpan(spans['B']!, d(4), d(12)); // onto A
-      await Future<void>.value();
-      expect(where(), {'A': 0, 'B': 'over', 'C': 1});
 
-      // And the other way: gone again by the redo, its days are free.
-      expect(history.undo(), isTrue); // B back at 8–12
-      store.updatePlanSpan(spans['A']!, d(20), d(22));
+      // Z leaves its days and the undo puts it back: B meets it there.
+      store.updatePlanSpan(spans['Z']!, d(24), d(26));
       await Future<void>.value();
       expect(history.undo(), isTrue);
+      await Future<void>.value();
+      store.updatePlanSpan(spans['B']!, d(8), d(15));
+      await Future<void>.value();
+      expect(where(), {'A': 0, 'B': 'over', 'C': 1, 'Z': 0});
+
+      // Gone again by the redo: its days are free.
+      expect(history.undo(), isTrue);
+      store.updatePlanSpan(spans['Z']!, d(24), d(26));
+      await Future<void>.value();
+      expect(history.undo(), isTrue);
+      await Future<void>.value();
       expect(history.redo(), isTrue);
       await Future<void>.value();
-      store.updatePlanSpan(spans['B']!, d(1), d(12));
-      expect(where(), {'A': 0, 'B': 0, 'C': 1});
+      store.updatePlanSpan(spans['B']!, d(8), d(15));
+      expect(where(), {'A': 0, 'B': 0, 'C': 1, 'Z': 0});
     });
   });
 
