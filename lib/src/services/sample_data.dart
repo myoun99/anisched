@@ -23,8 +23,9 @@ void fillSample(
   bool timer = true,
 }) {
   final words = sampleWords(lang);
-  final day = DateTime(now.year, now.month, now.day, 23, 59);
-  DateTime at(int days) => day.add(Duration(days: days));
+  now = now.toLocal();
+  DateTime at(int days) =>
+      DateTime(now.year, now.month, now.day + days, 23, 59);
   // Received on different days, so the bars run side by side.
   DateTime on(int days) => DateTime(now.year, now.month, now.day + days);
 

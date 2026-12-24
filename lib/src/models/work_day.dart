@@ -1,14 +1,25 @@
-/// Where a working day begins, and counting in days: the one place (a
-/// ratchet holds it). Pure Dart.
+/// The user's days: which date an instant falls on, where a working day
+/// begins, and counting in days — the one place (ratchets hold it).
+///
+/// Two things are both a [DateTime] and are not the same: an instant (a
+/// deadline, now), whose date depends on where the user is, and a date (a
+/// day off, a day of a chart), which is its year, month and day and
+/// nothing else. [calendarDay] turns the first into the second; a date is
+/// never taken through a time zone ([dateOf]). Pure Dart.
 library;
 
-/// When the working day named by the local date [day] begins: days begin
-/// [dayStartMinutes] after midnight (0 = midnight).
-DateTime workDayStart(DateTime day, int dayStartMinutes) => DateTime(
-  day.year,
-  day.month,
-  day.day,
-).add(Duration(minutes: dayStartMinutes));
+/// The date the instant [t] falls on for the user.
+DateTime calendarDay(DateTime t) => dateOf(t.toLocal());
+
+/// The date [d] names — its own year, month and day, whatever its zone —
+/// as UTC midnight, so that days between dates are exact in every zone.
+DateTime dateOf(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+
+/// When the working day named by the local date [day] begins: at the
+/// clock time [dayStartMinutes] after midnight (0 = midnight) — also on
+/// the day the clocks change, when that is not as many minutes later.
+DateTime workDayStart(DateTime day, int dayStartMinutes) =>
+    DateTime(day.year, day.month, day.day, 0, dayStartMinutes);
 
 /// The working day (a local date) [t] belongs to: before the day start
 /// it is still the day before.
@@ -32,16 +43,10 @@ DateTime workDayOf(DateTime t, int dayStartMinutes) {
   );
 }
 
-/// Whole calendar days from [from] to [to], by their local dates.
-int daysBetween(DateTime from, DateTime to) {
-  final a = from.toLocal();
-  final b = to.toLocal();
-  return DateTime.utc(
-    b.year,
-    b.month,
-    b.day,
-  ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
-}
+/// Whole calendar days from the date of [from] to the date of [to], both
+/// instants.
+int daysBetween(DateTime from, DateTime to) =>
+    calendarDay(to).difference(calendarDay(from)).inDays;
 
 /// Days from the working day of [now] to the working day [due] falls on,
 /// with days starting [dayStartMinutes] after midnight. Negative = late.
@@ -50,13 +55,19 @@ int dueInDays(DateTime due, DateTime now, int dayStartMinutes) => daysBetween(
   dayRange(due, dayStartMinutes).start,
 );
 
-/// [at] moved to the working day [day] (a local date), its time within
-/// its own working day kept: what a corrected hand-in date becomes. One
-/// rule, so a late-night hand-in stays on the day it is moved to.
+/// [at] moved to the working day [day] (a date), its clock time kept:
+/// what a corrected hand-in date becomes. A late-night hand-in, after
+/// midnight but before the day start, stays late that night.
 DateTime movedToWorkDay(DateTime at, DateTime day, int dayStartMinutes) {
-  final into = at.difference(dayRange(at, dayStartMinutes).start);
-  return workDayStart(
-    DateTime(day.year, day.month, day.day),
-    dayStartMinutes,
-  ).add(into);
+  final t = at.toLocal();
+  final pastMidnight = daysBetween(workDayOf(at, dayStartMinutes), at);
+  return DateTime(
+    day.year,
+    day.month,
+    day.day + pastMidnight,
+    t.hour,
+    t.minute,
+    t.second,
+    t.millisecond,
+  );
 }

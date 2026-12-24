@@ -3,6 +3,8 @@
 /// way. Pure Dart.
 library;
 
+import 'work_day.dart';
+
 /// A length in years, months, weeks and days; a unit not needed is 0.
 typedef SpanLength = ({int years, int months, int weeks, int days});
 
@@ -13,8 +15,8 @@ typedef SpanLength = ({int years, int months, int weeks, int days});
 ///
 /// Null for a single day (or an end before the start): nothing to say.
 SpanLength? spanLength(DateTime start, DateTime end) {
-  final a = DateTime.utc(start.year, start.month, start.day);
-  final b = DateTime.utc(end.year, end.month, end.day);
+  final a = dateOf(start);
+  final b = dateOf(end);
   if (b.difference(a).inDays + 1 < 2) return null;
   // The day after the last: whole months fit when they reach it.
   final after = b.add(const Duration(days: 1));

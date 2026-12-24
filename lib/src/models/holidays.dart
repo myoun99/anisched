@@ -18,6 +18,8 @@
 ///   (Gregorian Easter).
 library;
 
+import 'work_day.dart';
+
 /// Whose holidays to use (the `holiday_country` work rule).
 enum HolidayCountry {
   none('none'),
@@ -55,7 +57,7 @@ List<Holiday> holidaysOf(HolidayCountry country, int year) {
 bool Function(DateTime date) holidayTest(HolidayCountry country) {
   final byYear = <int, Set<DateTime>>{};
   return (date) {
-    final d = DateTime.utc(date.year, date.month, date.day);
+    final d = dateOf(date);
     return (byYear[d.year] ??= {
       for (final h in holidaysOf(country, d.year)) h.date,
     }).contains(d);

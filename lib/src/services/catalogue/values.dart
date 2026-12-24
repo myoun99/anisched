@@ -14,11 +14,9 @@ DateTime utcOf(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 /// [utcOf] for a column that may be NULL.
 DateTime? utcOrNull(Object? ms) => ms == null ? null : utcOf(ms as int);
 
-/// The local day of [d] as stored (`2026-11-28`).
-String dayText(DateTime d) => isoDate(d.isUtc ? d.toLocal() : d);
-
-/// [d]'s own year, month and day as stored, whatever its zone.
-String isoDate(DateTime d) =>
+/// The date [d] names as stored (`2026-11-28`): a date, not an instant —
+/// see `work_day.dart`.
+String dayText(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
