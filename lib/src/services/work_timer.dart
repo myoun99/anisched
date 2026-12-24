@@ -3,6 +3,7 @@ import 'package:sqlite3/common.dart';
 import '../core/clock.dart';
 import '../models/work_interval.dart';
 import 'catalogue/interval_rows.dart';
+import 'catalogue/values.dart';
 
 /// Thrown when an edited or added stretch would overlap another — time is
 /// recorded one stretch at a time.
@@ -46,7 +47,7 @@ class WorkTimerStore {
     final now = clock().toUtc();
     _db.execute(
       'INSERT INTO work_intervals (started_at, task_id) VALUES (?, ?);',
-      [now.millisecondsSinceEpoch, taskId],
+      [msOf(now), taskId],
     );
     return WorkInterval(id: _db.lastInsertRowId, start: now, taskId: taskId);
   }
@@ -60,7 +61,7 @@ class WorkTimerStore {
     var now = clock().toUtc();
     if (now.isBefore(open.start)) now = open.start;
     _db.execute('UPDATE work_intervals SET stopped_at = ? WHERE id = ?;', [
-      now.millisecondsSinceEpoch,
+      msOf(now),
       open.id,
     ]);
     return WorkInterval(
@@ -115,7 +116,7 @@ class WorkTimerStore {
     _check(a, b, except: id);
     _db.execute(
       'UPDATE work_intervals SET started_at = ?, stopped_at = ? WHERE id = ?;',
-      [a.millisecondsSinceEpoch, b?.millisecondsSinceEpoch, id],
+      [msOf(a), msOrNull(b), id],
     );
   }
 
@@ -131,7 +132,7 @@ class WorkTimerStore {
     _db.execute(
       'INSERT INTO work_intervals (started_at, stopped_at, task_id) '
       'VALUES (?, ?, ?);',
-      [a.millisecondsSinceEpoch, b.millisecondsSinceEpoch, taskId],
+      [msOf(a), msOf(b), taskId],
     );
     return WorkInterval(
       id: _db.lastInsertRowId,
@@ -153,11 +154,11 @@ class WorkTimerStore {
     if ((stop ?? start).isAfter(now)) {
       throw ArgumentError('A stretch cannot reach into the future.');
     }
-    final end = (stop ?? now).millisecondsSinceEpoch;
+    final end = msOf(stop ?? now);
     final clash = _db.select(
       'SELECT id FROM work_intervals WHERE id IS NOT ? '
       'AND started_at < ? AND COALESCE(stopped_at, ?) > ? LIMIT 1;',
-      [except, end, now.millisecondsSinceEpoch, start.millisecondsSinceEpoch],
+      [except, end, msOf(now), msOf(start)],
     );
     if (clash.isNotEmpty) {
       throw IntervalOverlapException(clash.first['id'] as int);
