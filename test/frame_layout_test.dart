@@ -132,6 +132,16 @@ void main() {
         check('timer running');
         await tap('timer-cut');
         check('timer window', window: true);
+        await tap('timer-browse');
+        expect(find.byKey(const Key('browser')), findsOneWidget);
+        expect(t.takeException(), isNull, reason: 'find a cut');
+        final finder = t.getRect(find.byKey(const Key('app-window')).last);
+        expect(
+          (Offset.zero & size).expandToInclude(finder),
+          Offset.zero & size,
+        );
+        await t.tap(find.byKey(const Key('window-close')).last);
+        await t.pump();
         await tap('timer-finish');
         await t.pump();
         check('timer window, done', window: true);
