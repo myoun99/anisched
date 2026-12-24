@@ -42,7 +42,7 @@ class ChartFrame extends StatefulWidget {
     required this.labelWidth,
     required this.ends,
     required this.board,
-    this.around,
+    required this.opened,
   });
 
   final DateTime now;
@@ -55,8 +55,8 @@ class ChartFrame extends StatefulWidget {
   /// One board; null while there is nothing to draw yet.
   final Widget Function(BuildContext context, ChartPlace place)? board;
 
-  /// Wraps the chart (the opened card beside it).
-  final Widget Function(Widget chart)? around;
+  /// The open card: a tap off every bar closes it.
+  final OpenCard opened;
 
   @override
   State<ChartFrame> createState() => _ChartFrameState();
@@ -138,7 +138,16 @@ class _ChartFrameState extends State<ChartFrame> {
     );
     return ColoredBox(
       color: AppColors.of(context).panel,
-      child: widget.around?.call(chart) ?? chart,
+      child: ValueListenableBuilder<String?>(
+        valueListenable: widget.opened,
+        builder: (context, key, child) => GestureDetector(
+          key: const Key('chart-blank'),
+          behavior: HitTestBehavior.opaque,
+          onTap: key == null ? null : widget.opened.close,
+          child: child,
+        ),
+        child: chart,
+      ),
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:anisched/src/ui/fold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -84,7 +85,8 @@ void main() {
   // narrowest phone held upright and sideways (the bar shares the row
   // with the view switcher there) and a desktop.
   Future<void> pickOne(WidgetTester t) async {
-    await t.longPress(
+    await pickRow(
+      t,
       find
           .byWidgetPredicate(
             (w) =>
@@ -136,7 +138,7 @@ void main() {
   testWidgets('phone upright: a far action slides in and acts', (t) async {
     final store = await pumpShell(t, const Size(390, 844));
     final g = store.partGroups().firstWhere((g) => g.inHand > 0);
-    await t.longPress(find.byKey(Key('line-${g.key}')).first);
+    await pickRow(t, find.byKey(Key('line-${g.key}')).first);
     await t.pump();
     await t.ensureVisible(find.byKey(const Key('apply-retake')));
     await t.pump();

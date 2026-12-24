@@ -30,10 +30,13 @@ class ChartWindow {
           SizeClass.medium => 24,
           SizeClass.narrow => 10,
         };
-    final before = (n * 0.3).round();
+    final before = _before(n);
     final today = chartDay(now);
     return ChartWindow(today.add(Duration(days: shift - before)), n);
   }
+
+  /// Days of [n] in view that lie before today, unscrolled.
+  static int _before(int n) => (n * 0.3).round();
 
   /// The window for the shared [view] at [size]: its whole days, plus
   /// the spare column the part day slides in.
@@ -117,13 +120,24 @@ class ChartView {
     return ChartView(shift: (shift + by).floorToDouble(), days: days);
   }
 
+  /// [toDays] in view in place of [current], the day under [at] (0 the
+  /// left edge, 1 the right: the fingers, the pointer) staying there.
+  ChartView zoomedAt(int toDays, {required int current, required double at}) {
+    final to = toDays.clamp(minDays, maxDays);
+    final by =
+        at * (current - to) +
+        ChartWindow._before(to) -
+        ChartWindow._before(current);
+    return ChartView(shift: shift + by, days: to);
+  }
+
   /// One step in (fewer days) or out (more), from [current] days.
-  ChartView stepped(int current, {required bool zoomIn}) {
+  ChartView stepped(int current, {required bool zoomIn, double? at}) {
     const steps = zoomSteps;
     final next = zoomIn
         ? steps.lastWhere((d) => d < current, orElse: () => steps.first)
         : steps.firstWhere((d) => d > current, orElse: () => steps.last);
-    return zoomed(next);
+    return at == null ? zoomed(next) : zoomedAt(next, current: current, at: at);
   }
 }
 

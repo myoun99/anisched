@@ -6,6 +6,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 
@@ -42,7 +43,7 @@ void main() {
       (g) => g.kind == GroupKind.part && g.clientName == '스튜디오 하늘',
     );
     final line = find.byKey(Key('line-${g.key}'));
-    await t.longPress(line.first);
+    await pickRow(t, line.first);
     await t.pump();
     await t.tap(find.byKey(const Key('pick-edit')));
     await t.pumpAndSettle();
@@ -75,7 +76,7 @@ void main() {
   testWidgets('edit renames the part and the work', (t) async {
     final store = await pumpShell(t);
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
-    await t.longPress(find.byKey(Key('line-${g.key}')).first);
+    await pickRow(t, find.byKey(Key('line-${g.key}')).first);
     await t.pump();
     await t.tap(find.byKey(const Key('pick-edit')));
     await t.pumpAndSettle();
@@ -95,7 +96,7 @@ void main() {
     final parts = store.partGroups().where((g) => g.kind == GroupKind.part);
     final a = parts.first;
     final b = parts.firstWhere((g) => g.partId != a.partId);
-    await t.longPress(find.byKey(Key('line-${a.key}')).first);
+    await pickRow(t, find.byKey(Key('line-${a.key}')).first);
     await t.pump();
     InkWell edit() => t.widget<InkWell>(
       find.descendant(
@@ -104,7 +105,7 @@ void main() {
       ),
     );
     expect(edit().onTap, isNotNull);
-    await t.longPress(find.byKey(Key('line-${b.key}')).first);
+    await pickRow(t, find.byKey(Key('line-${b.key}')).first);
     await t.pump();
     expect(edit().onTap, isNull);
   });

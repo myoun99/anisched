@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/store_reads.dart';
 
@@ -209,8 +210,7 @@ void main() {
     expect(find.text('2027'), findsOneWidget);
   });
 
-  testWidgets('both charts open the card their OpenCard names, one shared '
-      'or each its own', (t) async {
+  testWidgets('both charts mark the card their OpenCard names', (t) async {
     final store = sampleCatalogue(now);
     final groups = store.partGroups();
     final lanes = store.calendarLayout().layout;
@@ -234,7 +234,6 @@ void main() {
               now: now,
               layout: layout,
               open: open,
-              details: (g) => Text('details ${g.key}'),
             ),
           ),
           Expanded(
@@ -250,18 +249,20 @@ void main() {
         ],
       ),
     );
-    // The work chart marks it (its panel is the frame's): a tap off every
-    // bar then closes it.
-    final marked = find.byKey(const Key('work-blank'));
-    expect(marked, findsNothing);
+    // Each rings its bar; a tap off every bar of either closes it.
+    int ringed() => t
+        .widgetList<ChartBar>(find.byType(ChartBar))
+        .where((b) => b.picked)
+        .length;
+    expect(ringed(), 0);
     open.toggle(g.key);
     await t.pump();
-    expect(marked, findsOneWidget);
-    expect(find.text('details ${g.key}'), findsOneWidget);
-    open.toggle(g.key);
+    expect(ringed(), greaterThanOrEqualTo(2));
+    final chart = t.getRect(find.byKey(const Key('chart-blank')).first);
+    await t.tapAt(chart.bottomRight - const Offset(20, 20));
     await t.pump();
-    expect(marked, findsNothing);
-    expect(find.text('details ${g.key}'), findsNothing);
+    expect(open.value, isNull);
+    expect(ringed(), 0);
   });
 
   group('timeline', () {
@@ -310,6 +311,7 @@ void main() {
         matching: find.byKey(const Key('bar-end')),
       );
       const dayWidth = (1440 - 250) / 35;
+      await showEnds(t, find.byKey(Key('tl-bar-${g.key}')));
       await t.drag(handle, const Offset(dayWidth * 3, 0));
       await t.pump();
       expect(got, isNotNull);
@@ -383,11 +385,12 @@ void main() {
       expect(bar(a.key).tracks, 1);
     });
 
-    testWidgets('a long-press drag onto another lane pins the bar', (t) async {
+    testWidgets('a bar held and carried takes other days and another lane at '
+        'once', (t) async {
       final store = sampleCatalogue(now);
       final lanes = layoutOf(store);
-      final key = lanes.spans.firstWhere((s) => lanes.laneOf[s.key] == 0).key;
-      (String, int)? pinned;
+      final bar = lanes.spans.firstWhere((s) => lanes.laneOf[s.key] == 0);
+      final moved = <(String, DateTime, DateTime, int)>[];
       await pumpIn(
         t,
         const Size(1440, 900),
@@ -396,23 +399,87 @@ void main() {
           parts: {for (final g in store.partGroups()) g.key: g},
           now: now,
           layout: ScreenLayout.of(1440, 900),
-          onPin: (k, l) => pinned = (k, l),
+          onMove: (s, a, b, lane) => moved.add((s.key, a, b, lane)),
         ),
       );
-      final bar = find.byKey(Key('work-bar-$key'));
       final face = find.descendant(
-        of: bar,
-        matching: find.byType(LongPressDraggable<String>),
+        of: find.byKey(Key('work-bar-${bar.key}')),
+        matching: find.byKey(const Key('bar-face')),
       );
-      final from = t.getCenter(face);
-      final to = t.getCenter(find.byKey(const Key('lane-1')));
-      final g = await t.startGesture(from);
-      await t.pump(const Duration(milliseconds: 600));
-      await g.moveTo(Offset(from.dx, to.dy));
+      const dw = (1440 - 100) / 35;
+      await carry(t, face, const Offset(dw * 2, ChartBoard.rowExtent));
       await t.pump();
+      DateTime on(DateTime d) => d.add(const Duration(days: 2));
+      expect(moved, [(bar.key, on(bar.start), on(bar.end), 1)]);
+      // Let go where it was: nothing.
+      await t.pump(const Duration(seconds: 3));
+      final g = await hold(t, t.getCenter(face));
+      await g.moveBy(const Offset(4, 4));
       await g.up();
       await t.pump();
-      expect(pinned, (key, 1));
+      expect(moved, hasLength(1));
+    });
+
+    testWidgets('empty days held and dragged over are told as a stretch of '
+        'that lane; a swipe there scrolls', (t) async {
+      final store = sampleCatalogue(now);
+      final lanes = layoutOf(store);
+      (int, DateTime, DateTime)? asked;
+      await pumpIn(
+        t,
+        const Size(1440, 900),
+        WorkView(
+          lanes: lanes,
+          parts: const {},
+          now: now,
+          layout: ScreenLayout.of(1440, 900),
+          onEmpty: (lane, a, b) => asked = (lane, a, b),
+        ),
+      );
+      final row = t.getRect(find.byKey(const Key('empty-days')).at(1));
+      final w = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
+      final dw = row.width / w.days;
+      final g = await hold(t, Offset(row.left + dw * 6.5, row.center.dy));
+      await g.moveBy(Offset(-dw * 3, 0));
+      await g.up();
+      expect(asked, (1, w.dayAt(3), w.dayAt(6)));
+      asked = null;
+      await t.dragFrom(
+        Offset(row.left + dw * 6.5, row.center.dy),
+        const Offset(-200, 0),
+      );
+      await t.pumpAndSettle();
+      expect(asked, isNull);
+      expect(chartView.value.shift, greaterThan(0));
+    });
+
+    testWidgets('the open card\'s deadline marks its day, under the bars', (
+      t,
+    ) async {
+      final store = sampleCatalogue(now);
+      final groups = store.partGroups();
+      final open = OpenCard();
+      addTearDown(open.dispose);
+      await pumpIn(
+        t,
+        const Size(1440, 900),
+        WorkView(
+          lanes: layoutOf(store),
+          parts: {for (final g in groups) g.key: g},
+          now: now,
+          layout: ScreenLayout.of(1440, 900),
+          open: open,
+        ),
+      );
+      expect(find.byKey(const Key('chart-mark-flag')), findsNothing);
+      final g = groups.firstWhere((g) => g.dueAt != null);
+      open.value = g.key;
+      await t.pump();
+      final due = g.dueAt!;
+      expect(find.text('마감 ${due.month}/${due.day}'), findsOneWidget);
+      final flag = t.getRect(find.byKey(const Key('chart-mark-flag')));
+      final header = t.getRect(find.byType(ChartHeader));
+      expect(flag.bottom, lessThanOrEqualTo(header.bottom + 0.5));
     });
   });
 
@@ -578,6 +645,20 @@ void main() {
       await t.pump();
       expect(chartView.value.days, lessThan(35));
     });
+
+    test('a zoom about a point keeps the day there', () {
+      final now = DateTime(2026, 11, 27);
+      for (final at in [0.0, 0.3, 0.8]) {
+        const from = ChartView(shift: 4.25, days: 35);
+        final to = from.zoomedAt(14, current: 35, at: at);
+        double day(ChartView v) {
+          final w = ChartWindow.of(now, SizeClass.wide, v);
+          return w.indexOf(now) - v.slide - at * w.shown;
+        }
+
+        expect(day(to), closeTo(day(from), 1e-9), reason: '$at');
+      }
+    });
   });
 
   group('layers', () {
@@ -603,6 +684,7 @@ void main() {
         of: find.byKey(Key('tl-bar-${g.key}')),
         matching: find.byKey(const Key('bar-end')),
       );
+      await showEnds(t, find.byKey(Key('tl-bar-${g.key}')));
       final gesture = await t.startGesture(t.getCenter(handle));
       await gesture.moveBy(const Offset(30, 0));
       await t.pump();

@@ -6,6 +6,7 @@ import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/slow_board.dart';
 
@@ -32,9 +33,9 @@ void main() {
   // A row dragged to a new place stays there (유저 2026-11-30): drawn in
   // the new order at once, never back in the old one while the document
   // is read again, and the rows are the same ones (no list made anew).
-  for (final (view, prefix, grip) in [
-    (AppView.list, 'line-', 'grip-'),
-    (AppView.timeline, 'tl-label-', 'tl-grip-'),
+  for (final (view, prefix) in [
+    (AppView.list, 'line-'),
+    (AppView.timeline, 'tl-label-'),
   ]) {
     testWidgets('${view.name}: a reordered row stays put while the document '
         'answers', (t) async {
@@ -58,24 +59,17 @@ void main() {
       await t.pumpAndSettle();
       final before = order(t, prefix);
       expect(before.length, greaterThan(2));
-      final grips = find.byWidgetPredicate(
-        (w) =>
-            w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith(grip),
-      );
       final first = t.element(find.byKey(ValueKey(before.first)));
       // The document answers only when the gate opens.
       final gate = reader.gate = Completer<void>();
       final rowHeight =
           t.getTopLeft(find.byKey(ValueKey(before[1]))).dy -
           t.getTopLeft(find.byKey(ValueKey(before[0]))).dy;
-      final g = await t.startGesture(t.getCenter(grips.first));
-      await t.pump(const Duration(milliseconds: 50));
-      for (var i = 0; i < 6; i++) {
-        await g.moveBy(Offset(0, rowHeight * 1.6 / 6));
-        await t.pump(const Duration(milliseconds: 20));
-      }
-      await g.up();
+      await carry(
+        t,
+        find.byKey(ValueKey(before.first)),
+        Offset(0, rowHeight * 1.6),
+      );
       await t.pumpAndSettle();
       final want = [before[1], before[2], before[0], ...before.skip(3)];
       expect(order(t, prefix), want, reason: 'new order before the answer');

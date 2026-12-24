@@ -328,6 +328,15 @@ enum S {
     '尚未计划 {n}',
   ),
   placedOn('Put on {d}', '{d} に置きました', '{d}에 놓음', 'Placé : {d}', '已放到 {d}'),
+  workOn('Work on {d}', '{d} の作業', '{d}에 할 작업', 'Travail : {d}', '{d} 的工作'),
+  movedTo('Moved to {d}', '{d} に移しました', '{d}로 옮김', 'Déplacé : {d}', '已移到 {d}'),
+  movedOver(
+    'Overlaps: moved under Over',
+    '重なるので「あふれ」に移しました',
+    '겹쳐서 넘침으로 감',
+    'Chevauchement : mis en excès',
+    '有重叠，已移到溢出',
+  ),
   placedOver(
     'No free days: put under Over',
     '空きがないので「あふれ」に置きました',

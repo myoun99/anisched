@@ -7,6 +7,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 import 'support/store_reads.dart';
@@ -47,7 +48,7 @@ PartGroup openPart(CatalogueStore s) =>
     s.partGroups().firstWhere((g) => g.kind == GroupKind.part && g.inHand > 0);
 
 Future<void> pick(WidgetTester t, PartGroup g) async {
-  await t.longPress(find.byKey(Key('line-${g.key}')).first);
+  await pickRow(t, find.byKey(Key('line-${g.key}')).first);
   await t.pump();
 }
 

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/navigate.dart';
 
@@ -79,6 +80,7 @@ void main() {
     ) async {
       final (_, history) = await pumpShell(t, view);
       expect(history.canUndo, isFalse);
+      await showEnds(t, find.byType(ChartBar).at(1));
       final ends = find.byKey(const Key('bar-end'));
       expect(ends, findsWidgets);
       await t.drag(ends.first, const Offset(34 * 2, 0));
@@ -96,19 +98,13 @@ void main() {
     });
   }
 
-  for (final (view, grip) in [
-    (AppView.list, 'grip-'),
-    (AppView.timeline, 'tl-grip-'),
+  for (final (view, row) in [
+    (AppView.list, 'line-'),
+    (AppView.timeline, 'tl-label-'),
   ]) {
     testWidgets('${view.name}: Ctrl+Z right after a row is dropped', (t) async {
       final (_, history) = await pumpShell(t, view);
-      final g = await t.startGesture(t.getCenter(startsWith(grip).first));
-      await t.pump(const Duration(milliseconds: 50));
-      for (var i = 0; i < 6; i++) {
-        await g.moveBy(const Offset(0, 20));
-        await t.pump(const Duration(milliseconds: 20));
-      }
-      await g.up();
+      await carry(t, startsWith(row).first, const Offset(0, 120));
       await t.pumpAndSettle();
       expect(history.canUndo, isTrue, reason: 'the drop wrote');
       await press(t, [ctrl, z]);
@@ -137,7 +133,7 @@ void main() {
     await press(t, [ctrl, z]);
     expect(history.canUndo, isFalse, reason: 'details open');
 
-    await t.longPress(line);
+    await pickRow(t, line);
     await t.pumpAndSettle();
     write(store);
     await press(t, [ctrl, z]);

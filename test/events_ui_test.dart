@@ -8,6 +8,7 @@ import 'package:anisched/src/ui/views/timeline_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -62,30 +63,42 @@ Finder chartOf(Finder tap) =>
 }
 
 void main() {
-  testWidgets('a long press on a row off its bar does nothing', (t) async {
-    final store = await pumpTimeline(t);
-    final before = allEvents(store).length;
-    final (bar, _, dw, _) = firstBar(t);
+  /// The day past the first bar's end, in its row: on the screen, the
+  /// day, the bar's card.
+  (Offset, DateTime, String) emptyDay(WidgetTester t) {
+    final (bar, window, dw, _) = firstBar(t);
     final r = t.getRect(bar);
     final row = t.getRect(chartOf(bar));
-    // Past the bar's end, in the same row.
-    final x = r.right + dw * 1.5 < row.right
-        ? r.right + dw * 1.5
-        : row.left + 5;
-    await t.longPressAt(Offset(x, r.center.dy));
+    final x = r.right + dw * 2.5;
+    expect(x, lessThan(row.right));
+    return (
+      Offset(x, r.center.dy),
+      window.dayAt(((x - row.left) / dw).floor()),
+      (t.widget(chartOf(bar)).key! as ValueKey<String>).value.substring(
+        'tl-bar-'.length,
+      ),
+    );
+  }
+
+  testWidgets('a bar held and let go makes no event: a hold carries', (
+    t,
+  ) async {
+    final store = await pumpTimeline(t);
+    final before = allEvents(store).length;
+    final (bar, _, _, _) = firstBar(t);
+    await t.longPress(bar);
     await t.pumpAndSettle();
     expect(find.byKey(const Key('event-title')), findsNothing);
     expect(allEvents(store), hasLength(before));
   });
 
-  testWidgets('a long press on a bar adds an event; its mark edits it', (
-    t,
-  ) async {
+  testWidgets('an empty day of a row held adds an event to its card; its '
+      'mark edits it', (t) async {
     final store = await pumpTimeline(t);
     final before = allEvents(store).length;
-    // A bar's 2nd day (no event there yet).
-    final (bar, window, dw, x) = firstBar(t);
-    await t.longPressAt(Offset(x + dw * 1.5, t.getRect(bar).center.dy));
+    final (at, day, card) = emptyDay(t);
+    final g = await hold(t, at);
+    await g.up();
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('event-title')), 'テスト収録');
     await t.enterText(find.byKey(const Key('event-note')), '스튜디오 B');
@@ -96,13 +109,8 @@ void main() {
     final added = allEvents(store).singleWhere((e) => e.title == 'テスト収録');
     expect(added.note, '스튜디오 B');
     expect(added.timeMinutes, isNull);
-    final day = window.dayAt(
-      ((x + dw * 1.5 - t.getRect(chartOf(bar)).left) / dw).floor(),
-    );
     expect((added.date.month, added.date.day), (day.month, day.day));
-    // That card's alone: on its bar, not the episode's other rows.
-    final card = (t.widget(chartOf(bar)).key! as ValueKey<String>).value
-        .substring('tl-bar-'.length);
+    // That card's alone, not the episode's other rows.
     expect(added.card, card);
     Finder mark(String title) =>
         find.ancestor(of: find.text(title), matching: find.byType(EventMark));
@@ -126,8 +134,8 @@ void main() {
   testWidgets('an empty title saves nothing', (t) async {
     final store = await pumpTimeline(t);
     final before = allEvents(store).length;
-    final (bar, _, _, _) = firstBar(t);
-    await t.longPress(bar);
+    final g = await hold(t, emptyDay(t).$1);
+    await g.up();
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('event-ok')));
     await t.pumpAndSettle();

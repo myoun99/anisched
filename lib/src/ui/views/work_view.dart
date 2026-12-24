@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/size_class.dart';
+import '../../controllers/selection.dart';
 import '../../controllers/unit_actions.dart';
 import '../../models/lanes.dart';
 import '../../models/progress.dart';
 import '../format.dart';
 import '../theme.dart';
+import '../hold_drag.dart';
 import '../instant.dart';
 import '../widgets.dart';
 import '../text/strings.dart';
@@ -17,10 +19,10 @@ import '../fit_text.dart';
 import '../part_line.dart';
 
 /// The user's own work periods laid out on parallel lanes (「라인 1 · 2」).
-/// Bars past the lane count go to red 「넘침」 rows. A long press picks a
-/// bar up to drop it on another lane (it stays pinned there); its ends
-/// move the work's start and end. A tap opens the work in a panel beside
-/// the board (under it in portrait).
+/// Bars past the lane count go to red 「넘침」 rows. A bar carried takes
+/// other days, another lane, or both (it stays pinned there); its ends
+/// move the work's start and end. A press opens its card, whose deadline
+/// then marks its day down the chart.
 class WorkView extends StatefulWidget {
   const WorkView({
     super.key,
@@ -29,7 +31,8 @@ class WorkView extends StatefulWidget {
     required this.now,
     required this.layout,
     this.days = const ChartDays(),
-    this.onPin,
+    this.onMove,
+    this.onEmpty,
     this.onPlan,
     this.onDropCard,
     this.onSpan,
@@ -71,7 +74,12 @@ class WorkView extends StatefulWidget {
   /// Rest weekdays, days off and holidays for the background.
   final ChartDays days;
 
-  final void Function(String groupKey, int lane)? onPin;
+  /// A bar carried to other days, another lane (past the count: the
+  /// overflow rows), or both.
+  final void Function(Span bar, DateTime start, DateTime end, int lane)? onMove;
+
+  /// Empty days of a lane held and dragged over.
+  final void Function(int lane, DateTime start, DateTime end)? onEmpty;
 
   /// Saves a dragged work start and end (local days).
   final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
@@ -104,6 +112,16 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
     SizeClass.narrow => 64,
   };
 
+  /// A bar pressed: its card — or, picking, one more picked.
+  void _press(PartGroup g) {
+    final sel = widget.wiring?.selection;
+    if (sel != null && (sel.picking || pickKeyHeld)) {
+      sel.toggleGroup(g);
+    } else {
+      opened.value = g.key;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final lanes = widget.lanes;
@@ -114,14 +132,24 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       now: widget.now,
       size: widget.layout.size,
       labelWidth: _labelWidth,
+      opened: opened,
       ends: () => [for (final s in lanes?.spans ?? const <Span>[]) s.end],
-      around: _closing,
       board: lanes == null
           ? null
-          : (context, place) => _board(context, place, lanes, [
-              for (var r = 0; r < rowCount; r++)
-                if (!place.banded || _laneIn(lanes, r, place.window.value)) r,
-            ]),
+          : (context, place) {
+              Widget board() => _board(context, place, lanes, [
+                for (var r = 0; r < rowCount; r++)
+                  if (!place.banded || _laneIn(lanes, r, place.window.value)) r,
+              ]);
+              return switch (widget.wiring?.selection) {
+                // Picked bars are ringed.
+                final sel? => ListenableBuilder(
+                  listenable: sel,
+                  builder: (_, _) => board(),
+                ),
+                null => board(),
+              };
+            },
     );
   }
 
@@ -203,9 +231,21 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
     LaneLayout lanes,
     List<int> rows,
   ) {
-    final c = AppColors.of(context);
     final red = Theme.of(context).colorScheme.error;
+    final due = widget.parts[opened.value]?.dueAt?.toLocal();
     return ChartBoard(
+      mark: due == null
+          ? null
+          : (day: due, text: '${S.due.t} ${due.month}/${due.day}'),
+      rowTag: (i) => rows[i],
+      sightRow: switch (lanes.spans
+          .where((s) => s.group == opened.value)
+          .firstOrNull) {
+        final s? => lanes.laneOf[s.key],
+        null => null,
+      },
+      emptyRange: true,
+      onEmpty: widget.onEmpty,
       window: place.window,
       onDayTap: widget.onRulerPress,
       onDayEvent: widget.onRulerEvent,
@@ -229,51 +269,13 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       ],
       rowTint: (i) =>
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
-      rowWrap: (i, child) => _stripTarget(
-        rows[i],
-        place,
-        DragTarget<String>(
-          key: Key('lane-${rows[i]}'),
-          onAcceptWithDetails: (d) => widget.onPin?.call(d.data, rows[i]),
-          builder: (context, candidates, _) {
-            final key = candidates.firstOrNull;
-            if (key == null) return child;
-            // Dropped here it would overlap a bar of this lane, and go
-            // to the overflow rows: shown before it is let go.
-            final over =
-                rows[i] < lanes.lanes &&
-                lanes.laneOf.containsKey(key) &&
-                lanesWithPin(lanes, key, rows[i]).overflow.contains(key);
-            return DecoratedBox(
-              key: Key(over ? 'lane-drop-over' : 'lane-drop'),
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                color: over
-                    ? red.withValues(alpha: 0.18)
-                    : c.selected.withValues(alpha: 0.5),
-              ),
-              child: child,
-            );
-          },
-        ),
-      ),
+      rowWrap: (i, child) => _stripTarget(rows[i], place, child),
     );
   }
 
   /// Lane [r] has work in [w].
   static bool _laneIn(LaneLayout lanes, int r, ChartWindow w) => lanes.spans
       .any((s) => lanes.laneOf[s.key] == r && w.meets(s.start, s.end));
-
-  /// With a card open (its panel is the frame's: [CardPanel]), a tap off
-  /// every bar closes it (bars take their own taps first).
-  Widget _closing(Widget board) => opened.value == null
-      ? board
-      : GestureDetector(
-          key: const Key('work-blank'),
-          behavior: HitTestBehavior.opaque,
-          onTap: opened.close,
-          child: board,
-        );
 
   /// 「＋ 라인」, a row of its own under the lanes.
   Widget _addLane() => Align(
@@ -395,9 +397,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
   ) {
     // A plan span's bar names its card in [Span.group].
     final g = widget.parts[s.group];
-    final span = s.key.startsWith('span:')
-        ? int.tryParse(s.key.substring(5))
-        : null;
+    final span = planSpanOf(s.key);
     final label = g == null ? s.key : workBarLabel(g);
     // The stage's colour; work past the lanes is ringed red.
     final color = g == null ? stageTones.first : stageColor(g.stageName);
@@ -425,44 +425,23 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
                 ? null
                 : (a, b) => widget.onSpan!(span, a, b))
           : (widget.onPlan == null ? null : (a, b) => widget.onPlan!(g, a, b)),
-      wrapBody: (face) {
-        final open = opened.value == s.group;
-        final ring = open
-            ? DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border.all(color: barInk, width: 2),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: face,
-              )
-            : face;
-        if (trailing) return ring;
-        final body = LongPressDraggable<String>(
-          data: s.key,
-          feedback: Material(
-            color: color,
-            borderRadius: BorderRadius.circular(5),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Text(
-                g == null ? label : '${stageText(g.stageName)}  $label',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: barInk,
-                ),
-              ),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.4, child: face),
-          child: ring,
-        );
-        return body;
-      },
-      onTap: g == null || widget.wiring == null
+      onMoved: widget.onMove == null
           ? null
-          : () => opened.value = s.group,
+          : (a, b, row) {
+              final own = lanes.laneOf[s.key]!;
+              final to = trailing ? own : row ?? own;
+              if (to == own && a == s.start && b == s.end) return;
+              widget.onMove!(s, a, b, to);
+            },
+      movesRows: !trailing,
+      clashes: (a, b, row) =>
+          row < lanes.lanes &&
+          lanes.takenFor(Span(s.key, a, b, group: s.group)).contains(row),
+      picked:
+          opened.value == s.group ||
+          (g != null &&
+              (widget.wiring?.selection?.of(g) ?? Picked.none) != Picked.none),
+      onTap: g == null || widget.wiring == null ? null : () => _press(g),
     );
   }
 }

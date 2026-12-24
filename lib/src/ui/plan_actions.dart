@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controllers/catalogue_controller.dart';
+import '../controllers/chart_window.dart';
 import '../controllers/registration.dart';
 import '../controllers/unit_actions.dart';
 import '../models/catalogue.dart';
+import '../models/lanes.dart';
 import '../models/number_style.dart';
 import '../models/progress.dart';
 import '../services/catalogue_store.dart';
@@ -19,6 +21,7 @@ import 'format.dart';
 import 'hold.dart';
 import 'item_lines.dart';
 import 'notice.dart';
+import 'card_pick.dart';
 import 'part_line.dart';
 import 'pick_field.dart';
 import 'text/strings.dart';
@@ -46,8 +49,10 @@ class PlanActions {
   // ---- a card's dates ----------------------------------------------------
 
   /// The schedule chart's bar dropped: the production kickoff and deadline.
-  void schedule(PartGroup g, DateTime kickoff, DateTime due) =>
-      data.write((s) => scheduleUnit(s, g, kickoff, due));
+  void schedule(PartGroup g, DateTime kickoff, DateTime due) {
+    data.write((s) => scheduleUnit(s, g, kickoff, due));
+    _done(S.movedTo.f({'d': daysText(startOfDay(kickoff), startOfDay(due))}));
+  }
 
   /// A deadline picked (D label, details or chart): a new round.
   void setDue(PartGroup g, DateTime due) =>
@@ -98,13 +103,10 @@ class PlanActions {
     _done(
       p.lane == null
           ? S.placedOver.t
-          : S.placedOn.f({'d': _daysText(p.start, p.end)}),
+          : S.placedOn.f({'d': daysText(p.start, p.end)}),
     );
     return (start: p.start, end: p.end);
   }
-
-  static String _daysText(DateTime a, DateTime b) =>
-      a == b ? formatDate(a) : '${formatDate(a)} ~ ${formatDate(b)}';
 
   /// Says what was just written, with its undo — while it is still the
   /// last thing written.
@@ -133,23 +135,63 @@ class PlanActions {
     data.drawDates('span:$id', start, end);
     final (a, b) = wholeDays(start, end);
     data.write((s) => s.updatePlanSpan(id, a, b), drawn: true);
+    _landed('span:$id', a, b);
   }
 
   void removeSpan(int id) => data.write((s) => s.deletePlanSpan(id));
 
-  /// A bar with no stretch (a card the estimate has not reached: its
-  /// production dates stand in) given dates: the card's one stretch.
-  void plan(PartGroup g, DateTime start, DateTime end) {
+  /// [bar] carried to [lane] and [start]..[end], drawn at once. One that
+  /// stands on its card's production dates (no plan yet) becomes the
+  /// card's plan when its dates change.
+  void moveBar(Span bar, DateTime start, DateTime end, int lane) {
+    final (a, b) = wholeDays(start, end);
+    final dated = chartDay(a) != bar.start || chartDay(b) != bar.end;
+    final span = planSpanOf(bar.key);
+    if (dated) data.drawDates(bar.key, a, b);
     data
-      ..drawDates(g.key, start, end)
-      ..write((s) => planUnit(s, g, start, end), drawn: true);
+      ..drawPin(bar.key, lane)
+      ..write((s) {
+        if (dated && span == null) {
+          s.addPlanSpan(bar.group, a, b, lane: _lane(lane));
+          return;
+        }
+        if (dated) s.updatePlanSpan(span!, a, b);
+        s.pinLane(bar.key, lane);
+      }, drawn: true);
+    _landed(bar.key, a, b);
   }
 
-  /// A work bar dropped on [lane]: drawn at once where the document will
-  /// put it.
-  void pinLane(String key, int lane) => data
-    ..drawPin(key, lane)
-    ..write((s) => s.pinLane(key, lane), drawn: true);
+  /// [lane] for a new stretch; null (its own place) past the lanes.
+  int? _lane(int lane) => lane < (data.lanes?.lanes ?? 0) ? lane : null;
+
+  void _landed(String key, DateTime a, DateTime b) => _done(
+    data.lanes?.overflow.contains(key) ?? false
+        ? S.movedOver.t
+        : S.movedTo.f({'d': daysText(a, startOfDay(b))}),
+  );
+
+  /// A bar with no stretch given dates by its end: the card's plan.
+  void plan(PartGroup g, DateTime start, DateTime end) {
+    final (a, b) = wholeDays(start, end);
+    data
+      ..drawDates(g.key, a, b)
+      ..write((s) => planUnit(s, g, start, end), drawn: true);
+    _landed(g.key, a, b);
+  }
+
+  /// Empty days of a lane: asks which card they are for.
+  Future<void> planInto(int lane, DateTime start, DateTime end) async {
+    final now = data.clock();
+    final g = await pickCard(
+      context,
+      title: S.workOn.f({'d': daysText(startOfDay(start), startOfDay(end))}),
+      groups: data.visible(now),
+      now: now,
+    );
+    if (g == null || !context.mounted) return;
+    addSpan(g, start, end, lane: _lane(lane));
+    _done(S.placedOn.f({'d': daysText(startOfDay(start), startOfDay(end))}));
+  }
 
   /// Every bar placed by the lanes' own rule again.
   void clearPins() => data.write((s) => s.clearLanePins());

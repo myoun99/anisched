@@ -38,6 +38,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test/support/app_fonts.dart';
+import '../../test/support/hands.dart';
 import '../../test/support/navigate.dart';
 import '../../test/support/sample_catalogue.dart';
 import '../../test/support/store_reads.dart';
@@ -164,7 +165,7 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.timeline,
     (t, size) async {
       await putOnTimer(t);
-      await t.longPress(byKeyPrefix('tl-label-').first);
+      await pickRow(t, byKeyPrefix('tl-label-').first);
       await t.pump();
     },
   ),
@@ -275,6 +276,28 @@ final scenarios = <String, (AppView, Scenario)>{
     },
   ),
   'strip-folded': (AppView.work, (t, size) => openBar(t)),
+  // A bar of the work chart held and carried a day on, a lane down.
+  'bar-carried': (
+    AppView.work,
+    (t, size) async {
+      final bar = find.byKey(const Key('bar-move')).hitTestable().first;
+      final g = await t.startGesture(t.getCenter(bar));
+      await t.pump(const Duration(milliseconds: 400));
+      await g.moveBy(const Offset(40, 46));
+      await t.pump();
+    },
+  ),
+  // A bar of the schedule pressed: its card, its ends' circles.
+  'schedule-card': (
+    AppView.timeline,
+    (t, size) async {
+      final store = t.widget<AppShell>(find.byType(AppShell)).store!;
+      final g = store.partGroups().firstWhere((g) => g.dueAt != null);
+      store.addPlanSpan(g.key, DateTime(2026, 11, 25), DateTime(2026, 11, 27));
+      await t.tap(find.byKey(const Key('bar-tap')).hitTestable().first);
+      await t.pump();
+    },
+  ),
   // The 「보기」 window: the schedule's, the work chart's.
   'view-schedule': (
     AppView.timeline,
@@ -321,7 +344,7 @@ final scenarios = <String, (AppView, Scenario)>{
       // The fourth line (a work with a colour) where that many show.
       final lines = byKeyPrefix('line-').hitTestable();
       final n = lines.evaluate().length;
-      await t.longPress(lines.at(n > 3 ? 3 : n - 1));
+      await pickRow(t, lines.at(n > 3 ? 3 : n - 1));
       await t.pump();
     },
   ),
@@ -459,7 +482,7 @@ final scenarios = <String, (AppView, Scenario)>{
       final lines = byKeyPrefix('line-');
       await t.tap(lines.at(1));
       await t.pump();
-      await t.longPress(lines.at(0));
+      await pickRow(t, lines.at(0));
       await t.pump();
     },
   ),
@@ -617,9 +640,9 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.list,
     (t, size) async {
       final lines = byKeyPrefix('line-');
-      await t.longPress(lines.at(0));
+      await pickRow(t, lines.at(0));
       await t.pump();
-      await t.longPress(lines.at(1));
+      await pickRow(t, lines.at(1));
       await t.pump();
     },
   ),
@@ -627,7 +650,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'delete-confirm': (
     AppView.list,
     (t, size) async {
-      await t.longPress(byKeyPrefix('line-').at(1));
+      await pickRow(t, byKeyPrefix('line-').at(1));
       await t.pump();
       if (find.byKey(const Key('pick-delete')).evaluate().isEmpty) {
         await t.tap(find.byKey(const Key('pick-more')));
@@ -665,7 +688,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'bundle-edit': (
     AppView.list,
     (t, size) async {
-      await t.longPress(byKeyPrefix('line-').at(1));
+      await pickRow(t, byKeyPrefix('line-').at(1));
       await t.pump();
       if (find.byKey(const Key('pick-edit')).evaluate().isEmpty) {
         await t.tap(find.byKey(const Key('pick-more')));

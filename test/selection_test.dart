@@ -8,6 +8,7 @@ import 'package:anisched/src/ui/fold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -59,7 +60,7 @@ void main() {
     );
     // Nothing picked: the actions are not shown.
     expect(find.byKey(const Key('picked-count')), findsNothing);
-    await t.longPress(find.byKey(Key('line-${g.key}')));
+    await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
     expect(picked('${g.total}건'), findsOneWidget);
 

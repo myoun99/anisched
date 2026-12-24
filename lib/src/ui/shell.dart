@@ -364,9 +364,9 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// The card opened on the work chart, in the frame's place for it.
+  /// The card opened on a chart, in the frame's place for it.
   Widget? _card(DateTime now, {required bool beside}) {
-    if (_view != AppView.work) return null;
+    if (!_view.isChart) return null;
     final open = _data.opened;
     final g = _data.visible(now).where((g) => g.key == open.value).firstOrNull;
     if (g == null) return null;
@@ -474,7 +474,6 @@ class _AppShellState extends State<AppShell> {
         days: _data.days,
         selection: _data.selection,
         onSchedule: _do.when(_do.schedule),
-        details: (g) => wiring.details(g, client: true),
         events: _data.events,
         cardEvents: _data.cardEvents,
         onNewEvent: _do.when(_do.newEvent),
@@ -492,7 +491,8 @@ class _AppShellState extends State<AppShell> {
         days: _data.days,
         onRulerPress: _do.when(_do.newRulerEvent),
         onRulerEvent: _do.when(_do.editEvent),
-        onPin: _do.when(_do.pinLane),
+        onMove: _do.when(_do.moveBar),
+        onEmpty: _do.when((lane, a, b) => unawaited(_do.planInto(lane, a, b))),
         onPlan: _do.when(_do.plan),
         onDropCard: _do.when(
           (g, lane, a, b) => _do.addSpan(g, a, b, lane: lane),

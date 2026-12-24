@@ -1,8 +1,11 @@
 import 'package:anisched/src/ui/fit_text.dart';
 import 'package:anisched/src/ui/views/chart.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/hands.dart';
 
 /// A bar of [days] days from the 21st in a 10-day window [width] wide,
 /// the bar starting at the 2nd day.
@@ -11,6 +14,8 @@ Future<void> pumpBar(
   required int days,
   double width = 500,
   bool ends = true,
+  bool picked = true,
+  void Function(DateTime, DateTime, int?)? onMoved,
   void Function(DateTime, DateTime)? onDates,
 }) => t.pumpWidget(
   MaterialApp(
@@ -25,6 +30,8 @@ Future<void> pumpBar(
           color: Colors.blue,
           label: 'A long label that never fits in a short bar',
           onDates: ends ? (onDates ?? (a, b) {}) : null,
+          onMoved: onMoved,
+          picked: picked,
         ),
       ),
     ),
@@ -32,106 +39,92 @@ Future<void> pumpBar(
 );
 
 void main() {
-  testWidgets('a fixed bar has no grips; its label gets the whole bar', (
+  testWidgets('words are cut from the right when tight, never squeezed', (
     t,
   ) async {
-    for (final days in [1, 3, 8]) {
-      await pumpBar(t, days: days, ends: false);
-      expect(find.byType(BarGrip), findsNothing);
-      expect(t.getSize(find.byType(FitText)).width, days * 50.0);
-      // Cut from the right when tight, never squeezed (관제 2026-12-02).
-      expect(t.widget<FitText>(find.byType(FitText)).condense, isFalse);
-    }
+    await pumpBar(t, days: 3, ends: false);
+    expect(find.byType(BarEnd), findsNothing, reason: 'fixed');
+    expect(t.widget<FitText>(find.byType(FitText)).condense, isFalse);
   });
 
-  // Anicel's run edges (유저 2026-11-28): the start grip is the lower half
-  // of the bar's left end, the end grip the upper half of its right end,
-  // both always inside the bar; the label runs end to end between them.
-  testWidgets('the grips are corners inside the bar; the label is the bar', (
-    t,
-  ) async {
+  // 유저 2026-12-24: the handles over the bars' words, and a swipe that
+  // moved a bar. Only a picked bar has its ends out, half past it.
+  testWidgets('a picked bar has a circle on each end, half out of it, clear '
+      'of its words; one not picked has none', (t) async {
     for (final days in [1, 2, 8]) {
       await pumpBar(t, days: days);
       final bar = t.getRect(find.byKey(const Key('bar-face')));
-      final start = t.getRect(find.byKey(const Key('bar-start')));
-      final end = t.getRect(find.byKey(const Key('bar-end')));
-      expect(start.width, 16);
-      expect(start.height, closeTo(bar.height / 3, 0.01));
-      expect(end.height, closeTo(bar.height / 3, 0.01));
-      expect(start.left, bar.left);
-      expect(start.bottom, bar.bottom);
-      expect(start.center.dy, greaterThan(bar.center.dy));
-      expect(end.right, bar.right);
-      expect(end.top, bar.top);
-      expect(end.center.dy, lessThan(bar.center.dy));
-      final label = t.getRect(find.byType(FitText));
-      expect(label.width, closeTo(bar.width, 0.01));
-      // The label keeps to the middle third: no grip over it.
-      expect(label.top, greaterThanOrEqualTo(end.bottom - 0.01));
-      expect(label.bottom, lessThanOrEqualTo(start.top + 0.01));
+      Rect circle(String key) => t.getRect(
+        find.descendant(
+          of: find.byKey(Key(key)),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(circle('bar-start').center.dx, closeTo(bar.left, 0.6));
+      expect(circle('bar-end').center.dx, closeTo(bar.right, 0.6));
+      expect(circle('bar-end').center.dy, closeTo(bar.center.dy, 0.6));
+      // Each has a thumb's room, and leaves the bar's middle to hold.
+      final (a, b) = (
+        t.getRect(find.byKey(const Key('bar-start'))),
+        t.getRect(find.byKey(const Key('bar-end'))),
+      );
+      expect(a.width, greaterThanOrEqualTo(26));
+      expect(b.left - a.right, greaterThan(bar.width / 4));
     }
+    await pumpBar(t, days: 3, picked: false);
+    expect(find.byType(BarEnd), findsNothing);
   });
 
-  // The move grip (유저 2026-11-29): the row grip's mark at the top left;
-  // dragging it moves both ends, the length kept.
-  testWidgets('the top-left grip moves the whole bar', (t) async {
-    DateTime? start;
-    DateTime? end;
+  testWidgets('a mouse on a bar brings its ends out', (t) async {
+    await pumpBar(t, days: 3, picked: false);
+    await showEnds(t, find.byType(ChartBar));
+    expect(find.byType(BarEnd), findsNWidgets(2));
+  });
+
+  testWidgets('held and carried, the whole bar moves, its length kept', (
+    t,
+  ) async {
+    (DateTime, DateTime)? to;
+    await pumpBar(t, days: 3, onMoved: (a, b, _) => to = (a, b));
+    await carry(t, find.byKey(const Key('bar-face')), const Offset(100, 0));
+    await t.pump();
+    expect((to!.$1.day, to!.$2.day), (23, 25));
+  });
+
+  testWidgets('a swipe over a picked bar moves nothing; a mouse carries at '
+      'once', (t) async {
+    var moved = 0;
     await pumpBar(
       t,
       days: 3,
-      onDates: (a, b) {
-        start = a;
-        end = b;
-      },
+      onDates: (a, b) => moved++,
+      onMoved: (a, b, _) => moved++,
     );
-    final bar = t.getRect(find.byKey(const Key('bar-face')));
-    final move = t.getRect(find.byKey(const Key('bar-move')));
-    expect(move.topLeft, bar.topLeft);
-    expect(move.height, closeTo(bar.height / 3, 0.01));
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('bar-move')),
-        matching: find.byIcon(Icons.drag_indicator),
-      ),
-      findsOneWidget,
-    );
-    await t.drag(find.byKey(const Key('bar-move')), const Offset(100, 0));
+    final face = find.byKey(const Key('bar-face'));
+    await t.drag(face, const Offset(100, 0));
     await t.pump();
-    expect((start!.day, end!.day), (23, 25));
+    expect(moved, 0);
+    await t.drag(face, const Offset(100, 0), kind: PointerDeviceKind.mouse);
+    await t.pump();
+    expect(moved, 1);
   });
 
-  testWidgets('zoomed out, a short bar keeps both grips inside it', (t) async {
-    // 20 a day: a one-day bar is 20, short of two grips side by side.
-    await pumpBar(t, days: 1, width: 200);
-    final bar = t.getRect(find.byKey(const Key('bar-face')));
-    expect(bar.width, 20);
-    for (var g = 0; g < 2; g++) {
-      final r = t.getRect(find.byType(BarGrip).at(g));
-      expect(r.left, greaterThanOrEqualTo(bar.left - 0.01));
-      expect(r.right, lessThanOrEqualTo(bar.right + 0.01));
-      expect(r.top, greaterThanOrEqualTo(bar.top - 0.01));
-      expect(r.bottom, lessThanOrEqualTo(bar.bottom + 0.01));
-    }
-    // Diagonal: the start in the bottom row, the end in the top row.
-    expect(
-      t.getRect(find.byKey(const Key('bar-start'))).top,
-      greaterThanOrEqualTo(t.getRect(find.byKey(const Key('bar-end'))).bottom),
-    );
-    // Narrower than a grip: the grips take the bar's width, still inside.
-    await pumpBar(t, days: 1, width: 100);
-    expect(t.getSize(find.byType(BarGrip).first).width, 10);
-    expect(find.byKey(const Key('bar-end')).hitTestable(), findsOneWidget);
-    expect(find.byKey(const Key('bar-start')).hitTestable(), findsOneWidget);
+  testWidgets('held and let go in place, nothing is told', (t) async {
+    var moved = 0;
+    await pumpBar(t, days: 3, onMoved: (a, b, _) => moved++);
+    final g = await hold(t, t.getCenter(find.byKey(const Key('bar-face'))));
+    await g.up();
+    await t.pump();
+    expect(moved, 0);
   });
 
   testWidgets('a bar narrower than 8 hides its label', (t) async {
     await pumpBar(t, days: 1, width: 70);
-    expect(find.byType(BarGrip), findsNWidgets(2));
+    expect(find.byType(BarEnd), findsNWidgets(2));
     expect(find.byType(FitText), findsNothing);
   });
 
-  testWidgets('dragging a grip moves that end', (t) async {
+  testWidgets('dragging a circle moves that end', (t) async {
     DateTime? end;
     await pumpBar(t, days: 3, onDates: (a, b) => end = b);
     await t.drag(find.byKey(const Key('bar-end')), const Offset(100, 0));
@@ -139,17 +132,10 @@ void main() {
     expect((end!.month, end!.day), (11, 25));
   });
 
-  testWidgets('a bar fills its row but for a hair', (t) async {
-    await pumpBar(t, days: 3);
-    final h = t.getSize(find.byKey(const Key('bar-face'))).height;
-    expect(h, greaterThanOrEqualTo(ChartBoard.rowExtent - 4));
-    expect(h, lessThan(ChartBoard.rowExtent), reason: 'the row shows a hair');
-  });
-
   // A bar shorter than its length's words says them beside it, whole
   // (유저 2026-11-30): not squeezed into the bar's own width.
   testWidgets('a short bar says its whole length on its right', (t) async {
-    await pumpBar(t, days: 2, width: 100);
+    await pumpBar(t, days: 2, width: 100, picked: false);
     final length = find.byKey(const Key('bar-length'));
     final face = t.getRect(find.byKey(const Key('bar-face')));
     expect(face.width, 20);

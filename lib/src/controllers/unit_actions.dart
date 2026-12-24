@@ -95,12 +95,16 @@ void planUnit(CatalogueStore store, PartGroup g, DateTime start, DateTime end) {
 int cutsLeft(PartGroup g) => g.inHand + g.waiting;
 
 /// The units with work left and no plan of it yet, soonest deadline first.
-List<PartGroup> unplanned(Iterable<PartGroup> groups) {
+List<PartGroup> unplanned(Iterable<PartGroup> groups) => soonestFirst([
+  for (final g in groups)
+    if (g.live && cutsLeft(g) > 0 && g.planSpans.isEmpty) g,
+]);
+
+/// [groups] by deadline, the ones with none last.
+List<PartGroup> soonestFirst(Iterable<PartGroup> groups) {
   final far = DateTime(9999);
-  return [
-    for (final g in groups)
-      if (g.live && cutsLeft(g) > 0 && g.planSpans.isEmpty) g,
-  ]..sort((a, b) => (a.dueAt ?? far).compareTo(b.dueAt ?? far));
+  return [...groups]
+    ..sort((a, b) => (a.dueAt ?? far).compareTo(b.dueAt ?? far));
 }
 
 /// Days a stretch for [g] runs: its cuts left at its stage's usual pace
@@ -111,6 +115,12 @@ int planDays(PartGroup g, double? perDay) {
   final n = (left / perDay).round();
   return n < 1 ? 1 : n;
 }
+
+/// The plan stretch a work bar draws ([PlanSpan.key]); null: its card's
+/// production dates.
+int? planSpanOf(String barKey) => barKey.startsWith('span:')
+    ? int.tryParse(barKey.substring('span:'.length))
+    : null;
 
 /// Where a stretch of [days] goes by itself: the last free one that ends
 /// by [due] and does not start before [today] (no deadline: the first

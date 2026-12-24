@@ -125,7 +125,6 @@ class PartLine extends StatelessWidget {
     this.signal,
     this.signals,
     this.picked = Picked.none,
-    this.onLongPress,
     this.onDue,
     this.client,
     this.alone = false,
@@ -166,9 +165,6 @@ class PartLine extends StatelessWidget {
   /// How much of the group is picked for an action (fill colour only).
   final Picked picked;
 
-  /// Picks or drops the whole group.
-  final VoidCallback? onLongPress;
-
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -186,7 +182,6 @@ class PartLine extends StatelessWidget {
       child: InkWell(
         key: Key('line-${b?.key ?? g.key}'),
         onTap: onTap,
-        onLongPress: onLongPress,
         hoverColor: c.hover,
         child: DecoratedBox(
           decoration: BoxDecoration(
