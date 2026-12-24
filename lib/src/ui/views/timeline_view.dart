@@ -174,7 +174,7 @@ class _TimelineViewState extends State<TimelineView>
     ),
   );
 
-  /// One board of [rows] over [window]: the running view's, or one
+  /// One board of [rows] at [place]: the running view's, or one
   /// month's in the month view (shrink-wrapped, not reordered).
   Widget _board(BuildContext context, ChartPlace place, List<_Row> rows) =>
       ChartBoard(
