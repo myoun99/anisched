@@ -63,7 +63,7 @@ for d in ['']+[l+'/' for l in L]:
     for f in glob.glob(out+d+'img/*.png'): os.remove(f)
 # the part of a wide picture that is being explained
 CROP={'bar-picked':(150,0,2560,900),'bar-move':(1100,0,2560,460),'bar-length':(150,0,1700,460),'empty-days':(1100,0,2560,460),
-  'add-recent':(560,0,1464,76),'add-roles':(0,0,1100,264),'add-dates':(0,0,800,168)}
+  'add-recent':(0,0,900,76),'add-roles':(0,0,1100,264),'add-dates':(0,0,800,168)}
 from PIL import ImageChops
 def clean(u,im):
     w=Image.new('RGBA',im.size,'white'); w.alpha_composite(im); im=w.convert('RGB')

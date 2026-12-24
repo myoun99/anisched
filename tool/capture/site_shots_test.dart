@@ -163,7 +163,7 @@ final scenes = <String, Scene>{
       'Today: today\'s work, what is overdue and what is due soon on one screen',
       '今日：今日の作業・過ぎた締切・もうすぐの締切を一画面に',
       '오늘: 오늘 할 일, 지난 마감, 곧 다가오는 마감을 한 화면에',
-      'Aujourd'hui : le travail du jour, les retards et les prochaines échéances',
+      "Aujourd'hui : le travail du jour, les retards et les prochaines échéances",
       '今天：今天的工作、已过期和即将到来的截止尽在一屏',
     ],
   ),
