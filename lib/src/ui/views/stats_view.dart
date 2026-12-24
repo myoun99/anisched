@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../frame.dart';
 import '../../core/size_class.dart';
 import '../../models/stats.dart';
 import '../../services/catalogue_reader.dart';
@@ -247,7 +248,12 @@ class _StatsViewState extends State<StatsView> {
                         child: LayoutBuilder(
                           builder: (context, box) => SingleChildScrollView(
                             controller: controller,
-                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+                            padding: EdgeInsets.fromLTRB(
+                              14,
+                              14,
+                              14,
+                              24 + PillArea.room(context),
+                            ),
                             child: _body(context, s, box.maxWidth - 28),
                           ),
                         ),

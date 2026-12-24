@@ -105,11 +105,11 @@ final shots = <String, List<GuideShot>>{
       prepare: timing,
       screen: 'overview',
       worded: {
-        for (final v in AppView.values)
+        for (final v in AppView.tabs)
           if (v != AppView.dashboard)
             'icon-tab-${v.name}': find.byKey(Key('view-tab-${v.name}')),
         'icon-file-menu': find.byKey(const Key('file-menu')),
-        'timer-bar': find.byKey(const Key('timer-bar')),
+        'timer-bar': find.byKey(const Key('timer-pill')),
       },
       plain: {
         'icon-tab-dashboard': find.byKey(const Key('view-tab-dashboard')),

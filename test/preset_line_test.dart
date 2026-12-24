@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -50,7 +51,7 @@ void main() {
     // Closed, the list's view shows the new name on its cards.
     await t.tapAt(const Offset(5, 5));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('view-tab-list')));
+    await goTo(t, AppView.list);
     await t.pump();
     expect(find.text('애니웍스 2'), findsWidgets);
   });

@@ -1,7 +1,10 @@
 import 'package:anisched/src/ui/app.dart';
+import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/navigate.dart';
 
 Future<void> pumpAt(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
@@ -10,14 +13,9 @@ Future<void> pumpAt(WidgetTester tester, Size size) async {
   await tester.pumpWidget(const AnischedApp());
 }
 
-AppView currentView(WidgetTester tester) =>
-    AppView.values[tester
-        .widget<IndexedStack>(find.byType(IndexedStack))
-        .index!];
-
 void main() {
-  // One place on every screen: the view switcher along the bottom, the
-  // same bar as a phone's, held either way, on a tablet and a desktop.
+  // The ratio alone decides (유저 2026-11-29: no layout of a device's
+  // own): along the bottom standing, down the left lying.
   for (final size in const [
     Size(412, 915),
     Size(915, 412),
@@ -25,33 +23,54 @@ void main() {
     Size(1280, 800),
     Size(1920, 1080),
   ]) {
-    testWidgets('the view switcher sits at the bottom at $size', (t) async {
+    testWidgets('the tabs stand on their edge at $size', (t) async {
       await pumpAt(t, size);
       final bar = t.getRect(find.byKey(const Key('view-switch')));
-      expect(bar.bottom, greaterThan(size.height - 60));
-      expect(bar.width, greaterThan(size.width - 40), reason: 'full width');
+      expect(
+        bar,
+        size.width > size.height
+            ? Rect.fromLTWH(0, 0, bar.width, size.height)
+            : Rect.fromLTWH(
+                0,
+                size.height - AppFrame.tabRow,
+                size.width,
+                AppFrame.tabRow,
+              ),
+      );
       expect(t.takeException(), isNull);
     });
   }
 
-  testWidgets('tapping a view button switches the view', (t) async {
+  testWidgets('every screen can be reached and left', (t) async {
     await pumpAt(t, const Size(1280, 800));
     // The app opens on the dashboard (유저 2026-11-28).
-    expect(currentView(t), AppView.dashboard);
+    expect(viewShown(t), AppView.dashboard);
     for (final v in AppView.values.reversed) {
-      await t.tap(find.byKey(Key('view-tab-${v.name}')));
-      await t.pump();
-      expect(currentView(t), v);
+      await goTo(t, v);
+      expect(viewShown(t), v);
     }
+  });
+
+  testWidgets('the settings go back where they were opened; the schedule '
+      'keeps its shape', (t) async {
+    await pumpAt(t, const Size(412, 915));
+    await goTo(t, AppView.list);
+    await goTo(t, AppView.settings);
+    await t.tap(find.byKey(const Key('head-back')));
+    await t.pump();
+    expect(viewShown(t), AppView.list);
+    await goTo(t, AppView.stats);
+    await t.tap(find.byKey(const Key('view-tab-timeline')));
+    await t.pump();
+    expect(viewShown(t), AppView.list, reason: 'left as the list');
   });
 
   testWidgets('the chosen view survives a rotation', (t) async {
     await pumpAt(t, const Size(1280, 800));
-    await t.tap(find.byKey(const Key('view-tab-timeline')));
-    await t.pump();
+    await goTo(t, AppView.timeline);
     t.view.physicalSize = const Size(412, 915);
     await t.pump();
     expect(find.byKey(const Key('view-switch')), findsOneWidget);
-    expect(currentView(t), AppView.timeline);
+    expect(viewShown(t), AppView.timeline);
   });
 }

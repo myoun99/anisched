@@ -1,4 +1,5 @@
 import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
@@ -11,52 +12,18 @@ import 'support/sample_catalogue.dart';
 final now = DateTime(2026, 11, 27, 14);
 
 void main() {
-  // Tab names (유저 2026-11-29): 스케줄 · 작업 예정, one word each with the
-  // dates they show (the details' heads, the toolbar's basis).
-  testWidgets('a phone: 「작업 예정표」 wraps to two lines, not cut', (t) async {
-    t.view.physicalSize = const Size(390, 844);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    final store = sampleCatalogue(now);
-    await t.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: AppShell(
-          reader: SyncCatalogueReader(store),
-          store: store,
-          clock: () => now,
-        ),
-      ),
-    );
-    await t.pump();
-    final tabs = find.byKey(const Key('view-switch'));
-    for (final w in ['작업', '예정표']) {
-      expect(
-        find.descendant(of: tabs, matching: find.text(w)),
-        findsOneWidget,
-        reason: w,
-      );
-    }
-    expect(t.takeException(), isNull);
-  });
-
-  test('the schedule and plan tabs, in every language', () {
+  test('the tabs, in every language', () {
     addTearDown(() => appLang.value = Lang.ko);
     const want = {
-      Lang.ko: ('스케줄표', '작업 예정표', '스케줄', '작업 예정'),
-      Lang.ja: ('スケジュール表', '作業予定表', 'スケジュール', '作業予定'),
-      Lang.en: ('Schedule chart', 'Plan chart', 'Schedule', 'My plan'),
-      Lang.fr: ('Tableau planning', 'Tableau plan', 'Planning', 'Mon plan'),
-      Lang.zhHans: ('日程表', '工作计划表', '日程', '工作计划'),
+      Lang.ko: ['오늘', '스케줄', '등록', '작업 예정', '통계'],
+      Lang.ja: ['今日', 'スケジュール', '登録', '作業予定', '統計'],
+      Lang.en: ['Today', 'Schedule', 'Add', 'My plan', 'Stats'],
+      Lang.fr: ["Aujourd'hui", 'Planning', 'Ajouter', 'Mon plan', 'Stats'],
+      Lang.zhHans: ['今天', '日程', '登记', '工作计划', '统计'],
     };
-    for (final MapEntry(key: lang, value: (tabA, tabB, schedule, plan))
-        in want.entries) {
+    for (final MapEntry(key: lang, value: words) in want.entries) {
       appLang.value = lang;
-      expect(AppView.timeline.label, tabA, reason: lang.name);
-      expect(AppView.work.label, tabB, reason: lang.name);
-      // The details' rows keep their own, shorter words.
-      expect(S.plannedDates.t, schedule);
-      expect(S.myPlan.t, plan);
+      expect([for (final v in AppView.tabs) v.label], words);
     }
   });
 
@@ -66,10 +33,8 @@ void main() {
     Size(800, 1280),
     Size(1280, 800),
   ]) {
-    testWidgets('the pick bar: none before picking; then right over the '
-        'timer, ✕ at the right margin; the top bar keeps no tools ($size)', (
-      t,
-    ) async {
+    testWidgets('the pick bar: none before picking; then along the foot, '
+        '✕ at the right margin; the timer over it ($size)', (t) async {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -91,28 +56,14 @@ void main() {
       );
       await t.pump();
       final bar = t.getRect(find.byKey(const Key('pick-bar')));
-      final timer = t.getRect(find.byKey(const Key('timer-bar')));
-      expect(bar.bottom, moreOrLessEquals(timer.top, epsilon: 1));
+      final lying = size.width > size.height;
+      expect(bar.bottom, lying ? size.height : size.height - AppFrame.tabRow);
+      final pill = t.getRect(find.byKey(const Key('timer-pill')));
+      expect(pill.bottom, lessThan(bar.top));
       // The bar's side padding is 14: ✕ sits against it.
       expect(
         t.getTopRight(find.byKey(const Key('pick-clear'))).dx,
         size.width - 14,
-      );
-      // The top bar: the app's name, whole, and no pick tools.
-      final top = t.getRect(find.byKey(const Key('app-name')));
-      for (final k in ['pick-clear', 'picked-count']) {
-        expect(
-          t.getRect(find.byKey(Key(k))).top,
-          greaterThan(top.bottom),
-          reason: k,
-        );
-      }
-      final name = t.widget<Text>(find.byKey(const Key('app-name')));
-      expect(name.data, 'Anisched');
-      expect(
-        t.getSize(find.byKey(const Key('app-name'))).width,
-        greaterThan(15 * 8 * 0.9),
-        reason: 'not squeezed',
       );
     });
   }
@@ -150,22 +101,6 @@ void main() {
       // Its side padding is 12: the last control ends against it.
       expect(right, closeTo(size.width - 12, 0.5));
       expect(left, greaterThan(size.width / 2), reason: 'not on the left');
-      // The charts say what they are drawn by, on the left.
-      final basis = switch (view) {
-        AppView.timeline => '스케줄',
-        AppView.work => '작업 예정',
-        _ => null,
-      };
-      final label = find.byKey(const Key('toolbar-basis'));
-      if (basis == null) {
-        expect(label, findsNothing);
-      } else {
-        expect(
-          find.descendant(of: label, matching: find.text(basis)),
-          findsOneWidget,
-        );
-        expect(t.getTopLeft(label).dx, lessThan(size.width / 4));
-      }
     });
   }
 

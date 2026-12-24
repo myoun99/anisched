@@ -70,11 +70,26 @@ Lang resolveLang(LanguageChoice choice, Iterable<Locale> device) =>
 /// `{name}` marks a value filled in by [f].
 enum S {
   // Views.
-  viewDashboard('Dashboard', 'ダッシュボード', '대시보드', 'Tableau de bord', '仪表板'),
   viewList('List', 'リスト', '목록', 'Liste', '列表'),
   viewRegister('Add', '登録', '등록', 'Ajouter', '登记'),
   viewSettings('Settings', '設定', '설정', 'Réglages', '设置'),
   viewStats('Stats', '統計', '통계', 'Stats', '统计'),
+
+  // The frame: the menu, the schedule's two shapes, the timer's window.
+  menu('Menu', 'メニュー', '메뉴', 'Menu', '菜单'),
+  close('Close', '閉じる', '닫기', 'Fermer', '关闭'),
+  back('Back', '戻る', '뒤로', 'Retour', '返回'),
+  pickSeveral('Pick several', '複数選択', '여러 개 고르기', 'Choisir plusieurs', '多选'),
+  archiveBox('Archive', '保管箱', '보관함', 'Archives', '归档箱'),
+  shapeBars('Bars', 'バー', '막대', 'Barres', '条形'),
+  timer('Timer', 'タイマー', '타이머', 'Minuteur', '计时器'),
+  timerStart('Start', '開始', '시작', 'Démarrer', '开始'),
+  timerPause('Pause', '一時停止', '멈추기', 'Pause', '暂停'),
+  pickCut('Pick a cut', 'カットを選ぶ', '컷 고르기', 'Choisir un cut', '选择 cut'),
+  otherCuts('Other cuts', '他のカット', '다른 컷 고르기', 'Autres cuts', '其他 cut'),
+  findCut('Find a cut', 'カットを探す', '컷 찾기', 'Chercher un cut', '查找 cut'),
+  fixRecord('Fix time', '記録を直す', '기록 고치기', 'Corriger', '修改记录'),
+  undoDone('Not done', '完了を取消', '완료 취소', 'Rouvrir', '取消完成'),
 
   // Task status.
   stReceived('Received', '受取', '받음', 'Reçu', '已收到'),
@@ -307,16 +322,13 @@ enum S {
   progress('Progress', '進捗', '진행', 'Avancement', '进度'),
   due('Due', '締切', '마감', 'Échéance', '截止'),
   // The production's dates and the user's own guess at their work: the
-  // details' two date pills, the register's per-stage dates and what a
-  // chart is drawn by (its toolbar's left).
+  // details' two date pills, the register's per-stage dates and the tabs.
   // One word each for a tab and the dates it shows (유저 2026-11-29):
   // the production schedule, and the user's own plan of work.
   plannedDates('Schedule', 'スケジュール', '스케줄', 'Planning', '日程'),
   myPlan('My plan', '作業予定', '작업 예정', 'Mon plan', '工作计划'),
   // The two chart tabs' names (유저 2026-11-30): 「표」 tells them from
   // the details' rows above.
-  tabSchedule('Schedule chart', 'スケジュール表', '스케줄표', 'Tableau planning', '日程表'),
-  tabPlan('Plan chart', '作業予定表', '작업 예정표', 'Tableau plan', '工作计划表'),
   slack('Slack', '余裕', '여유', 'Marge', '余量'),
   perDay('Per day', '1日', '하루', 'Par jour', '每天'),
   memo('Memo', 'メモ', '메모', 'Note', '备注'),
@@ -641,13 +653,6 @@ enum S {
     '左右拖动缩放',
   ),
 
-  backToWork(
-    'Back to in progress',
-    '作業中に戻す',
-    '작업중으로 되돌리기',
-    'Revenir à en cours',
-    '退回进行中',
-  ),
   editTime('Recorded time', '記録時間', '기록한 시간', 'Temps relevé', '记录时间'),
   timeOverlap(
     'Overlaps another stretch',

@@ -43,8 +43,6 @@ void main() {
           await t.pump();
           // Every view's tools sit in one toolbar row (유저 2026-11-29).
           expect(find.byType(ViewToolbar), findsOneWidget);
-          // The tools themselves (the chart's basis label on the left is
-          // words by design, 유저 2026-11-28).
           final bar = find.byKey(const Key('view-toolbar'));
           expect(bar, findsOneWidget);
           // One word by design: the work tab's card tray, which the user

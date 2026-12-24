@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../frame.dart';
 import '../../core/size_class.dart';
 import '../../models/dashboard.dart';
 import '../../models/progress.dart';
@@ -121,7 +122,12 @@ class _DashboardViewState extends State<DashboardView> {
         builder: (context, box) {
           return ListView(
             key: const Key('dashboard'),
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              12 + PillArea.room(context),
+            ),
             children: [
               _tiles(context, d),
               const SizedBox(height: 10),

@@ -128,7 +128,12 @@ class PartLine extends StatelessWidget {
     this.onLongPress,
     this.onDue,
     this.client,
+    this.alone = false,
   });
+
+  /// A card's head, not a line among others: no client's column kept (its
+  /// details name it), so the card's own name has the room.
+  final bool alone;
 
   /// The work's client, shown as a chip just left of the deadline.
   final ClientTag? client;
@@ -212,7 +217,7 @@ class PartLine extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   SizedBox(
-                    width: cols.client,
+                    width: alone ? 0 : cols.client,
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: client == null
@@ -981,6 +986,7 @@ extension on PartDetails {
       spacing: 10,
       children: [
         Expanded(
+          flex: 2,
           child: Text.rich(
             TextSpan(
               children: [
@@ -1039,7 +1045,9 @@ extension on PartDetails {
             label: Text(allWaiting ? S.unhold.t : S.hold.t),
           ),
         if (client case final tag?)
-          ColorChip.of(tag, key: Key('details-client-${g.key}')),
+          Flexible(
+            child: ColorChip.of(tag, key: Key('details-client-${g.key}')),
+          ),
       ],
     );
   }

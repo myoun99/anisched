@@ -7,11 +7,14 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/document_files.dart';
 import 'package:anisched/src/services/document_session.dart';
 import 'package:anisched/src/ui/document_menu.dart';
+import 'package:anisched/src/ui/main_menu.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_session.dart';
 
 void main() {
   saveAsTests();
@@ -49,13 +52,12 @@ void main() {
       ),
     );
     await t.pump();
-    expect(find.text('무제'), findsOneWidget);
-
     await t.tap(find.byKey(const Key('file-menu')));
     await t.pumpAndSettle();
+    expect(find.text('무제'), findsOneWidget, reason: 'the menu names it');
     expect(find.byKey(const Key('file-save-as')), findsOneWidget);
     expect(find.byKey(const Key('file-open')), findsOneWidget);
-    await t.tapAt(const Offset(5, 700));
+    await t.tapAt(const Offset(1270, 700));
     await t.pumpAndSettle();
 
     final target = '${tmp.path}/cloud/일정';
@@ -68,6 +70,8 @@ void main() {
     await t.pump();
     expect(session.document?.location, '$target.anisched');
     expect(File('$target.anisched').existsSync(), isTrue);
+    await t.tap(find.byKey(const Key('file-menu')));
+    await t.pumpAndSettle();
     expect(find.text('일정'), findsOneWidget);
   });
 
@@ -90,10 +94,12 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: DocumentMenu(
-              session: session,
-              picker: const PathPromptPicker(),
-              browser: browser,
+            body: _MenuButton(
+              DocumentMenu(
+                session: session,
+                picker: const PathPromptPicker(),
+                browser: browser,
+              ),
             ),
           ),
         ),
@@ -106,6 +112,20 @@ void main() {
       expect(find.text('열기'), browser ? findsNothing : findsOneWidget);
     });
   }
+}
+
+/// The head's menu button on its own.
+class _MenuButton extends StatelessWidget {
+  const _MenuButton(this.file);
+
+  final DocumentMenu file;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    key: const Key('file-menu'),
+    onPressed: () => showMainMenu(context, file: file, places: const []),
+    child: const Text('☰'),
+  );
 }
 
 /// Remembers the name Save As was asked for.
@@ -228,6 +248,9 @@ class _FakeSession implements DocumentSessionBase {
   }
 
   @override
+  Stream<DocumentChange> get changes => const Stream.empty();
+
+  @override
   Object? get lastSaveError => null;
 
   @override
@@ -252,7 +275,9 @@ Future<void> _pumpMenu(
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: DocumentMenu(session: session, picker: picker, browser: false),
+          child: _MenuButton(
+            DocumentMenu(session: session, picker: picker, browser: false),
+          ),
         ),
       ),
     ),
@@ -260,9 +285,6 @@ Future<void> _pumpMenu(
   await t.tap(find.byKey(const Key('file-menu')));
   await t.pumpAndSettle();
 }
-
-bool _enabled(WidgetTester t, String key) =>
-    t.widget<MenuItemButton>(find.byKey(Key(key))).onPressed != null;
 
 void fileMenuTests() {
   // Anicel's file menu (유저 2026-11-29): 새로 · 열기 · 저장 · 다른 이름으로
@@ -274,10 +296,9 @@ void fileMenuTests() {
     await _pumpMenu(t, clean);
     for (final k in ['file-new', 'file-open', 'file-save', 'file-save-as']) {
       expect(find.byKey(Key(k)), findsOneWidget, reason: k);
-      expect(_enabled(t, k), isTrue, reason: k);
     }
-    // Each line shows its key.
-    expect(find.text('Ctrl+S'), findsOneWidget);
+    // Each says its key, resting on it.
+    expect(find.byTooltip('저장  Ctrl+S'), findsOneWidget);
     await t.tap(find.byKey(const Key('file-save')));
     await t.pumpAndSettle();
     expect(clean.saves, 1, reason: 'one write with nothing changed');
@@ -294,7 +315,7 @@ void fileMenuTests() {
     expect(untitled.saves, 0);
   });
 
-  testWidgets('recent files: no line with none; their names one step in', (
+  testWidgets('recent files: no line with none; their names right there', (
     t,
   ) async {
     await _pumpMenu(t, _FakeSession(document: _ref('일정')));
@@ -313,10 +334,6 @@ void fileMenuTests() {
     expect(find.byKey(const Key('file-recent')), findsOneWidget);
     // Opening the menu asks once per row shown whether it still reaches.
     expect(session.asked, [_ref('10월 정산').location, _ref('MV 콘티').location]);
-    // Not on the first step: one step in.
-    expect(find.text('10월 정산'), findsNothing);
-    await t.tap(find.byKey(const Key('file-recent')));
-    await t.pumpAndSettle();
     expect(find.text('10월 정산'), findsOneWidget);
     expect(find.text('MV 콘티'), findsOneWidget);
     // The open document is not among them; no extension shown.
@@ -341,8 +358,6 @@ void fileMenuTests() {
       ],
     );
     await _pumpMenu(t, session, picker: picker);
-    await t.tap(find.byKey(const Key('file-recent')));
-    await t.pumpAndSettle();
     final gone = find.byKey(const Key('file-recent-0'));
     expect(
       find.descendant(of: gone, matching: find.byIcon(Icons.link_off)),
@@ -405,5 +420,44 @@ void fileMenuTests() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pumpAndSettle();
     expect(find.byKey(const Key('name-input')), findsOneWidget);
+  });
+
+  // 유저 2026-12-24: 「저장버튼이 보여야 직관적」.
+  testWidgets('the head\'s 저장: a dot while something waits; it saves; red '
+      'with the error\'s window when it could not', (t) async {
+    final session = FakeSession.named('일정', dirty: true);
+    Future<void> pump() => t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SaveButton(
+            key: UniqueKey(),
+            menu: DocumentMenu(
+              session: session,
+              picker: const PathPromptPicker(),
+              browser: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await pump();
+    final button = find.byKey(const Key('save'));
+    final dot = find.byKey(const Key('head-dot'));
+    expect(dot, findsOneWidget);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(session.saves, 1);
+    expect(find.text('저장함'), findsOneWidget);
+    session.dirty = false;
+    await pump();
+    expect(dot, findsNothing, reason: 'all saved');
+    session.lastSaveError = const FileSystemException('gone');
+    await pump();
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('doc-trouble')), findsOneWidget);
+    expect(session.saves, 1);
   });
 }

@@ -42,7 +42,7 @@ String textIn(WidgetTester t, String key) => t
     .join(' ');
 
 void main() {
-  testWidgets('the dashboard is the first tab, an icon', (t) async {
+  testWidgets('today is the first tab, its icon over its word', (t) async {
     await pumpDash(t, const Size(390, 844));
     final tabs = find.byWidgetPredicate(
       (w) =>
@@ -54,10 +54,11 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('view-tab-dashboard')),
-        matching: find.byIcon(Icons.dashboard_outlined),
+        matching: find.byIcon(AppView.dashboard.icon),
       ),
       findsOneWidget,
     );
+    expect(textIn(t, 'view-tab-dashboard'), contains('오늘'));
     expect(t.takeException(), isNull);
   });
 

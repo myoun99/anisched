@@ -1,0 +1,297 @@
+// The new frame's layout (docs/redesign 「확인」), on every shape of screen,
+// in every language, in every state a screen can be in: the tabs never
+// move (유저 2026-12-24: 「오늘 탭을 누르면 아래 탭이 밀려 사라졌음」), the timer
+// is always there and pressable, nothing covers anything.
+import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/services/undo_history.dart';
+import 'package:anisched/src/services/work_timer.dart';
+import 'package:anisched/src/ui/frame.dart';
+import 'package:anisched/src/ui/shell.dart';
+import 'package:anisched/src/ui/text/strings.dart';
+import 'package:anisched/src/ui/theme.dart';
+import 'package:flutter/material.dart' hide UndoHistory;
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_fonts.dart';
+import 'support/fake_session.dart';
+import 'support/layout_check.dart';
+import 'support/sample_catalogue.dart';
+
+final now = DateTime(2026, 11, 27, 14);
+
+const _phone = EdgeInsets.only(top: 47, bottom: 34);
+const _phoneLying = EdgeInsets.fromLTRB(47, 0, 47, 21);
+
+/// Screens and their safe edges; the tight ones are checked in every
+/// language.
+const _screens = <(Size, EdgeInsets, {bool tight})>[
+  (Size(320, 568), EdgeInsets.only(top: 20), tight: true),
+  (Size(390, 844), _phone, tight: true),
+  (Size(568, 320), EdgeInsets.zero, tight: true),
+  (Size(844, 390), _phoneLying, tight: true),
+  (Size(800, 1280), EdgeInsets.only(top: 24), tight: false),
+  (Size(1280, 800), EdgeInsets.only(top: 24), tight: false),
+  (Size(1920, 1080), EdgeInsets.zero, tight: false),
+];
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  for (final (size, safe, :tight) in _screens) {
+    for (final lang in tight ? Lang.values : [Lang.ko]) {
+      testWidgets('${size.width.toInt()}×${size.height.toInt()} '
+          '${lang.name}: every screen, every state', (t) async {
+        t.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1
+          ..padding = FakeViewPadding(
+            left: safe.left,
+            top: safe.top,
+            right: safe.right,
+            bottom: safe.bottom,
+          )
+          ..viewPadding = t.view.padding;
+        appLang.value = lang;
+        addTearDown(() {
+          t.view.reset();
+          appLang.value = Lang.ko;
+        });
+        final store = sampleCatalogue(now, lang: lang.choice);
+        final history = UndoHistory.attach(store.db);
+        addTearDown(history.detach);
+        final timer = WorkTimerStore(store.db, clock: () => now);
+        store.setTimerTarget(store.taskRows().first.id);
+        await t.pumpWidget(
+          MaterialApp(
+            locale: lang.locale,
+            supportedLocales: [for (final l in Lang.values) l.locale],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: AppTheme.light(lang),
+            home: AppShell(
+              initialView: AppView.dashboard,
+              reader: SyncCatalogueReader(store),
+              store: store,
+              timer: timer,
+              session: FakeSession.named('11월 일정', recents: 3, dirty: true),
+              clock: () => now,
+            ),
+          ),
+        );
+        await t.pump();
+        await t.pump();
+
+        void check(String state, {bool window = false}) {
+          final e = t.takeException();
+          final where = e is FlutterError ? e.toStringDeep() : '';
+          expect(e, isNull, reason: '$state $where');
+          expect(
+            layoutTroubles(t, safe: safe, window: window),
+            isEmpty,
+            reason: state,
+          );
+        }
+
+        Future<void> tap(String key) async {
+          await t.tap(find.byKey(Key(key)));
+          await t.pump();
+        }
+
+        for (final v in AppView.tabs) {
+          await tap('view-tab-${v.name}');
+          check(v.name);
+          // The keyboard up: the screen gives way, the tabs do not.
+          t.view.viewInsets = FakeViewPadding(bottom: size.height * 0.4);
+          await t.pump();
+          expect(t.takeException(), isNull, reason: '${v.name}, keyboard');
+          expect(
+            t.getRect(find.byKey(const Key('view-switch'))).bottom,
+            size.height,
+          );
+          t.view.viewInsets = FakeViewPadding.zero;
+          await t.pump();
+        }
+        // The timer running, its window, a cut done there; the menu.
+        await tap('timer-toggle');
+        check('timer running');
+        await tap('timer-cut');
+        check('timer window', window: true);
+        await tap('timer-finish');
+        await t.pump();
+        check('timer window, done', window: true);
+        await tap('timer-back');
+        await tap('window-close');
+        await tap('file-menu');
+        check('menu', window: true);
+        await tap('window-close');
+
+        // The schedule's other shape, picking, and a card on each side.
+        await tap('view-tab-timeline');
+        await tap('schedule-shape');
+        check('list');
+        await tap('file-menu');
+        await t.ensureVisible(find.byKey(const Key('menu-pick')));
+        await tap('menu-pick');
+        check('picking, nothing picked');
+        await t.tap(
+          find.byWidgetPredicate((w) => '${w.key}'.contains("'line-")).first,
+        );
+        await t.pump();
+        check('picking');
+        await tap('pick-clear');
+
+        await tap('view-tab-work');
+        final bar = store.calendarLayout().layout;
+        final open = find.byWidgetPredicate(
+          (w) => '${w.key}'.contains("'work-bar-"),
+        );
+        expect(bar.spans, isNotEmpty);
+        for (final e in open.hitTestable().evaluate().take(1).toList()) {
+          final r = t.getRect(find.byElementPredicate((x) => x == e));
+          await t.tapAt(r.centerLeft + const Offset(24, 0));
+          await t.pump();
+        }
+        expect(find.byKey(const Key('card-panel')), findsOneWidget);
+        check('card');
+
+        await tap('file-menu');
+        await t.ensureVisible(find.byKey(const Key('menu-settings')));
+        await tap('menu-settings');
+        check('settings');
+        await tap('head-back');
+        check('back from the settings');
+        expect(find.byKey(const Key('card-panel')), findsOneWidget);
+      });
+    }
+  }
+
+  // Passing proves nothing unless the check can fail.
+  group('planted breaks are caught', () {
+    Widget pill() => const Material(
+      key: Key('timer-pill'),
+      child: SizedBox(
+        width: 200,
+        height: 52,
+        child: IconButton(
+          key: Key('timer-toggle'),
+          onPressed: null,
+          icon: Icon(Icons.play_arrow),
+        ),
+      ),
+    );
+    Widget tabs({double width = 390, String word = '오늘'}) => SizedBox(
+      key: const Key('view-switch'),
+      width: width,
+      height: AppFrame.tabRow,
+      child: Row(
+        children: [
+          for (var i = 0; i < 5; i++)
+            Expanded(
+              child: SizedBox(
+                key: Key('view-tab-$i'),
+                height: AppFrame.tabRow,
+                child: Text(word, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+        ],
+      ),
+    );
+    const head = SizedBox(key: Key('app-head'), height: AppHead.height);
+
+    Future<List<String>> troubles(
+      WidgetTester t,
+      Widget child, {
+      bool window = false,
+    }) async {
+      t.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: Material(child: child)));
+      return layoutTroubles(t, window: window);
+    }
+
+    Widget frame({
+      Widget bottom = const SizedBox(),
+      double pillBottom = 70,
+      String word = '오늘',
+      Widget top = head,
+      double tabsBottom = 0,
+    }) => Stack(
+      children: [
+        Positioned(left: 0, right: 0, top: 0, child: top),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: tabsBottom,
+          child: tabs(word: word),
+        ),
+        Positioned(left: 0, right: 0, bottom: AppFrame.tabRow, child: bottom),
+        Positioned(right: 12, bottom: pillBottom, child: pill()),
+      ],
+    );
+
+    testWidgets('a sound frame has none', (t) async {
+      expect(await troubles(t, frame()), isEmpty);
+    });
+    testWidgets('tabs pushed off by what is above them', (t) async {
+      final out = await troubles(t, frame(tabsBottom: -40));
+      expect(out.join(), contains('tabs moved'));
+    });
+    testWidgets('the pill over the tabs', (t) async {
+      final out = await troubles(t, frame(pillBottom: 20));
+      expect(out, contains('pill over the tabs'));
+    });
+    testWidgets('a card over the pill', (t) async {
+      final out = await troubles(
+        t,
+        frame(bottom: const SizedBox(key: Key('card-panel'), height: 300)),
+      );
+      expect(out, contains('pill over the card'));
+    });
+    testWidgets('a strip floating in the middle', (t) async {
+      final out = await troubles(
+        t,
+        frame(
+          pillBottom: 400,
+          bottom: const Padding(
+            padding: EdgeInsets.only(bottom: 200),
+            child: SizedBox(key: Key('pick-bar'), height: 50),
+          ),
+        ),
+      );
+      expect(out.join(), contains('strip off the floor'));
+    });
+    testWidgets('a head of two lines', (t) async {
+      final out = await troubles(
+        t,
+        frame(top: const SizedBox(key: Key('app-head'), height: 90)),
+      );
+      expect(out.join(), contains('head not one line'));
+    });
+    testWidgets('a tab\'s word cut', (t) async {
+      final out = await troubles(t, frame(word: 'a word far too long for it'));
+      expect(out.join(), contains('tab word cut'));
+    });
+    testWidgets('a window past the screen, without its ✕', (t) async {
+      final out = await troubles(
+        t,
+        Stack(
+          children: [
+            frame(),
+            const Positioned(
+              left: 0,
+              right: 0,
+              top: 100,
+              height: 900,
+              child: ColoredBox(key: Key('app-window'), color: Colors.white),
+            ),
+          ],
+        ),
+        window: true,
+      );
+      expect(out.join(), contains('window off the screen'));
+      expect(out, contains('window without its close'));
+    });
+  });
+}

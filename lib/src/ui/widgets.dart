@@ -418,12 +418,9 @@ class ToolbarButton extends StatelessWidget {
 /// The row of controls above a view's list, at its right end (tools sit
 /// on the right, 유저 2026-11-28).
 class ViewToolbar extends StatelessWidget {
-  const ViewToolbar({super.key, required this.children, this.basis});
+  const ViewToolbar({super.key, required this.children});
 
   final List<Widget> children;
-
-  /// On the left: what the view is drawn by (a small muted label).
-  final ToolbarBasis? basis;
 
   @override
   Widget build(BuildContext context) {
@@ -434,56 +431,14 @@ class ViewToolbar extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: LayoutBuilder(
-          builder: (context, box) => Row(
-            children: [
-              // The label never takes the tools' room.
-              if (basis case final b?) ...[
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.3),
-                  child: b,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Wrap(
-                  key: const Key('view-toolbar'),
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: children,
-                ),
-              ),
-            ],
-          ),
+        child: Wrap(
+          key: const Key('view-toolbar'),
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 8,
+          children: children,
         ),
       ),
-    );
-  }
-}
-
-/// What a chart view is drawn by, on its toolbar's left: an icon and a
-/// few muted words (the timeline: the production schedule; the work tab:
-/// my own work plan).
-class ToolbarBasis extends StatelessWidget {
-  const ToolbarBasis(this.icon, this.text, {super.key});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Row(
-      key: const Key('toolbar-basis'),
-      mainAxisSize: MainAxisSize.min,
-      spacing: 5,
-      children: [
-        Icon(icon, size: 15, color: c.muted),
-        Flexible(
-          child: FitText(text, style: TextStyle(fontSize: 12, color: c.muted)),
-        ),
-      ],
     );
   }
 }
@@ -566,50 +521,6 @@ class Panel extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Padding(padding: padding, child: child),
-    );
-  }
-}
-
-/// A menu item's icon and words: every pop-up menu of the app (the file
-/// menu, the picked-task bar's ⋯) draws its lines with this.
-class MenuLine extends StatelessWidget {
-  const MenuLine({
-    super.key,
-    required this.icon,
-    required this.label,
-    this.enabled = true,
-    this.color,
-    this.note,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool enabled;
-
-  /// A faint word after the label (「— 다시 연결」).
-  final String? note;
-
-  /// Icon and words in this colour (a dangerous action's), when enabled.
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final ink = enabled ? color : c.faint;
-    return Row(
-      spacing: 10,
-      children: [
-        Icon(icon, size: 18, color: ink ?? c.muted),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: ink == null ? null : TextStyle(color: ink),
-          ),
-        ),
-        if (note case final n?)
-          Text('— $n', style: TextStyle(color: c.muted, fontSize: 12)),
-      ],
     );
   }
 }

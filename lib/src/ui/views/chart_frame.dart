@@ -31,8 +31,8 @@ class ChartPlace {
   bool get banded => band != null;
 }
 
-/// A chart tab: [basis] and the tools in one row (its own, then today and
-/// the zoom — not in a banded view — the span and the ruler's rows),
+/// A chart tab: the tools in one row (its own, then the zoom —
+/// not in a banded view — the span and the ruler's rows),
 /// [under] it, then the chart — the running view, or a band for each
 /// month or year — every board built by [board] for its [ChartPlace].
 /// The scroll, the zoom and the span are shared by both charts.
@@ -40,7 +40,6 @@ class ChartFrame extends StatefulWidget {
   const ChartFrame({
     super.key,
     required this.tab,
-    required this.basis,
     required this.tools,
     required this.now,
     required this.size,
@@ -52,7 +51,6 @@ class ChartFrame extends StatefulWidget {
   });
 
   final RulerTab tab;
-  final ToolbarBasis basis;
   final List<Widget> tools;
   final DateTime now;
   final SizeClass size;
@@ -108,7 +106,6 @@ class _ChartFrameState extends State<ChartFrame> {
   List<Widget> _tools(ChartPeriod span) => [
     ...widget.tools,
     if (span == ChartPeriod.running) ...[
-      const TodayButton(),
       ValueListenableBuilder<int>(
         valueListenable: _window.shown,
         builder: (context, shown, _) => ZoomDrag(days: shown),
@@ -171,8 +168,7 @@ class _ChartFrameState extends State<ChartFrame> {
           // (유저 2026-11-29).
           ValueListenableBuilder<ChartPeriod>(
             valueListenable: chartPeriod,
-            builder: (context, span, _) =>
-                ViewToolbar(basis: widget.basis, children: _tools(span)),
+            builder: (context, span, _) => ViewToolbar(children: _tools(span)),
           ),
           ?widget.under,
           Expanded(child: widget.around?.call(chart) ?? chart),
@@ -203,4 +199,29 @@ mixin OpensCards<T extends StatefulWidget> on State<T> {
     if (given == null) opened.dispose();
     super.dispose();
   }
+}
+
+/// The month in sight on a chart, for the head: the first day shown's,
+/// its year small above it. A banded view holds many: the chart's [word].
+class ChartMonth extends StatelessWidget {
+  const ChartMonth({
+    super.key,
+    required this.now,
+    required this.size,
+    required this.word,
+  });
+
+  final DateTime now;
+  final SizeClass size;
+  final String word;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([chartView, chartPeriod]),
+    builder: (context, _) {
+      if (chartPeriod.value != ChartPeriod.running) return HeadTitle(word);
+      final d = ChartWindow.of(now, size, chartView.value).start;
+      return HeadTitle(monthName(d.month), over: '${d.year}');
+    },
+  );
 }

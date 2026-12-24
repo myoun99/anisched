@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../instant.dart';
 
 import '../../controllers/unit_bundles.dart';
+import '../frame.dart';
 import '../kept.dart';
 import '../palette.dart';
 import '../../core/size_class.dart';
@@ -187,7 +188,7 @@ class _SheetViewState extends State<SheetView> {
               ? null
               : (d) => widget.wiring.onDue!(p, d),
           onLongPress: sel == null ? null : () => sel.toggleGroup(whole),
-          onTap: () => sel != null && !sel.isEmpty
+          onTap: () => sel != null && sel.picking
               ? sel.toggleGroup(whole)
               : _toggle(key),
         ),
@@ -276,6 +277,7 @@ class _SheetViewState extends State<SheetView> {
       return ListView.builder(
         key: const Key('sheet-rows'),
         controller: _rows,
+        padding: EdgeInsets.only(bottom: PillArea.room(context)),
         itemCount: parts.length,
         itemBuilder: item,
       );
@@ -283,6 +285,7 @@ class _SheetViewState extends State<SheetView> {
     return ReorderableListView.builder(
       key: const Key('sheet-rows'),
       scrollController: _rows,
+      padding: EdgeInsets.only(bottom: PillArea.room(context)),
       buildDefaultDragHandles: false,
       itemCount: parts.length,
       itemBuilder: item,

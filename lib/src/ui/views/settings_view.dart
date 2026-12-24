@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../frame.dart';
 import '../undo.dart';
 
 import '../../models/holidays.dart';
@@ -37,7 +38,11 @@ class SettingsView extends StatefulWidget {
     this.onChanged,
     this.roles = const [],
     this.onUndo,
+    this.toDaysOff,
   });
+
+  /// Fires to bring 「쉬는 날」 into sight (the menu's line).
+  final Listenable? toDaysOff;
 
   /// The roles (담당), edited under 「공정」.
   final List<RoleRow> roles;
@@ -73,12 +78,31 @@ class _SettingsViewState extends State<SettingsView> {
   @override
   void initState() {
     super.initState();
+    widget.toDaysOff?.addListener(_goToDaysOff);
     unawaited(_loadPresets());
   }
 
   @override
+  void dispose() {
+    widget.toDaysOff?.removeListener(_goToDaysOff);
+    super.dispose();
+  }
+
+  final _daysOff = GlobalKey();
+
+  void _goToDaysOff() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_daysOff.currentContext case final at?) {
+      unawaited(Scrollable.ensureVisible(at));
+    }
+  });
+
+  @override
   void didUpdateWidget(SettingsView old) {
     super.didUpdateWidget(old);
+    if (old.toDaysOff != widget.toDaysOff) {
+      old.toDaysOff?.removeListener(_goToDaysOff);
+      widget.toDaysOff?.addListener(_goToDaysOff);
+    }
     if (old.refresh != widget.refresh) unawaited(_loadPresets());
   }
 
@@ -158,6 +182,7 @@ class _SettingsViewState extends State<SettingsView> {
       ],
     );
     final restDays = _Group(
+      key: _daysOff,
       icon: Icons.event_busy_outlined,
       title: S.daysOff.t,
       children: [
@@ -440,7 +465,12 @@ class _SettingsViewState extends State<SettingsView> {
               );
               return SingleChildScrollView(
                 controller: controller,
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  16,
+                  18,
+                  24 + PillArea.room(context),
+                ),
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: column(groups),
@@ -597,6 +627,7 @@ class _SettingsViewState extends State<SettingsView> {
 /// A settings card: an icon and a title, then its rows.
 class _Group extends StatelessWidget {
   const _Group({
+    super.key,
     required this.icon,
     required this.title,
     required this.children,
