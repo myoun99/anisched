@@ -28,7 +28,14 @@ void main() {
     test('days pressed and carried on the charts in $zone', () async {
       final r = await Process.run(
         '${Platform.environment['FLUTTER_ROOT']}/bin/flutter',
-        ['test', '--no-pub', '--no-test-assets', 'test/zones/chart_probe.dart'],
+        [
+          'test',
+          '--no-pub',
+          '--no-test-assets',
+          // Named: on GitHub the default one words its last line otherwise.
+          '--reporter=expanded',
+          'test/zones/chart_probe.dart',
+        ],
         environment: {'TZ': zone, 'PROBE_OFFSETS': zones[zone]!},
       );
       expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');

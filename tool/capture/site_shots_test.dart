@@ -134,11 +134,11 @@ final scenes = <String, Scene>{
     act: null,
     prepare: dressed,
     caption: [
-      'List: each card\'s deadline and pace at a glance; open it for dates, plan and cuts',
-      'リスト：カードごとの締切とペースを一目で。開くと日程・予定・カット',
-      '목록: 카드마다 마감과 속도를 한눈에, 펼치면 일정·계획·컷',
-      'Liste : l\'échéance et le rythme de chaque carte ; ouvrez-la pour les dates, le plan et les plans',
-      '列表：一眼看到每张卡片的截止和进度，展开查看日程、计划和镜头',
+      'List: each card\'s deadline and pace at a glance; tap one to open it beside',
+      'リスト：カードごとの締切とペースを一目で。押すと横にカードが開きます',
+      '목록: 카드마다 마감과 속도를 한눈에, 누르면 옆에 카드가 열림',
+      'Liste : l\'échéance et le rythme de chaque carte ; touchez-la pour l\'ouvrir à côté',
+      '列表：一眼看到每张卡片的截止和进度，点按即在旁边打开',
     ],
   ),
   'time': (
@@ -160,11 +160,11 @@ final scenes = <String, Scene>{
     act: null,
     prepare: dressed,
     caption: [
-      'Dashboard: today\'s work, what is due next and the week\'s time on one screen',
-      'ダッシュボード：今日の作業・次の締切・今週の時間を一画面に',
-      '대시보드: 오늘 할 일, 다가오는 마감, 이번 주 시간을 한 화면에',
-      'Tableau de bord : le travail du jour, les prochaines échéances et le temps de la semaine',
-      '仪表板：今天的工作、即将到来的截止和本周时间尽在一屏',
+      'Today: today\'s work, what is overdue and what is due soon on one screen',
+      '今日：今日の作業・過ぎた締切・もうすぐの締切を一画面に',
+      '오늘: 오늘 할 일, 지난 마감, 곧 다가오는 마감을 한 화면에',
+      "Aujourd'hui : le travail du jour, les retards et les prochaines échéances",
+      '今天：今天的工作、已过期和即将到来的截止尽在一屏',
     ],
   ),
   'year': (
