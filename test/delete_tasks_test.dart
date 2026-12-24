@@ -123,6 +123,9 @@ void main() {
     store
       ..setPartDue(part, genga, now.add(const Duration(days: 9)))
       ..archiveTasks([gengaTasks.last]); // archived ones still count
+    db.execute('INSERT INTO lane_pins (group_key, lane) VALUES (?, 1);', [
+      'part:$part:$genga',
+    ]);
     decorateLoCard();
     expect(store.deletionSummary(loTasks), (
       tasks: 2,
@@ -139,12 +142,14 @@ void main() {
       genga,
     );
     expect(count('part_stage_plans'), 0);
-    // The 원화 card is held in its lane (places hold before a change);
-    // the LO card's pin and order are gone.
-    expect(
-      db.select('SELECT group_key FROM lane_pins;').map((r) => r['group_key']),
-      ['part:$part:$genga'],
-    );
+    // The LO card's pin and order are gone; the 원화 card's stay.
+    for (final table in ['lane_pins', 'group_order']) {
+      expect(
+        db.select('SELECT group_key FROM $table;').map((r) => r['group_key']),
+        ['part:$part:$genga'],
+        reason: table,
+      );
+    }
     final left = store.partGroups(includeArchived: true).single;
     expect(left.key, 'part:$part:$genga');
     expect(left.tasks.map((t) => t.id), gengaTasks);

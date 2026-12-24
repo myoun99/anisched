@@ -71,3 +71,15 @@ DateTime movedToWorkDay(DateTime at, DateTime day, int dayStartMinutes) {
     t.millisecond,
   );
 }
+
+/// A picked day as a start (its midnight) and as an end or a deadline
+/// (its last minute).
+DateTime startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
+DateTime endOfDay(DateTime d) => DateTime(d.year, d.month, d.day, 23, 59);
+
+/// Whole days [start] to [end]; an end before the start ends on the
+/// start's day. How every dragged or picked stretch is kept.
+(DateTime, DateTime) wholeDays(DateTime start, DateTime end) {
+  final a = startOfDay(start);
+  return (a, endOfDay(end.isBefore(a) ? start : end));
+}

@@ -32,17 +32,10 @@ mixin PlaceWrites on Transactions, BoardReads {
       }
       // A bar on the overflow rows is held there, whatever the lane count.
       final lane = shown >= layout.lanes ? overflowPin : shown;
-      if (_spanId(key) case final id?) {
-        db.execute(
-          'UPDATE plan_spans SET lane = ? WHERE id = ? AND lane IS NULL;',
-          [lane, id],
-        );
-      } else {
-        db.execute(
-          'INSERT OR IGNORE INTO lane_pins (group_key, lane) VALUES (?, ?);',
-          [key, lane],
-        );
-      }
+      db.execute(
+        'UPDATE plan_spans SET lane = ? WHERE id = ? AND lane IS NULL;',
+        [lane, _spanId(key)],
+      );
     }
     final listed = {
       for (final r in db.select('SELECT group_key FROM group_order;'))
@@ -92,8 +85,7 @@ mixin PlaceWrites on Transactions, BoardReads {
     }
   }
 
-  /// Pins a calendar bar ([Span.key]: a card's, or a plan span's) to
-  /// [lane], as after a drag between lanes; a lane past the lane count is
+  /// Pins a calendar bar ([Span.key], a plan span's) to [lane], as after a drag between lanes; a lane past the lane count is
   /// the overflow rows ([overflowPin]). Dropped where it would overlap a
   /// bar of that lane, it goes to the overflow rows instead (유저
   /// 2026-12-01: bars never share days in a lane).

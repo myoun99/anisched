@@ -26,6 +26,11 @@ class Span {
   final DateTime end;
 }
 
+/// Whether [bar] runs on any of the dates [start]..[end]: what two bars
+/// of one lane never do.
+bool sharesDays(Span bar, DateTime start, DateTime end) =>
+    !bar.end.isBefore(start) && !bar.start.isAfter(end);
+
 /// The lane of a bar pinned to the overflow rows (유저 2026-12-01: a bar
 /// adjusted onto another goes there and stays until dragged back) — past
 /// any lane count, so adding lanes never turns it into a lane's bar.
@@ -144,9 +149,7 @@ LaneLayout layoutLanes(
     while (rows.length <= lane) {
       rows.add([]);
     }
-    return rows[lane].every(
-      (o) => o.end.isBefore(s.start) || o.start.isAfter(s.end),
-    );
+    return rows[lane].every((o) => !sharesDays(o, s.start, s.end));
   }
 
   final laneOf = <String, int>{};
@@ -301,9 +304,9 @@ enum CalendarBasis {
   /// The production schedule: kickoff to deadline.
   production,
 
-  /// The user's real work: planned start to planned end, falling back to
-  /// the kickoff and the deadline where the plan is empty (as the pace
-  /// does).
+  /// The user's own plan: its spans, and nothing where there are none
+  /// (유저 2026-12-24 — those cards wait in the strip under the chart; the
+  /// pace still falls back to the kickoff and the deadline).
   work,
 }
 

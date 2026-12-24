@@ -1030,21 +1030,24 @@ Future<void> shoot(
 
 void prepareSpans(CatalogueStore store) {
   final groups = store.partGroups();
+  // Their own plans, instead of the example's.
   store
-    ..addPlanSpan(
-      groups[0].key,
-      DateTime(2026, 11, 26),
-      DateTime(2026, 11, 28, 23, 59),
+    ..setPartPlan(
+      groups[0].partId!,
+      groups[0].stageId,
+      start: DateTime(2026, 11, 26),
+      end: DateTime(2026, 11, 28, 23, 59),
     )
     ..addPlanSpan(
       groups[0].key,
       DateTime(2026, 12, 2),
       DateTime(2026, 12, 4, 23, 59),
     )
-    ..addPlanSpan(
-      groups[1].key,
-      DateTime(2026, 11, 27),
-      DateTime(2026, 12, 1, 23, 59),
+    ..setPartPlan(
+      groups[1].partId!,
+      groups[1].stageId,
+      start: DateTime(2026, 11, 27),
+      end: DateTime(2026, 12, 1, 23, 59),
     );
 }
 

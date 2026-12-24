@@ -118,7 +118,9 @@ void main() {
     t,
   ) async {
     final store = await pumpShell(t, AppView.list);
-    final g = store.partGroups().firstWhere((g) => g.partId != null);
+    final g = store.partGroups().firstWhere(
+      (g) => g.partId != null && g.planSpans.isEmpty,
+    );
     PartGroup latest() => store.partGroups().firstWhere((x) => x.key == g.key);
     await t.tap(find.byKey(Key('line-${g.key}')));
     await t.pump();

@@ -18,32 +18,35 @@ import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
-/// A card with a bar of its own on both charts (no plan spans), its
-/// tasks all handed in.
 /// Each handed-in card's lane while it was in hand.
 final laneInHand = <String, int>{};
 
-/// With [raise], first dragged to the highest lane that holds it, above
-/// the first free one — so its own lane is not where it would land anyway.
+/// The card's one bar on the work chart.
+String barOf(PartGroup g) => g.planSpans.single.key;
+
+/// Hands in every task of a card with one bar on each chart. With
+/// [raise], first dragged to the highest lane that holds it, above the
+/// first free one — so its own lane is not where it would land anyway.
 PartGroup handIn(CatalogueStore s, {bool raise = false}) {
   final lanes = s.board().layout;
   final g = s.partGroups().firstWhere(
     (g) =>
-        g.planSpans.isEmpty &&
+        g.planSpans.length == 1 &&
         g.kickoffAt != null &&
         g.dueAt != null &&
-        lanes.laneOf.containsKey(g.key),
+        lanes.laneOf.containsKey(barOf(g)),
   );
-  laneInHand[g.key] = lanes.laneOf[g.key]!;
+  final bar = barOf(g);
+  laneInHand[g.key] = lanes.laneOf[bar]!;
   if (raise) {
-    final first = lanes.laneOf[g.key]!;
+    final first = lanes.laneOf[bar]!;
     for (var l = s.settings.parallelLanes - 1; l > first; l--) {
-      s.pinLane(g.key, l);
-      if (s.board().layout.laneOf[g.key] == l) {
+      s.pinLane(bar, l);
+      if (s.board().layout.laneOf[bar] == l) {
         laneInHand[g.key] = l;
         break;
       }
-      s.pinLane(g.key, first);
+      s.pinLane(bar, first);
     }
     expect(laneInHand[g.key], greaterThan(first), reason: 'raised');
   }
@@ -133,11 +136,11 @@ void main() {
     final pinned = {
       for (final e in store.board().layout.laneOf.entries) e.key: e.value,
     };
-    expect(store.board().layout.laneOf, isNot(contains(g.key)));
+    expect(store.board().layout.laneOf, isNot(contains(barOf(g))));
     final shown = store.board(includeDone: true);
     expect(shown.groups.map((x) => x.key), contains(g.key));
-    expect(shown.layout.laneOf, contains(g.key));
-    expect(shown.layout.trailing, contains(g.key));
+    expect(shown.layout.laneOf, contains(barOf(g)));
+    expect(shown.layout.trailing, contains(barOf(g)));
     expect(
       shown.groups.firstWhere((x) => x.key == g.key).faded,
       isTrue,
@@ -149,8 +152,8 @@ void main() {
     }
     expect(shown.layout.trailing, everyElement(isNot(isIn(pinned.keys))));
     // Its place was kept: back on the lane it had while in hand.
-    expect(shown.layout.laneOf[g.key], laneInHand[g.key]);
-    expect(shown.layout.pinned, isNot(contains(g.key)));
+    expect(shown.layout.laneOf[barOf(g)], laneInHand[g.key]);
+    expect(shown.layout.pinned, isNot(contains(barOf(g))));
   });
 
   testWidgets('hand in, then 「완료한 것도 보기」 on both charts, faded', (t) async {
@@ -172,7 +175,7 @@ void main() {
     );
     await t.pumpAndSettle();
     final tl = find.byKey(Key('tl-bar-${g.key}'));
-    final work = find.byKey(Key('work-bar-${g.key}'));
+    final work = find.byKey(Key('work-bar-${barOf(g)}'));
     Future<void> view(AppView v) async {
       await t.tap(find.byKey(Key('view-tab-${v.name}')));
       await t.pumpAndSettle();

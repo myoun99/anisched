@@ -8,23 +8,13 @@ import '../models/progress.dart';
 import '../services/catalogue_store.dart';
 import 'registration.dart';
 
+export '../models/work_day.dart' show endOfDay, startOfDay, wholeDays;
+
 /// Where a unit's deadline lives: the part × stage, or each task's own
 /// (loose cuts, a storyboard).
 List<DueTarget> dueTargets(PartGroup g) => g.kind == GroupKind.part
     ? [DueTarget.part(g.partId!, g.stageId)]
     : [for (final t in g.tasks) DueTarget.task(t.id)];
-
-/// A picked day as a start (its midnight) and as an end or a deadline
-/// (its last minute).
-DateTime startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
-DateTime endOfDay(DateTime d) => DateTime(d.year, d.month, d.day, 23, 59);
-
-/// Whole days [start] to [end]; an end before the start ends on the
-/// start's day. How every dragged or picked stretch is kept.
-(DateTime, DateTime) wholeDays(DateTime start, DateTime end) {
-  final a = startOfDay(start);
-  return (a, endOfDay(end.isBefore(a) ? start : end));
-}
 
 /// [g]'s production schedule: its kickoff and deadline.
 void scheduleUnit(

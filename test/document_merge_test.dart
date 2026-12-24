@@ -297,6 +297,42 @@ void main() {
     expect(lanes, [0, overflowPin]);
   });
 
+  // Until 2026-12-24 a card without a plan had a bar of its own, pinned
+  // by its key in `lane_pins`; an app from before still writes those.
+  test('an older app on the other device: its pins by card and the plans '
+      'made here are both kept, either way round', () async {
+    void old(_Device d, String card, int lane) => d.db.execute(
+      'INSERT INTO lane_pins (group_key, lane) VALUES (?, ?) '
+      'ON CONFLICT (group_key) DO UPDATE SET lane = excluded.lane;',
+      [card, lane],
+    );
+    List<List<Object?>> pins(_Device d) => [
+      for (final r in d.db.select(
+        'SELECT group_key, lane FROM lane_pins ORDER BY group_key;',
+      ))
+        r.values,
+    ];
+    for (final oldSavesFirst in [true, false]) {
+      final (a, b, x) = await pair();
+      final key = 'part:${x.part}:${x.lo}';
+      await b.turn(() => old(b, key, 1)); // b: the older app
+      await a.turn(() => a.store.placeInPlan([key]));
+      final plan = a.store.partGroups().single.planSpans.single;
+      final (first, second) = oldSavesFirst ? (b, a) : (a, b);
+      await merge(second, save(first));
+      final kept = second.store.partGroups().single.planSpans.single;
+      expect(
+        (kept.start, kept.end, kept.lane),
+        (plan.start, plan.end, plan.lane),
+      );
+      expect(pins(second), [
+        [key, 1],
+      ]);
+      expect(second.store.board().unplaced, isEmpty);
+      expect(second.store.board().layout.spans.map((s) => s.group), [key]);
+    }
+  });
+
   test('after a merge the log is what this device adds; again is the same', () async {
     final (a, b, x) = await pair();
     await a.turn(() => a.store.renameClient(x.client, 'A사'));
