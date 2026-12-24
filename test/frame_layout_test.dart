@@ -2,7 +2,9 @@
 // in every language, in every state a screen can be in: the tabs never
 // move (유저 2026-12-24: 「오늘 탭을 누르면 아래 탭이 밀려 사라졌음」), the timer
 // is always there and pressable, nothing covers anything.
+import 'package:anisched/src/controllers/timer_cut.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/frame.dart';
@@ -140,6 +142,23 @@ void main() {
         check('picking');
         await tap('pick-clear');
 
+        // The pill put elsewhere: still inside, still pressable, a notice
+        // beside it.
+        addTearDown(() => pillPlace.value = defaultPillPlace);
+        Future<void> places(String state) async {
+          for (final p in const <PillPlace>[
+            (left: true, down: 1),
+            (left: true, down: 0),
+            (left: false, down: 0.5),
+          ]) {
+            pillPlace.value = p;
+            await t.pump();
+            check('$state, pill at $p');
+          }
+          pillPlace.value = defaultPillPlace;
+          await t.pump();
+        }
+
         await tap('view-tab-work');
         final bar = store.calendarLayout().layout;
         final open = find.byWidgetPredicate(
@@ -153,6 +172,7 @@ void main() {
         }
         expect(find.byKey(const Key('card-panel')), findsOneWidget);
         check('card');
+        await places('card');
 
         await tap('file-menu');
         await t.ensureVisible(find.byKey(const Key('menu-settings')));

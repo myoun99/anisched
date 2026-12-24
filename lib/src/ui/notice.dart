@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'frame.dart';
+
 /// A notice's one action (an undo, mostly).
 typedef NoticeAction = ({String label, VoidCallback onPressed, Key? key});
 
@@ -17,9 +19,6 @@ void showNotice(
   IconData? icon,
   NoticeAction? action,
 }) {
-  // A lying phone with the keyboard up has no room to spare.
-  final media = MediaQuery.of(context);
-  final short = media.size.height - media.viewInsets.bottom < 320;
   final ink = Theme.of(context).colorScheme.onInverseSurface;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -27,9 +26,9 @@ void showNotice(
       SnackBar(
         key: key,
         persist: false,
-        // Over the timer's pill, which stays pressable.
+        // Clear of the timer's pill, wherever it floats.
         behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(12, 0, 12, short ? 8 : 84),
+        margin: EdgeInsets.fromLTRB(12, 0, 12, noticeLift()),
         duration: action == null ? noticeTime : noticeTimeWithAction,
         content: icon == null
             ? Text(text)
