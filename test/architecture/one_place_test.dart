@@ -134,7 +134,7 @@ final rules = <Rule>[
     home: {
       'src/models/lanes.dart',
       'src/services/catalogue/reads/board_reads.dart',
-      'src/services/catalogue_store.dart',
+      'src/services/catalogue/writes/place_writes.dart',
       'src/ui/views/work_view.dart',
     },
     owed: {},
@@ -150,7 +150,7 @@ final rules = <Rule>[
     home: {},
     // Counted exactly: a third writer in the store breaks the count.
     owed: {
-      'src/services/catalogue_store.dart': (
+      'src/services/catalogue/writes/status_writes.dart': (
         3,
         '_setOneStatus stamps the first hand-in and a retake take; '
             '_setOneHandedIn corrects either (one UPDATE on its table)',

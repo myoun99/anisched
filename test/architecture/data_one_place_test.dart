@@ -89,10 +89,46 @@ final rules = <Rule>[
     plantedIn: 'src/services/new_read.dart',
   ),
   (
+    name:
+        'an instant is stored and read back in one place (msOf · utcOf); a '
+        'timer row in one (interval_rows.dart)',
+    by: RegExp(
+      r'DateTime\.fromMillisecondsSinceEpoch\(|WorkInterval\(\s*id: r\[',
+    ),
+    within: _data,
+    home: {
+      'src/services/catalogue/values.dart',
+      'src/services/catalogue/interval_rows.dart',
+    },
+    owed: {
+      'src/services/document_session_io.dart': (
+        1,
+        'The recent-documents list of document.json, a file of this device, '
+            'not a column of the document',
+      ),
+      'src/services/recovery_snapshots_io.dart': (
+        1,
+        'The time in a snapshot\'s file name, not a column of the document',
+      ),
+    },
+    planted: 'final t = DateTime.fromMillisecondsSinceEpoch(a, isUtc: true);',
+    plantedIn: 'src/services/new_read.dart',
+  ),
+  (
+    name: 'a card\'s key is written in one place (cardKey)',
+    // Dart interpolating both ends; a LIKE pattern over keys is not one.
+    by: RegExp(r"'(part|nopart|items):\$[^':]*:\$"),
+    within: null,
+    home: {'src/models/card_key.dart'},
+    owed: {},
+    planted: r"final key = 'part:${a.partId}:${a.stageId}';",
+    plantedIn: 'src/controllers/new_rule.dart',
+  ),
+  (
     name: 'a stored colour is checked in one place (the store\'s _opaque)',
     by: RegExp(r'[<>]=?\s*0xFF(000000|FFFFFF)\b'),
     within: null,
-    home: {'src/services/catalogue_store.dart'},
+    home: {'src/services/catalogue/writes/work_writes.dart'},
     owed: {},
     planted: 'if (argb < 0xFF000000) throw ArgumentError.value(argb);',
     plantedIn: 'src/ui/new_view.dart',
@@ -107,7 +143,7 @@ final rules = <Rule>[
     ),
     within: null,
     home: {
-      'src/services/catalogue_store.dart',
+      'src/services/catalogue/writes/task_writes.dart',
       'src/controllers/registration.dart',
     },
     owed: {
@@ -253,7 +289,7 @@ Map<String, String> storeMembers(Map<String, String> sources) => {
     if (file == 'src/services/catalogue_store.dart' ||
         file.startsWith('src/services/catalogue/'))
       for (final m in RegExp(
-        r'^(?:abstract class|class|mixin) (Catalogue\w+|\w+(?= on ))',
+        r'^(?:abstract class|class|mixin) (Catalogue\w+|\w+(?=\s+on ))',
         multiLine: true,
       ).allMatches(code))
         ...publicMembers(code, m[1]!),
