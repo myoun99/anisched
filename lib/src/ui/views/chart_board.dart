@@ -130,9 +130,14 @@ class ChartBoard extends StatefulWidget {
     this.onDayTap,
     this.onDayEvent,
     this.ruler,
+    this.foot,
   });
 
-  /// Which ruler rows show (a chart tab's [rulerRows]); null: the
+  /// Under the last row, a row high (the work chart's 「＋ 라인」); not with
+  /// [onReorder].
+  final Widget? foot;
+
+  /// Which ruler rows show (the charts' [rulerRows]); null: the
   /// defaults.
   final ValueListenable<RulerRows>? ruler;
 
@@ -334,12 +339,13 @@ class _ChartBoardState extends State<ChartBoard> {
               ? ListView.builder(
                   controller: controller,
                   padding: EdgeInsets.only(bottom: PillArea.room(context)),
-                  itemCount: widget.rowCount,
+                  itemCount: widget.rowCount + (widget.foot == null ? 0 : 1),
                   // Rows can open (below): heights vary then.
                   itemExtent: widget.below == null
                       ? ChartBoard.rowExtent
                       : null,
-                  itemBuilder: _row,
+                  itemBuilder: (context, i) =>
+                      i < widget.rowCount ? _row(context, i) : widget.foot!,
                 )
               : ReorderableListView.builder(
                   scrollController: controller,

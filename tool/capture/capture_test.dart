@@ -38,6 +38,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test/support/app_fonts.dart';
+import '../../test/support/navigate.dart';
 import '../../test/support/sample_catalogue.dart';
 import '../../test/support/store_reads.dart';
 import 'rich_stats.dart';
@@ -247,30 +248,52 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
-  // The work tab's card tray, open; a card carried over lane 1's third
-  // day, its landing shown on the board.
-  'tray': (
+  // A card of the work chart's strip carried over lane 1's third day, its
+  // landing shown on the board.
+  'strip-drag': (
     AppView.work,
     (t, size) async {
-      await t.tap(find.byKey(const Key('tray-toggle')));
-      await t.pump();
-      final chip = byKeyPrefix('tray-chip-').first;
-      final lane = t.getRect(find.byKey(const Key('tray-lane-1')));
+      final chip = byKeyPrefix('unplanned-part:').first;
+      final lane = t.getRect(find.byKey(const Key('drop-lane-1')));
       final ruler = t.getRect(find.byType(ChartHeader).first);
       final window = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
       final dw = (lane.right - ruler.left) / window.shown;
       final g = await t.startGesture(t.getCenter(chip));
-      await g.moveBy(Offset(0, size.width < 600 ? -30 : 30));
+      await g.moveBy(const Offset(0, -30));
       await t.pump();
       await g.moveTo(Offset(ruler.left + dw * 2.5, lane.center.dy));
       await t.pump();
     },
   ),
-  'tray-open': (
+  // One pressed: planned, said so.
+  'strip-placed': (
     AppView.work,
     (t, size) async {
-      await t.tap(find.byKey(const Key('tray-toggle')));
+      await t.tap(byKeyPrefix('unplanned-part:').first);
       await t.pump();
+      await t.pump(const Duration(seconds: 1));
+    },
+  ),
+  'strip-folded': (AppView.work, (t, size) => openBar(t)),
+  // The 「보기」 window: the schedule's, the work chart's.
+  'view-schedule': (
+    AppView.timeline,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('view-button')));
+      await t.pump();
+    },
+  ),
+  'view-work': (
+    AppView.work,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('view-button')));
+      await t.pump();
+    },
+  ),
+  'view-chips': (
+    AppView.timeline,
+    (t, size) async {
+      await setView(t, ['filter-due-within14', 'filter-done']);
     },
   ),
   // Data v23: the first card's estimate in two stretches (one taking in
@@ -369,11 +392,7 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.timeline,
     (t, size) async {
       // Two steps out on the zoom, a week on.
-      await t.drag(
-        find.byKey(const Key('chart-zoom')),
-        const Offset(-ZoomDrag.stepPixels * 2 - 4, 0),
-      );
-      await t.pump();
+      await setView(t, ['zoom-out', 'zoom-out']);
       chartView.value = chartView.value.scrolled(7);
       await t.pump();
     },
@@ -436,12 +455,7 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.list,
     (t, size) async {
       Folds.cutsInDetails.value = true;
-      await t.tap(find.byKey(const Key('filter-button')));
-      await t.pump();
-      await t.tap(find.text('빠진 것도 보기'));
-      await t.pump();
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 400));
+      await setView(t, ['filter-dropped']);
       final lines = byKeyPrefix('line-');
       await t.tap(lines.at(1));
       await t.pump();
@@ -598,13 +612,6 @@ final scenarios = <String, (AppView, Scenario)>{
     },
 
   // ① The filter popover, open over the list.
-  'filter-open': (
-    AppView.list,
-    (t, size) async {
-      await t.tap(find.byKey(const Key('filter-button')));
-      await t.pump();
-    },
-  ),
   // ② The list with two units picked: the pick bar over the timer.
   'two-picked': (
     AppView.list,
@@ -651,11 +658,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'archived-shown': (
     AppView.list,
     (t, size) async {
-      await t.tap(find.byKey(const Key('filter-button')));
-      await t.pump();
-      await t.tap(find.byKey(const Key('filter-archived')));
-      await t.pump();
-      await t.pump();
+      await setView(t, ['filter-archived']);
     },
   ),
   // The edit dialog for one picked bundle.
@@ -706,20 +709,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'ruler-all': (
     AppView.timeline,
     (t, size) async {
-      rulerRows[RulerTab.timeline]!.value = (
-        year: true,
-        month: true,
-        weekday: true,
-      );
-      await t.pump();
-    },
-  ),
-  // The ruler rows' menu open.
-  'ruler-menu': (
-    AppView.timeline,
-    (t, size) async {
-      await t.tap(find.byKey(const Key('ruler-rows')));
-      await t.pump();
+      rulerRows.value = (year: true, month: true, weekday: true);
       await t.pump();
     },
   ),
@@ -906,9 +896,7 @@ Future<void> shoot(
   Folds.cutsInDetails.value = false;
   chartPeriod.value = ChartPeriod.running;
   statsAsTable.value = false;
-  for (final r in rulerRows.values) {
-    r.value = defaultRulerRows;
-  }
+  rulerRows.value = defaultRulerRows;
   Folds.dueRounds.value = false;
   chartView.value = const ChartView();
   chartPeriod.value = ChartPeriod.running;

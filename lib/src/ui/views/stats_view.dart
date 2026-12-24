@@ -44,16 +44,12 @@ class StatsView extends StatefulWidget {
     this.refresh = 0,
     this.clientId,
     this.workId,
-    this.filter,
     this.clients = const {},
   });
 
   /// The shared filter's client and work (null = all).
   final int? clientId;
   final int? workId;
-
-  /// The shared filter button, shown first in the toolbar.
-  final Widget? filter;
 
   /// Clients by id, for their chips.
   final Map<int, ClientTag> clients;
@@ -177,7 +173,6 @@ class _StatsViewState extends State<StatsView> {
         children: [
           ViewToolbar(
             children: [
-              ?widget.filter,
               SegmentGroup(
                 children: [
                   for (final (b, w) in [

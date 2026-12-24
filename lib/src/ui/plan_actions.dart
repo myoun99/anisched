@@ -82,6 +82,51 @@ class PlanActions {
     data.write((s) => s.addPlanSpan(g.key, a, b, lane: lane));
   }
 
+  /// [g] planned where its deadline and the lanes have room
+  /// ([freePlace]), as long as its cuts left take at the usual pace; says
+  /// where. Null: nothing was written.
+  ({DateTime start, DateTime end})? placeByDue(PartGroup g) {
+    final lanes = data.lanes;
+    if (lanes == null || !data.writable) return null;
+    final p = freePlace(
+      lanes,
+      days: planDays(g, data.paces[g.stageName]?.overall.perDay),
+      today: data.clock(),
+      due: g.dueAt,
+    );
+    addSpan(g, p.start, p.end, lane: p.lane);
+    _done(
+      p.lane == null
+          ? S.placedOver.t
+          : S.placedOn.f({'d': _daysText(p.start, p.end)}),
+    );
+    return (start: p.start, end: p.end);
+  }
+
+  static String _daysText(DateTime a, DateTime b) =>
+      a == b ? formatDate(a) : '${formatDate(a)} ~ ${formatDate(b)}';
+
+  /// Says what was just written, with its undo — while it is still the
+  /// last thing written.
+  void _done(String text) {
+    final history = data.history;
+    final at = history?.lastSeq;
+    showNotice(
+      context,
+      text,
+      key: const Key('done-snack'),
+      action: history == null
+          ? null
+          : (
+              label: S.undoDrop.t,
+              onPressed: () {
+                if (history.lastSeq == at) undo();
+              },
+              key: const Key('done-undo'),
+            ),
+    );
+  }
+
   /// A stretch given new dates (its bar's end dragged, or picked): drawn
   /// at once.
   void moveSpan(int id, DateTime start, DateTime end) {
@@ -562,6 +607,11 @@ class PlanActions {
               ? data.selection.toggleUnit(u)
               : onPickCut(u.first.id),
   );
+
+  /// Every client as a tag, by id.
+  Map<int, ClientTag> get clientTags => {
+    for (final e in data.clients.entries) e.key: clientTag(e.value),
+  };
 
   /// A card's client (its work's), as a tag.
   ClientTag? clientOf(PartGroup g) => switch (data.clientOf(g)) {

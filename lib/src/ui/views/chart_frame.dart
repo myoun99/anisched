@@ -1,5 +1,5 @@
 // What the schedule and the work chart share around their rows: the days
-// in view, the tools that move them, the banded views, the opened card.
+// in view, the banded views, the opened card.
 part of 'chart.dart';
 
 /// Where a chart draws one board: its days, and in a banded view the
@@ -31,27 +31,20 @@ class ChartPlace {
   bool get banded => band != null;
 }
 
-/// A chart tab: the tools in one row (its own, then the zoom —
-/// not in a banded view — the span and the ruler's rows),
-/// [under] it, then the chart — the running view, or a band for each
-/// month or year — every board built by [board] for its [ChartPlace].
-/// The scroll, the zoom and the span are shared by both charts.
+/// A chart tab: the running view, or a band for each month or year, every
+/// board built by [board] for its [ChartPlace]. The scroll, the zoom, the
+/// span and the ruler's rows are shared by both charts.
 class ChartFrame extends StatefulWidget {
   const ChartFrame({
     super.key,
-    required this.tab,
-    required this.tools,
     required this.now,
     required this.size,
     required this.labelWidth,
     required this.ends,
     required this.board,
-    this.under,
     this.around,
   });
 
-  final RulerTab tab;
-  final List<Widget> tools;
   final DateTime now;
   final SizeClass size;
   final double labelWidth;
@@ -61,9 +54,6 @@ class ChartFrame extends StatefulWidget {
 
   /// One board; null while there is nothing to draw yet.
   final Widget Function(BuildContext context, ChartPlace place)? board;
-
-  /// Between the tools and the chart (the card tray).
-  final Widget? under;
 
   /// Wraps the chart (the opened card beside it).
   final Widget Function(Widget chart)? around;
@@ -103,22 +93,10 @@ class _ChartFrameState extends State<ChartFrame> {
     return last;
   }
 
-  List<Widget> _tools(ChartPeriod span) => [
-    ...widget.tools,
-    if (span == ChartPeriod.running) ...[
-      ValueListenableBuilder<int>(
-        valueListenable: _window.shown,
-        builder: (context, shown, _) => ZoomDrag(days: shown),
-      ),
-    ],
-    const ChartPeriodPicker(),
-    RulerRowsButton(tab: widget.tab),
-  ];
-
   Widget _chart(BuildContext context, ChartPeriod span) {
     final board = widget.board;
     if (board == null) return const SizedBox.shrink();
-    final rows = rulerRows[widget.tab]!;
+    final rows = rulerRows;
     if (span != ChartPeriod.running) {
       return PeriodStack(
         labelWidth: widget.labelWidth,
@@ -160,20 +138,7 @@ class _ChartFrameState extends State<ChartFrame> {
     );
     return ColoredBox(
       color: AppColors.of(context).panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The tools in one row at the right, wrapped onto a second
-          // when they do not fit — in every span, on every screen
-          // (유저 2026-11-29).
-          ValueListenableBuilder<ChartPeriod>(
-            valueListenable: chartPeriod,
-            builder: (context, span, _) => ViewToolbar(children: _tools(span)),
-          ),
-          ?widget.under,
-          Expanded(child: widget.around?.call(chart) ?? chart),
-        ],
-      ),
+      child: widget.around?.call(chart) ?? chart,
     );
   }
 }

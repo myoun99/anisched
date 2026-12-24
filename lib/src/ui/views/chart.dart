@@ -32,7 +32,8 @@ import '../palette.dart';
 export '../../controllers/chart_days.dart';
 export '../../controllers/chart_window.dart';
 // The charts' span is the device's choice: its enum comes with the charts.
-export '../../services/device_settings.dart' show ChartPeriod;
+export '../../services/device_settings.dart'
+    show ChartPeriod, RulerRows, defaultRulerRows;
 
 part 'chart_controls.dart';
 part 'chart_days.dart';

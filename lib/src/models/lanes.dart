@@ -24,12 +24,11 @@ class Span {
   final String group;
   final DateTime start;
   final DateTime end;
-}
 
-/// Whether [bar] runs on any of the dates [start]..[end]: what two bars
-/// of one lane never do.
-bool sharesDays(Span bar, DateTime start, DateTime end) =>
-    !bar.end.isBefore(start) && !bar.start.isAfter(end);
+  /// The two share a day: never both in one lane.
+  static bool share(Span a, Span b) =>
+      !a.end.isBefore(b.start) && !a.start.isAfter(b.end);
+}
 
 /// The lane of a bar pinned to the overflow rows (유저 2026-12-01: a bar
 /// adjusted onto another goes there and stays until dragged back) — past
@@ -94,6 +93,19 @@ class LaneLayout {
     return true;
   }
 
+  /// The first lane with room for [s] beside the bars already there
+  /// ([trailing] ones give way); null: none.
+  int? roomFor(Span s) {
+    final taken = {
+      for (final o in spans)
+        if (!trailing.contains(o.key) && Span.share(o, s)) laneOf[o.key],
+    };
+    for (var lane = 0; lane < lanes; lane++) {
+      if (!taken.contains(lane)) return lane;
+    }
+    return null;
+  }
+
   /// Lanes actually used (may exceed [lanes]).
   int get usedLanes => laneOf.values.fold(0, (a, l) => l + 1 > a ? l + 1 : a);
 
@@ -149,7 +161,7 @@ LaneLayout layoutLanes(
     while (rows.length <= lane) {
       rows.add([]);
     }
-    return rows[lane].every((o) => !sharesDays(o, s.start, s.end));
+    return !rows[lane].any((o) => Span.share(o, s));
   }
 
   final laneOf = <String, int>{};

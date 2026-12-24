@@ -518,17 +518,6 @@ void main() {
       await g.up();
     });
 
-    testWidgets('dragging the zoom right zooms in, left zooms out', (t) async {
-      await pumpTimeline(t);
-      final zoom = find.byKey(const Key('chart-zoom'));
-      await t.drag(zoom, const Offset(ZoomDrag.stepPixels * 2 + 4, 0));
-      await t.pump();
-      expect(chartView.value.days, 21, reason: 'two steps in from 35');
-      await t.drag(zoom, const Offset(-ZoomDrag.stepPixels * 3 - 4, 0));
-      await t.pump();
-      expect(chartView.value.days, 49, reason: 'three steps out');
-    });
-
     testWidgets('Ctrl + wheel zooms the date area', (t) async {
       await pumpTimeline(t);
       await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

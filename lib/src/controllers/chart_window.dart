@@ -103,6 +103,21 @@ class ChartView {
   ChartView zoomed(int toDays) =>
       ChartView(shift: shift, days: toDays.clamp(minDays, maxDays));
 
+  /// Scrolled just enough to have [from] to [to] in view (its start, when
+  /// it is longer than the view).
+  ChartView bringing(
+    DateTime from,
+    DateTime to, {
+    required DateTime now,
+    required SizeClass size,
+  }) {
+    final w = ChartWindow.of(now, size, this);
+    final (a, b) = (w.indexOf(from), w.indexOf(to));
+    if (a >= 0 && b < w.shown) return this;
+    final by = a < 0 || b - a >= w.shown ? a : b - w.shown + 1;
+    return ChartView(shift: (shift + by).floorToDouble(), days: days);
+  }
+
   /// One step in (fewer days) or out (more), from [current] days.
   ChartView stepped(int current, {required bool zoomIn}) {
     const steps = zoomSteps;
@@ -124,16 +139,10 @@ final chartPeriod = ValueNotifier<ChartPeriod>(ChartPeriod.running);
 /// one choice for both. A device choice; main keeps it.
 final chartPastOpen = ValueNotifier<bool>(false);
 
-/// Which ruler rows each chart tab shows (this device's; the main file
-/// keeps them in DeviceSettings). The day numbers and the events' line
-/// always show.
-final rulerRows = {
-  for (final tab in RulerTab.values)
-    tab: ValueNotifier<RulerRows>(defaultRulerRows),
-};
-
-/// The ruler rows before a tab is tuned: all of them (유저 2026-11-28).
-const RulerRows defaultRulerRows = (year: true, month: true, weekday: true);
+/// Which rows the charts' ruler shows, the same in both (this device's;
+/// the main file keeps them in DeviceSettings). The day numbers and the
+/// events' line always show.
+final rulerRows = ValueNotifier<RulerRows>(defaultRulerRows);
 
 /// The running view's days: [chartView] over today at a size, as one
 /// listenable a [ChartBoard]'s date parts follow (the views no longer
@@ -150,7 +159,7 @@ class RunningWindow extends ChangeNotifier
   }
 
   /// The columns across the width: changes with a zoom only (what the
-  /// viewport and the zoom control follow).
+  /// viewport follows).
   final shown = ValueNotifier<int>(0);
 
   /// The part of a day scrolled past the window's start, 0 ≤ slide < 1.

@@ -7,6 +7,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 import 'support/store_reads.dart';
 
@@ -50,13 +51,9 @@ Future<void> pick(WidgetTester t, PartGroup g) async {
   await t.pump();
 }
 
-/// Turns 「보관한 것 보기」 in the filter on or off.
+/// Turns 「보관한 것도」 in 「보기」 on or off.
 Future<void> toggleArchived(WidgetTester t) async {
-  await t.tap(find.byKey(const Key('filter-button')));
-  await t.pump();
-  await t.tap(find.byKey(const Key('filter-archived')));
-  await t.pump();
-  await t.pump();
+  await setView(t, ['filter-archived']);
 }
 
 void main() {

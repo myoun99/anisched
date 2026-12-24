@@ -184,11 +184,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await pumpShell(t, existing: store);
     expect(find.byKey(Key('line-${g.key}')), findsNothing);
-    await t.tap(find.byKey(const Key('filter-button')));
-    await t.pump();
-    await t.tap(find.text('빠진 것도 보기'));
-    await t.pump();
-    await t.pump();
+    await setView(t, ['filter-dropped']);
     expect(find.byKey(Key('line-${g.key}')), findsOneWidget);
   });
 

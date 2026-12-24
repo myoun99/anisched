@@ -1,5 +1,5 @@
-// Moving the days: the viewport's drags, wheel and keys, the toolbar's today
-// and zoom.
+// Moving the days: the viewport's drags, wheel and keys, the head's
+// today.
 part of 'chart.dart';
 
 /// Lets the date area be dragged sideways (empty space only: bars keep
@@ -174,105 +174,26 @@ class _ChartViewportState extends State<ChartViewport>
   }
 }
 
-/// The head's 「오늘」: back to today (the days in view kept). Nothing in a
-/// banded view, which starts at this month.
+/// The head's 「오늘」: back to today (the days in view kept) — a leaf of a
+/// calendar with today's date on it, as wide in every language. Nothing
+/// in a banded view, which starts at this month.
 class TodayButton extends StatelessWidget {
-  const TodayButton({super.key});
+  const TodayButton({super.key, required this.now});
+
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<ChartPeriod>(
     valueListenable: chartPeriod,
     builder: (context, span, _) => span != ChartPeriod.running
         ? const SizedBox.shrink()
-        : Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Material(
-              color: Colors.transparent,
-              shape: StadiumBorder(
-                side: BorderSide(color: AppColors.of(context).line),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const Key('chart-today'),
-                onTap: () =>
-                    chartView.value = ChartView(days: chartView.value.days),
-                child: SizedBox(
-                  height: 34,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 104),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Center(
-                        widthFactor: 1,
-                        child: FitText(
-                          S.today.t,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+        : HeadButton(
+            key: const Key('chart-today'),
+            icon: Icons.calendar_today_outlined,
+            inside: '${now.toLocal().day}',
+            word: S.today.t,
+            onTap: () =>
+                chartView.value = ChartView(days: chartView.value.days),
           ),
-  );
-}
-
-/// The zoom as one control (Anicel's timeline zoom): the days in view,
-/// dragged sideways — right to zoom in (fewer days), left to zoom out —
-/// one step of [ChartView.zoomSteps] per [stepPixels]; a wheel notch over
-/// it is one step too. ↩️A − and a + stood here, with ◀ ▶ paging beside.
-class ZoomDrag extends StatefulWidget {
-  const ZoomDrag({super.key, required this.days});
-
-  final int days;
-
-  static const stepPixels = 14.0;
-
-  @override
-  State<ZoomDrag> createState() => _ZoomDragState();
-}
-
-class _ZoomDragState extends State<ZoomDrag> {
-  double _carry = 0;
-
-  void _step(bool zoomIn) => chartView.value = chartView.value.stepped(
-    chartView.value.days ?? widget.days,
-    zoomIn: zoomIn,
-  );
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerSignal: (e) {
-      if (e is PointerScrollEvent && e.scrollDelta.dy != 0) {
-        _step(e.scrollDelta.dy < 0);
-      }
-    },
-    child: MouseRegion(
-      cursor: SystemMouseCursors.resizeLeftRight,
-      child: GestureDetector(
-        key: const Key('chart-zoom'),
-        behavior: HitTestBehavior.opaque,
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: (_) => _carry = 0,
-        onHorizontalDragUpdate: (d) {
-          _carry += d.delta.dx;
-          while (_carry.abs() >= ZoomDrag.stepPixels) {
-            _step(_carry > 0);
-            _carry -= _carry.sign * ZoomDrag.stepPixels;
-          }
-        },
-        // The zoom icon alone, a tool like the others (its tooltip says
-        // to press and drag): Anicel's rule.
-        child: ToolbarButton(
-          label: S.zoomDrag.t,
-          icon: Icons.zoom_in,
-          selected: false,
-        ),
-      ),
-    ),
   );
 }

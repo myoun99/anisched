@@ -100,26 +100,34 @@ void main() {
     ]);
   });
 
-  test('ruler rows per chart: all on by default, a choice '
-      'kept per tab', () {
+  test('ruler rows: no year by default, a choice kept', () {
     final s = loadDeviceSettings(tmp.path);
-    for (final tab in RulerTab.values) {
-      expect(s.rulerRows(tab), (year: true, month: true, weekday: true));
-    }
-    s
-      ..setRulerRow(RulerTab.timeline, RulerRow.year, false)
-      ..setRulerRow(RulerTab.work, RulerRow.weekday, false);
-    final again = loadDeviceSettings(tmp.path);
-    expect(again.rulerRows(RulerTab.timeline), (
-      year: false,
-      month: true,
-      weekday: true,
-    ));
-    expect(again.rulerRows(RulerTab.work), (
+    expect(s.rulerRows, defaultRulerRows);
+    s.rulerRows = (year: true, month: true, weekday: false);
+    expect(loadDeviceSettings(tmp.path).rulerRows, (
       year: true,
       month: true,
       weekday: false,
     ));
+  });
+
+  test('ruler rows chosen when each chart had its own are kept: the '
+      'schedule\'s first, a row never chosen as it is by default', () {
+    RulerRows of(String rows) =>
+        DeviceSettings.fromJson('{"rulerRows": $rows}', (_) {}).rulerRows;
+    expect(
+      of(
+        '{"timeline": {"year": true, "month": true, "weekday": false}, '
+        '"work": {"year": false, "month": true, "weekday": true}}',
+      ),
+      (year: true, month: true, weekday: false),
+    );
+    expect(of('{"work": {"month": false}}'), (
+      year: false,
+      month: false,
+      weekday: true,
+    ));
+    expect(of('7'), defaultRulerRows);
   });
 
   test('a damaged file gives the defaults', () {

@@ -8,12 +8,12 @@ import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/shell.dart';
-import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -55,9 +55,7 @@ PartGroup handIn(CatalogueStore s, {bool raise = false}) {
 }
 
 Future<void> toggleDone(WidgetTester t) async {
-  await t.tap(find.byKey(const Key('filter-button')));
-  await t.pumpAndSettle();
-  await t.tap(find.text(S.showDone.t));
+  await setView(t, ['filter-done']);
   await t.pumpAndSettle();
 }
 

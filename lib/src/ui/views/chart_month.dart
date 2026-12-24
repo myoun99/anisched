@@ -22,31 +22,6 @@ extension ChartPeriodLook on ChartPeriod {
   String get noun => this == ChartPeriod.year ? S.yearNoun.t : S.monthNoun.t;
 }
 
-/// The toolbar's pick of the span: three icons, the picked one filled,
-/// the words their tooltips.
-class ChartPeriodPicker extends StatelessWidget {
-  const ChartPeriodPicker({super.key});
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<ChartPeriod>(
-    valueListenable: chartPeriod,
-    builder: (context, now, _) => Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 2,
-      children: [
-        for (final s in ChartPeriod.values)
-          ToolbarButton(
-            key: Key('chart-span-${s.name}'),
-            label: s.label,
-            icon: s.icon,
-            selected: s == now,
-            onTap: () => chartPeriod.value = s,
-          ),
-      ],
-    ),
-  );
-}
-
 /// The window of [month]'s days, 1st to last.
 ChartWindow monthWindow(DateTime month) => ChartWindow(
   chartDay(DateTime(month.year, month.month)),
@@ -237,70 +212,5 @@ class PeriodCorner extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-/// The toolbar's ruler settings for [tab]: a small menu of the year,
-/// month and weekday rows, each a switch; kept per tab on this device.
-class RulerRowsButton extends StatelessWidget {
-  const RulerRowsButton({super.key, required this.tab});
-
-  final RulerTab tab;
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = rulerRows[tab]!;
-    return ValueListenableBuilder<RulerRows>(
-      valueListenable: rows,
-      builder: (context, r, _) {
-        Widget line(RulerRow row, IconData icon, String label, bool on) =>
-            MenuItemButton(
-              key: Key('ruler-row-${row.name}'),
-              closeOnActivate: false,
-              leadingIcon: Icon(icon, size: 18),
-              trailingIcon: Switch(
-                value: on,
-                onChanged: (v) => rows.value = _with(r, row, v),
-              ),
-              onPressed: () => rows.value = _with(r, row, !on),
-              child: Text(label),
-            );
-        return MenuAnchor(
-          menuChildren: [
-            line(
-              RulerRow.year,
-              Icons.event_note_outlined,
-              S.rulerYear.t,
-              r.year,
-            ),
-            line(
-              RulerRow.month,
-              Icons.calendar_month_outlined,
-              S.rulerMonth.t,
-              r.month,
-            ),
-            line(
-              RulerRow.weekday,
-              Icons.view_week_outlined,
-              S.rulerWeekday.t,
-              r.weekday,
-            ),
-          ],
-          builder: (context, menu, _) => ToolbarButton(
-            key: const Key('ruler-rows'),
-            label: S.rulerRows.t,
-            icon: Icons.tune,
-            selected: menu.isOpen,
-            onTap: () => menu.isOpen ? menu.close() : menu.open(),
-          ),
-        );
-      },
-    );
-  }
-
-  static RulerRows _with(RulerRows r, RulerRow row, bool on) => (
-    year: row == RulerRow.year ? on : r.year,
-    month: row == RulerRow.month ? on : r.month,
-    weekday: row == RulerRow.weekday ? on : r.weekday,
   );
 }

@@ -9,7 +9,6 @@ import '../models/lanes.dart';
 import '../models/progress.dart';
 import '../services/catalogue_reader.dart';
 import '../services/catalogue_store.dart';
-import '../services/device_settings.dart';
 import '../services/undo_history.dart';
 import 'chart_days.dart';
 import 'chart_window.dart';
@@ -40,8 +39,8 @@ class CatalogueController extends ChangeNotifier {
   /// The picked tasks, shared by every view.
   final selection = TaskSelection();
 
-  /// The card opened in each chart.
-  final opened = {for (final tab in RulerTab.values) tab: OpenCard()};
+  /// The card opened in the charts, the same one in both.
+  final opened = OpenCard();
 
   /// The cards, in the stored order.
   List<PartGroup> get groups => _groups;
@@ -77,6 +76,16 @@ class CatalogueController extends ChangeNotifier {
   /// Works by id, clients by id, and the roles.
   Map<int, ({String title, int? clientId})> get works => _works;
   Map<int, ({String title, int? clientId})> _works = const {};
+
+  /// The titles of the works with a card, by id.
+  Map<int, String> get worksInHand {
+    final has = {for (final g in _groups) g.workId};
+    return {
+      for (final MapEntry(key: id, value: w) in _works.entries)
+        if (has.contains(id)) id: w.title,
+    };
+  }
+
   Map<int, ClientRow> get clients => _clients;
   Map<int, ClientRow> _clients = const {};
   List<RoleRow> get roles => _roles;
@@ -298,9 +307,7 @@ class CatalogueController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     selection.dispose();
-    for (final o in opened.values) {
-      o.dispose();
-    }
+    opened.dispose();
     super.dispose();
   }
 }

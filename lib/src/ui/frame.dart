@@ -333,12 +333,16 @@ class HeadButton extends StatelessWidget {
     required this.onTap,
     this.color,
     this.dot = false,
+    this.inside,
   });
 
   final IconData icon;
   final String word;
   final VoidCallback? onTap;
   final Color? color;
+
+  /// A number drawn in the icon (a calendar's date).
+  final String? inside;
 
   /// A dot at its corner: something waits.
   final bool dot;
@@ -355,6 +359,21 @@ class HeadButton extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Icon(icon, size: 22),
+        if (inside case final n?)
+          Positioned.fill(
+            top: 6,
+            child: Center(
+              child: Text(
+                n,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  fontSize: 10,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
         if (dot)
           Positioned(
             right: -3,
