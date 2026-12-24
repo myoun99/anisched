@@ -20,6 +20,14 @@ class WorkCalendar {
   /// The working day [t] falls on.
   DateTime dayOf(DateTime t) => workDayOf(t, dayStartMinutes);
 
+  /// Whether the user does not work on [day] (a date).
+  bool isOff(DateTime day) => isRestDay(
+    day,
+    restWeekdays: restWeekdays,
+    daysOff: daysOff,
+    isHoliday: isHoliday,
+  );
+
   /// The days worked from [from] to [to], both counted.
   int workDays(DateTime from, DateTime to) => workDaysBetween(
     from,

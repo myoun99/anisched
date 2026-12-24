@@ -1,4 +1,6 @@
+import '../../../models/auto_plan.dart';
 import '../../../models/card_key.dart';
+import '../../../models/lanes.dart';
 import '../../../models/progress.dart';
 import '../values.dart';
 import 'place_writes.dart';
@@ -17,6 +19,63 @@ mixin PlanWrites on PlaceWrites {
       return db.lastInsertRowId;
     });
   }
+
+  /// Puts the cards [keys] on the work chart, each in one span where
+  /// [autoPlan] finds it a place: the days its cuts left take at the usual
+  /// speed (the one its signal goes by), to end on its deadline, on the
+  /// first lane with room. The soonest deadline first, each beside the
+  /// ones before it; all of them one write and one undo step.
+  ///
+  /// A card that has a plan already, or no open work in hand, is left as
+  /// it is. Answers the new spans by card, in the order they were put.
+  Map<String, int> placeInPlan(Iterable<String> keys) => transaction(() {
+    final wanted = keys.toSet();
+    // First, so that the lanes read below are the ones the bars keep.
+    if (!placesHeld) holdPlaces();
+    final groups = partGroups();
+    final cards = [
+      for (final g in groups)
+        if (wanted.contains(g.key) && g.live && g.planSpans.isEmpty) g,
+    ];
+    if (cards.isEmpty) return const <String, int>{};
+    final at = {for (final (i, g) in cards.indexed) g.key: i};
+    cards.sort((a, b) {
+      final c = byDue(a, b);
+      return c != 0 ? c : at[a.key]!.compareTo(at[b.key]!);
+    });
+
+    final layout = layoutOf(groups, CalendarBasis.work).layout;
+    final bars = [for (var i = 0; i < layout.lanes; i++) <Span>[]];
+    for (final s in layout.spans) {
+      final lane = layout.laneOf[s.key]!;
+      if (lane < bars.length) bars[lane].add(s);
+    }
+    final now = clock();
+    final calendar = workCalendar(
+      from: workDayOf(now, settings.dayStartMinutes),
+    );
+    final speed = recentPaces();
+    DateTime? dayOf(DateTime? t) => t == null ? null : calendar.dayOf(t);
+
+    final placed = <String, int>{};
+    for (final g in cards) {
+      final p = autoPlan(
+        today: calendar.dayOf(now),
+        days: daysNeeded(g.toSubmit, speed[g.stageName]?.perDay),
+        due: dayOf(g.dueAt),
+        kickoff: dayOf(g.kickoffAt),
+        off: calendar.isOff,
+        bars: bars,
+      );
+      final (start, end) = wholeDays(p.start, p.end);
+      final id = addPlanSpan(g.key, start, end, lane: p.lane ?? overflowPin);
+      placed[g.key] = id;
+      if (p.lane case final lane?) {
+        bars[lane].add(Span('span:$id', start, end, group: g.key));
+      }
+    }
+    return placed;
+  });
 
   /// Moves span [id] to [start]..[end]; its bar keeps its lane.
   void updatePlanSpan(int id, DateTime start, DateTime end) {

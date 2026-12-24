@@ -13,7 +13,7 @@ mixin PaceReads on EventReads, TaskReads {
   /// [SettingsStore.recentPaceDays] days) and overall average (from its
   /// first handed-over cut to today), both in cuts per working day.
   List<StagePace> stagePaces() {
-    final recent = _recentPaces();
+    final recent = recentPaces();
     final calendar = workCalendar();
     final today = dayRange(clock(), calendar.dayStartMinutes);
     final overall = {
@@ -45,7 +45,8 @@ mixin PaceReads on EventReads, TaskReads {
   /// last [SettingsStore.recentPaceDays] days up to today, divided by the
   /// working days in that window. Stages of every work with the same name
   /// pool together ("LO" in two works is one LO speed).
-  Map<String, UsualPace> _recentPaces() {
+  @protected
+  Map<String, UsualPace> recentPaces() {
     final dayStart = settings.dayStartMinutes;
     final today = dayRange(clock(), dayStart);
     final first = today.start;
@@ -106,7 +107,7 @@ GROUP BY s.name ORDER BY s.name;''',
     final dayStart = calendar.dayStartMinutes;
     final paceEnd = settings.paceEnd;
     // The speed the plan signal compares against.
-    final recent = _recentPaces();
+    final recent = recentPaces();
     GroupSignals signals(PartGroup g) {
       final pace = calendar.paceOf(g, now, endAt: paceEnd);
       return GroupSignals(
