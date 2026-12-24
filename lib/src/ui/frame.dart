@@ -1,5 +1,8 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../controllers/timer_cut.dart';
+import '../services/device_settings.dart';
 import 'fit_text.dart';
 import 'theme.dart';
 
@@ -40,6 +43,22 @@ class AppFrame extends StatefulWidget {
 class _AppFrameState extends State<AppFrame> {
   // The screens keep their state when the device turns.
   final _screen = GlobalKey();
+  final _room = GlobalKey();
+
+  /// The frame on screen: a notice asks for its room ([noticeLift]).
+  static _AppFrameState? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = this;
+  }
+
+  @override
+  void dispose() {
+    if (_shown == this) _shown = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +101,7 @@ class _AppFrameState extends State<AppFrame> {
         viewInsets: EdgeInsets.only(bottom: keys > 0 ? keys : 0),
       ),
       child: Scaffold(
+        key: _room,
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -364,10 +384,33 @@ class PillHost extends InheritedWidget {
   bool updateShouldNotify(PillHost old) => old.pill != pill;
 }
 
-/// [child] with the pill floating at its bottom right corner, over
-/// nothing that opens beside or under it. Whatever scrolls in [child]
-/// ends [room] early, so its last line can always be brought clear.
-class PillArea extends StatelessWidget {
+/// How high off the floor a notice stands: under the pill where the pill
+/// leaves it the room, else over it.
+double noticeLift() {
+  Rect? rect(GlobalKey? k) => switch (k?.currentContext?.findRenderObject()) {
+    final RenderBox b when b.hasSize => b.localToGlobal(Offset.zero) & b.size,
+    _ => null,
+  };
+  const low = 8.0;
+  // Two lines of a notice and its button.
+  const tall = 84.0;
+  final (room, pill) = (
+    rect(_AppFrameState._shown?._room),
+    _PillAreaState._all.map((a) => rect(a._pill)).nonNulls.firstOrNull,
+  );
+  if (room == null || pill == null) return low;
+  if (room.bottom - pill.bottom >= tall + low * 2) return low;
+  final over = room.bottom - pill.top + low;
+  return over + tall <= room.height ? over : low;
+}
+
+/// [child] with the pill floating over it at [pillPlace], over nothing
+/// that opens beside or under it. The pill goes where it is dragged — at
+/// once, no long press — and keeps to the nearer side when let go (유저
+/// 2026-12-24); it stays inside [child], however small that gets, and is
+/// back in its place when there is room. Whatever scrolls in [child] ends
+/// [room] early, so its last line can always be brought clear.
+class PillArea extends StatefulWidget {
   const PillArea({super.key, required this.child});
 
   final Widget child;
@@ -380,23 +423,173 @@ class PillArea extends StatelessWidget {
       context.dependOnInheritedWidgetOfExactType<_PillRoom>()?.height ?? 0;
 
   @override
+  State<PillArea> createState() => _PillAreaState();
+}
+
+class _PillAreaState extends State<PillArea> {
+  final _area = GlobalKey();
+  final _pill = GlobalKey();
+
+  /// Every screen's area; the one in sight has the pill.
+  static final _all = <_PillAreaState>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _all.add(this);
+  }
+
+  @override
+  void dispose() {
+    _all.remove(this);
+    super.dispose();
+  }
+
+  /// The pill's corner while it is dragged, in the area.
+  Offset? _at;
+
+  Size get _areaSize => _area.currentContext!.size!;
+  Size get _pillSize => _pill.currentContext!.size!;
+
+  static double _span(double room, double of) {
+    final free = room - of - PillArea.margin * 2;
+    return free < 0 ? 0 : free;
+  }
+
+  void _start(DragStartDetails _) {
+    final box = _pill.currentContext!.findRenderObject()! as RenderBox;
+    setState(
+      () => _at = box.localToGlobal(
+        Offset.zero,
+        ancestor: _area.currentContext!.findRenderObject(),
+      ),
+    );
+  }
+
+  void _move(DragUpdateDetails d) {
+    final (area, pill) = (_areaSize, _pillSize);
+    const m = PillArea.margin;
+    final to = _at! + d.delta;
+    setState(
+      () => _at = Offset(
+        to.dx.clamp(m, m + _span(area.width, pill.width)),
+        to.dy.clamp(m, m + _span(area.height, pill.height)),
+      ),
+    );
+  }
+
+  void _drop() {
+    final at = _at;
+    if (at == null) return;
+    final (area, pill) = (_areaSize, _pillSize);
+    final free = _span(area.height, pill.height);
+    setState(() => _at = null);
+    pillPlace.value = (
+      left: at.dx + pill.width / 2 < area.width / 2,
+      down: free == 0
+          ? pillPlace.value.down
+          : ((at.dy - PillArea.margin) / free).clamp(0, 1),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final host = context.dependOnInheritedWidgetOfExactType<PillHost>();
-    if (host == null) return child;
+    if (host == null) return widget.child;
     return Stack(
+      key: _area,
       fit: StackFit.expand,
       children: [
-        _PillRoom(height: height + margin * 2, child: child),
-        Positioned(
-          left: margin,
-          right: margin,
-          bottom: margin,
-          height: height,
-          child: Align(alignment: Alignment.centerRight, child: host.pill),
+        _PillRoom(
+          height: PillArea.height + PillArea.margin * 2,
+          child: widget.child,
         ),
+        if (host.pill case final pill?)
+          ValueListenableBuilder<PillPlace>(
+            valueListenable: pillPlace,
+            builder: (context, place, child) => CustomSingleChildLayout(
+              delegate: _PillLayout(place, _at),
+              child: child,
+            ),
+            child: RawGestureDetector(
+              key: _pill,
+              gestures: {
+                _PillDrag: GestureRecognizerFactoryWithHandlers<_PillDrag>(
+                  _PillDrag.new,
+                  (r) => r
+                    ..dragStartBehavior = DragStartBehavior.down
+                    ..onStart = _start
+                    ..onUpdate = _move
+                    ..onEnd = ((_) => _drop())
+                    ..onCancel = _drop,
+                ),
+              },
+              child: pill,
+            ),
+          ),
       ],
     );
   }
+}
+
+/// The pill in its area: where it is dragged, or at its [place]'s side
+/// and share of the free height.
+class _PillLayout extends SingleChildLayoutDelegate {
+  const _PillLayout(this.place, this.at);
+
+  final PillPlace place;
+  final Offset? at;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints box) {
+    final wide = box.maxWidth - PillArea.margin * 2;
+    return BoxConstraints(
+      maxWidth: wide < 0 ? 0 : wide,
+      minHeight: PillArea.height,
+      maxHeight: PillArea.height,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size area, Size pill) {
+    const m = PillArea.margin;
+    final right = m + _PillAreaState._span(area.width, pill.width);
+    final free = _PillAreaState._span(area.height, pill.height);
+    if (at case final p?) {
+      return Offset(p.dx.clamp(m, right), p.dy.clamp(m, m + free));
+    }
+    return Offset(place.left ? m : right, m + free * place.down);
+  }
+
+  @override
+  bool shouldRelayout(_PillLayout old) => old.place != place || old.at != at;
+}
+
+/// A drag that takes over after a few pixels any way, touch or mouse: the
+/// button under the finger is then not pressed when it lets go; a press
+/// that only trembles stays a press.
+class _PillDrag extends PanGestureRecognizer {
+  Offset _moved = Offset.zero;
+
+  static const slop = 8.0;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _moved = Offset.zero;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent) _moved += event.delta;
+    super.handleEvent(event);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) => _moved.distance > slop;
 }
 
 class _PillRoom extends InheritedWidget {

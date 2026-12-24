@@ -54,6 +54,23 @@ void main() {
     );
   });
 
+  test('the timer\'s pill stays where it was put; nonsense reads as the '
+      'bottom right', () {
+    final s = loadDeviceSettings(tmp.path);
+    expect(s.timerPill, defaultPillPlace);
+    s.timerPill = (left: true, down: 0.25);
+    expect(loadDeviceSettings(tmp.path).timerPill, (left: true, down: 0.25));
+    for (final bad in ['{"left": true}', '{"left": 1, "down": 0}', '7']) {
+      final d = DeviceSettings.fromJson('{"timerPill": $bad}', (_) {});
+      expect(d.timerPill, defaultPillPlace, reason: bad);
+    }
+    final far = DeviceSettings.fromJson(
+      '{"timerPill": {"left": true, "down": 7}}',
+      (_) {},
+    );
+    expect(far.timerPill, defaultPillPlace);
+  });
+
   test('shortcuts: platform defaults, a choice kept, back to default', () {
     final s = loadDeviceSettings(tmp.path);
     expect(s.shortcuts(apple: false)[ShortcutAction.redo], [
