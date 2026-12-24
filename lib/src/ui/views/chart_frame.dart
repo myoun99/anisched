@@ -203,7 +203,7 @@ mixin OpensCards<T extends StatefulWidget> on State<T> {
 
 /// The month in sight on a chart, for the head: the first day shown's,
 /// its year small above it. A banded view holds many: the chart's [word].
-class ChartMonth extends StatelessWidget {
+class ChartMonth extends StatefulWidget {
   const ChartMonth({
     super.key,
     required this.now,
@@ -216,12 +216,48 @@ class ChartMonth extends StatelessWidget {
   final String word;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([chartView, chartPeriod]),
-    builder: (context, _) {
-      if (chartPeriod.value != ChartPeriod.running) return HeadTitle(word);
-      final d = ChartWindow.of(now, size, chartView.value).start;
-      return HeadTitle(monthName(d.month), over: '${d.year}');
-    },
-  );
+  State<ChartMonth> createState() => _ChartMonthState();
+}
+
+class _ChartMonthState extends State<ChartMonth> {
+  final _moves = Listenable.merge([chartView, chartPeriod]);
+  late (int year, int month)? _month = _inSight();
+
+  /// Null: a banded view.
+  (int, int)? _inSight() {
+    if (chartPeriod.value != ChartPeriod.running) return null;
+    final d = ChartWindow.of(widget.now, widget.size, chartView.value).start;
+    return (d.year, d.month);
+  }
+
+  /// Every pixel of a drag comes by here: built again only for another
+  /// month.
+  void _moved() {
+    final m = _inSight();
+    if (m != _month) setState(() => _month = m);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _moves.addListener(_moved);
+  }
+
+  @override
+  void didUpdateWidget(ChartMonth old) {
+    super.didUpdateWidget(old);
+    _month = _inSight();
+  }
+
+  @override
+  void dispose() {
+    _moves.removeListener(_moved);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_month) {
+    (final year, final month) => HeadTitle(monthName(month), over: '$year'),
+    null => HeadTitle(widget.word),
+  };
 }
