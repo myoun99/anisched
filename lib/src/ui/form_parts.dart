@@ -61,53 +61,6 @@ class FormScreen extends StatelessWidget {
   );
 }
 
-/// One card of a form: its icon and title on the left (any tools on the
-/// right), then its contents.
-class FormSection extends StatelessWidget {
-  const FormSection({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.child,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final Widget? trailing;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          Row(
-            spacing: 6,
-            children: [
-              Icon(icon, size: 16, color: c.muted),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: c.muted,
-                ),
-              ),
-              if (trailing case final t?) Expanded(child: t),
-            ],
-          ),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
 /// A form's foot, fixed above the tabs (and the keyboard): starting over
 /// on the left, quiet; what would be made in a line, or what is still to
 /// choose; the one main button.

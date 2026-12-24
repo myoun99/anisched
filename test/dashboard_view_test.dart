@@ -95,18 +95,48 @@ void main() {
     expect(find.byKey(Key('details-${due.group.key}')), findsOneWidget);
   });
 
-  // One line on every screen (유저 2026-11-29: no phone layout of its
-  // own; the name squeezes).
+  // The same row on every screen: the title over its stage and part, the
+  // days left at the right; the title never squeezed for the figures.
   for (final size in const [Size(390, 844), Size(1280, 800)]) {
-    testWidgets('a due card is one line at $size', (t) async {
+    testWidgets('a due card is one row at $size, its title whole', (t) async {
       final store = await pumpDash(t, size);
-      final k = store.dashboard().dueSoon.first.group.key;
-      final name = t.getRect(find.byKey(Key('dash-due-name-$k')));
-      final days = t.getRect(find.byKey(Key('dash-due-days-$k')));
-      expect((days.center.dy - name.center.dy).abs(), lessThan(2));
-      expect(days.left, greaterThan(name.left));
+      final g = store.dashboard().dueSoon.first.group;
+      final row = t.getRect(find.byKey(Key('dash-due-${g.key}')));
+      final days = t.getRect(find.byKey(Key('dash-due-days-${g.key}')));
+      final title = find.descendant(
+        of: find.byKey(Key('dash-due-${g.key}')),
+        matching: find.text(
+          '${g.workTitle} ${g.episodeNumber}',
+          findRichText: true,
+        ),
+      );
+      expect(row.height, lessThan(60));
+      expect(days.right, closeTo(row.right, 1));
+      expect(days.left, greaterThan(t.getRect(title.first).right));
     });
   }
+
+  testWidgets('what is past due stands apart, before what is coming', (
+    t,
+  ) async {
+    final store = await pumpDash(t, const Size(390, 844));
+    final late = store.dashboard().dueSoon.where((d) => d.late).toList();
+    expect(late, isNotEmpty);
+    final past = find.byKey(const Key('dash-past'));
+    for (final d in late) {
+      expect(
+        find.descendant(
+          of: past,
+          matching: find.byKey(Key('dash-due-${d.group.key}')),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      t.getRect(past).bottom,
+      lessThan(t.getRect(find.byKey(const Key('dash-due'))).top),
+    );
+  });
 
   // Today's estimate (유저 2026-11-29, data v23): the cards whose stretch
   // takes in today, above 「곧 마감」, each with today's share, its cuts

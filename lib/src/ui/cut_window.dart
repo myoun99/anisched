@@ -92,7 +92,8 @@ class _CutWindow extends StatelessWidget {
             Expanded(
               child: WideButton(
                 key: const Key('cut-start'),
-                main: true,
+                // A done cut is opened for its dates, or to take it back.
+                main: !done,
                 icon: runs ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 word: runs ? S.timerPause.t : S.timerStart.t,
                 onTap: cut.timer == null

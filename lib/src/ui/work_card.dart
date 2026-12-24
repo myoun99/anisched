@@ -143,9 +143,12 @@ class WorkCard extends StatelessWidget {
   Widget _body(BuildContext context) {
     final g = group;
     final signals = act.data.signals[g.key];
+    // Past due, its red days say it all: how full a day would be is no
+    // longer the news.
+    final late = dueLabel(g.dueAt, now, g.status).tone == DueTone.late;
     final reason = switch (signals?.plan) {
-      final p? => planReason(p),
-      null => null,
+      final p? when !late => planReason(p),
+      _ => null,
     };
     return Column(
       key: Key('details-${g.key}'),
@@ -333,7 +336,9 @@ class WorkCard extends StatelessWidget {
       ValueChanged<DateTime>? onPicked,
       String title, {
       DateTime? near,
+      DateTime? last,
     }) => DueButton(
+      last: last,
       key: Key('$key-${g.key}'),
       title: title,
       due: d,
@@ -363,6 +368,7 @@ class WorkCard extends StatelessWidget {
             act.when((d) => act.setKickoff(g, d)),
             S.pickKickoff.t,
             near: g.dueAt,
+            last: g.dueAt,
           ),
           end: date(
             'details-due',

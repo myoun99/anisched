@@ -521,12 +521,28 @@ class _PillAreaState extends State<PillArea> {
   void initState() {
     super.initState();
     _all.add(this);
+    FocusManager.instance.addListener(_focusMoved);
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_focusMoved);
     _all.remove(this);
     super.dispose();
+  }
+
+  /// A field in the area is being typed in: the pill steps aside, off the
+  /// field, what follows it, and the keyboard's little room.
+  bool _typing = false;
+
+  void _focusMoved() {
+    final at = FocusManager.instance.primaryFocus?.context;
+    final typing =
+        at != null &&
+        at.mounted &&
+        at.findAncestorWidgetOfExactType<EditableText>() != null &&
+        at.findAncestorStateOfType<_PillAreaState>() == this;
+    if (typing != _typing && mounted) setState(() => _typing = typing);
   }
 
   /// The pill's corner while it is dragged, in the area.
@@ -588,7 +604,7 @@ class _PillAreaState extends State<PillArea> {
           height: PillArea.height + PillArea.margin * 2,
           child: widget.child,
         ),
-        if (host.pill case final pill?)
+        if (host.pill case final pill? when !_typing)
           ValueListenableBuilder<PillPlace>(
             valueListenable: pillPlace,
             builder: (context, place, child) => CustomSingleChildLayout(

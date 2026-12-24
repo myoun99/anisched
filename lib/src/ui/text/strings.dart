@@ -89,6 +89,7 @@ enum S {
   workNoun('Work', '作業', '작업', 'Travail', '工作'),
   eventNoun('Event', 'イベント', '이벤트', 'Événement', '事件'),
   chooseX('Choose: {x}', '{x}を選んでください', '{x} 고르기', 'Choisir : {x}', '选择{x}'),
+  writeX('Write: {x}', '{x}を書いてください', '{x} 적기', 'Écrire : {x}', '填写{x}'),
   putInPlan('Plan it', '予定に入れる', '예정에 놓기', 'Planifier', '排入计划'),
   offPlan('Off plan', '予定から外す', '예정에서 빼기', 'Déplanifier', '移出计划'),
   pickSeveral('Pick several', '複数選択', '여러 개 고르기', 'Choisir plusieurs', '多选'),
@@ -149,6 +150,7 @@ enum S {
     '今天计划',
   ),
   dashPlanned('planned', '予定', '예정', 'prévu', '计划'),
+  dashPast('Overdue', '締切を過ぎたもの', '마감 지남', 'En retard', '已逾期'),
   dashDue('Due soon', 'もうすぐ締切', '곧 마감', 'Bientôt dus', '即将截止'),
   dashAgenda(
     'Today · tomorrow',
@@ -768,7 +770,7 @@ enum S {
   unhold('Resume', '待ち解除', '대기 해제', 'Reprendre', '解除等待'),
   holdReason('Reason', '理由', '사유', 'Motif', '原因'),
   holdExpected('Expected', '見込み', '예상일', 'Prévu', '预计'),
-  inHand('{n} in hand', '手持ち {n}', '보유 {n}', '{n} en main', '在手 {n}'),
+
   onHold('{n} on hold', '待ち {n}', '대기 {n}', '{n} en attente', '等待 {n}'),
 
   // Taken off the user (work moved to someone else, 引き上げ).

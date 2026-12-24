@@ -26,7 +26,7 @@ void main() {
     final g = groups.firstWhere((g) => g.total > 1);
     final sel = TaskSelection();
     expect(sel.of(g), Picked.none);
-    sel.toggleTask(g.tasks.first);
+    sel.toggleUnit([g.tasks.first]);
     expect(sel.of(g), Picked.some);
     sel.toggleGroup(g);
     expect(sel.of(g), Picked.all);

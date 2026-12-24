@@ -7,6 +7,7 @@ import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:anisched/src/services/work_timer.dart';
+import 'package:anisched/src/ui/app.dart' show largestLetters;
 import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
@@ -26,25 +27,35 @@ final now = DateTime(2026, 11, 27, 14);
 const _phone = EdgeInsets.only(top: 47, bottom: 34);
 const _phoneLying = EdgeInsets.fromLTRB(47, 0, 47, 21);
 
-/// Screens and their safe edges; the tight ones are checked in every
-/// language.
-const _screens = <(Size, EdgeInsets, {bool tight})>[
-  (Size(320, 568), EdgeInsets.only(top: 20), tight: true),
-  (Size(390, 844), _phone, tight: true),
-  (Size(568, 320), EdgeInsets.zero, tight: true),
-  (Size(844, 390), _phoneLying, tight: true),
-  (Size(800, 1280), EdgeInsets.only(top: 24), tight: false),
-  (Size(1280, 800), EdgeInsets.only(top: 24), tight: false),
-  (Size(1920, 1080), EdgeInsets.zero, tight: false),
+/// Screens and their safe edges; [all]: in every language.
+const _screens = <(Size, EdgeInsets, {bool all})>[
+  (Size(320, 568), EdgeInsets.only(top: 20), all: true),
+  (Size(390, 844), _phone, all: true),
+  (Size(568, 320), EdgeInsets.zero, all: true),
+  (Size(844, 390), _phoneLying, all: true),
+  (Size(800, 1280), EdgeInsets.only(top: 24), all: true),
+  (Size(1280, 800), EdgeInsets.only(top: 24), all: true),
+  (Size(1920, 1080), EdgeInsets.zero, all: false),
 ];
 
 void main() {
   setUpAll(loadAppFonts);
 
-  for (final (size, safe, :tight) in _screens) {
-    for (final lang in tight ? Lang.values : [Lang.ko]) {
+  // The tight screens and the tablets in every language; and with the
+  // device's letters made large, the user's own.
+  final cases = [
+    for (final (size, safe, :all) in _screens)
+      for (final lang in all ? Lang.values : [Lang.ko]) (size, safe, lang, 1.0),
+    for (final (size, safe, all: _) in _screens.skip(1).take(4))
+      (size, safe, Lang.ko, largestLetters),
+  ];
+  for (final (size, safe, lang, letters) in cases) {
+    {
       testWidgets('${size.width.toInt()}×${size.height.toInt()} '
-          '${lang.name}: every screen, every state', (t) async {
+          '${lang.name}${letters == 1 ? '' : ', letters ×$letters'}: '
+          'every screen, every state', (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
         t.view
           ..physicalSize = size
           ..devicePixelRatio = 1

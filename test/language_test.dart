@@ -61,6 +61,23 @@ void main() {
     expect(app.locale, const Locale('ja'));
   });
 
+  testWidgets('very large device letters stop at what the rows hold', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(() {
+      t.view.reset();
+      t.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    await t.pumpWidget(const AnischedApp());
+    await t.pump();
+    final at = t.element(find.byKey(const Key('view-switch')));
+    expect(MediaQuery.textScalerOf(at).scale(10), 10 * largestLetters);
+    expect(t.takeException(), isNull);
+  });
+
   // Overflow risk grows with word length and shrinks with width: French
   // and English are the longest tables, phones the narrowest (and
   // shortest) screens. Korean is laid out by every other widget test;

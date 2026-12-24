@@ -147,6 +147,53 @@ void main() {
     expect(t.widget<TextField>(title).controller!.text, '더빙');
   });
 
+  // The pill lay over the fields and 「추가」 (유저 screen, 2026-12-24).
+  for (final size in const [Size(390, 844), Size(844, 390)]) {
+    testWidgets('at $size the pill steps aside while a field is typed in', (
+      t,
+    ) async {
+      await pump(t, size: size);
+      final pill = find.byKey(const Key('timer-pill'));
+      final field = find.byKey(const Key('reg-first'));
+      await t.ensureVisible(field);
+      await t.pump();
+      expect(pill, findsOneWidget);
+      await t.showKeyboard(field);
+      t.view.viewInsets = FakeViewPadding(bottom: size.height * 0.45);
+      addTearDown(t.view.resetViewInsets);
+      await t.pumpAndSettle();
+      expect(pill, findsNothing);
+      // What is typed in and the button are over the keyboard.
+      final keys = size.height * 0.55;
+      expect(t.getRect(field).bottom, lessThanOrEqualTo(keys));
+      expect(t.getRect(foot()).bottom, lessThanOrEqualTo(keys));
+      expect(
+        t.getRect(field).bottom,
+        lessThanOrEqualTo(
+          t.getRect(find.byKey(const Key('register-actions'))).top,
+        ),
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      t.view.resetViewInsets();
+      await t.pumpAndSettle();
+      expect(pill, findsOneWidget);
+    });
+  }
+
+  testWidgets('scrolled to its end, the form is clear of the pill', (t) async {
+    await pump(t);
+    final last = find.byKey(const Key('cut-add-one'));
+    await t.drag(
+      find.byKey(const Key('reg-sec-dates')),
+      const Offset(0, -2000),
+    );
+    await t.pumpAndSettle();
+    expect(
+      t.getRect(last).bottom,
+      lessThan(t.getRect(find.byKey(const Key('timer-pill'))).top),
+    );
+  });
+
   group('회사와 작품', () {
     Future<void> openNames(WidgetTester t) async {
       await tap(t, 'file-menu');
