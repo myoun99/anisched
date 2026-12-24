@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/catalogue.dart';
 import '../models/number_style.dart';
 import '../models/progress.dart';
+import 'app_window.dart';
 import 'client_chip.dart';
 import 'fit_text.dart';
 import 'format.dart';
@@ -28,7 +29,7 @@ typedef BrowsePath = ({
 /// shared group's tasks; the first is the one to use).
 typedef BrowsePick = ({PartGroup unit, List<TaskRow>? cut});
 
-/// Opens the catalogue as a small page to walk down, one level a list —
+/// Opens the catalogue as a window to walk down, one level a list —
 /// 회사 → 작품 → 화 → 파트·공정 → 컷 — with the path on top and 「↑」
 /// to go up, and a search that finds cuts from any level. Ends at [until]
 /// (a cut for the timer; a unit for 「go to the card」).
@@ -38,15 +39,15 @@ Future<BrowsePick?> browseCatalogue(
   required ClientTag? Function(PartGroup g) clientOf,
   BrowseLevel until = BrowseLevel.cut,
   NumberStyle? cutStyle,
-  String? title,
-}) => showInstantDialog<BrowsePick>(
-  context: context,
-  builder: (_) => CatalogueBrowser(
+}) => showAppWindow<BrowsePick>(
+  context,
+  key: const Key('browser'),
+  title: S.findCut.t,
+  list: (_) => CatalogueBrowser(
     groups: groups,
     clientOf: clientOf,
     until: until,
     cutStyle: cutStyle,
-    title: title ?? S.cutName.t,
   ),
 );
 
@@ -55,14 +56,12 @@ class CatalogueBrowser extends StatefulWidget {
     super.key,
     required this.groups,
     required this.clientOf,
-    required this.title,
     this.until = BrowseLevel.cut,
     this.cutStyle,
   });
 
   final List<PartGroup> groups;
   final ClientTag? Function(PartGroup g) clientOf;
-  final String title;
   final BrowseLevel until;
   final NumberStyle? cutStyle;
 
@@ -230,13 +229,16 @@ class _CatalogueBrowserState extends State<CatalogueBrowser> {
     final q = _query.text.trim();
     final nodes = q.isEmpty ? _nodes() : _found(q);
     final crumbs = _crumbs();
-    return AlertDialog(
-      key: const Key('browser'),
-      title: DialogTitle(Icons.folder_open_outlined, widget.title),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      content: SizedBox(
-        width: 420,
-        height: 440,
+    // One height at every level, however few its lines.
+    return SizedBox(
+      height: 480,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          18,
+          4,
+          18,
+          18 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
@@ -315,12 +317,6 @@ class _CatalogueBrowserState extends State<CatalogueBrowser> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(S.cancel.t),
-        ),
-      ],
     );
   }
 

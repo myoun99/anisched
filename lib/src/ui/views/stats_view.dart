@@ -436,7 +436,10 @@ class _StatsViewState extends State<StatsView> {
         : values.reduce((a, b) => a + b) / values.length;
     return _Card(
       title: S.cHandedCuts.t,
-      note: S.cAvgLine.t,
+      // The line's figure beside the title: on the chart a bar lies over it.
+      note: S.dashedIs.f({
+        'v': S.average.f({'v': avg.toStringAsFixed(1)}),
+      }),
       child: SizedBox(
         height: 160,
         child: CustomPaint(
@@ -446,7 +449,6 @@ class _StatsViewState extends State<StatsView> {
             colors: [Theme.of(context).colorScheme.primary],
             colors2: AppColors.of(context),
             average: avg,
-            averageLabel: S.average.f({'v': avg.toStringAsFixed(1)}),
             text: DefaultTextStyle.of(context).style,
           ),
         ),
@@ -646,7 +648,12 @@ class _StatsViewState extends State<StatsView> {
         : s.days;
     return _Card(
       title: S.cLanes.t,
-      note: S.cLanesNote.t,
+      note: [
+        S.cLanesNote.t,
+        S.dashedIs.f({
+          'v': S.lanesN.f({'n': s.lanes}),
+        }),
+      ].join(' · '),
       child: SizedBox(
         height: 120,
         child: CustomPaint(
@@ -656,7 +663,6 @@ class _StatsViewState extends State<StatsView> {
             lanes: s.lanes,
             color: Theme.of(context).colorScheme.primary,
             capColor: c.retake,
-            capLabel: S.lanesN.f({'n': s.lanes}),
             startLabel: days.isEmpty ? '' : formatDate(days.first.day),
             endLabel: S.today.t,
             text: DefaultTextStyle.of(context).style.copyWith(color: c.muted),
@@ -930,7 +936,6 @@ class _BarsPainter extends CustomPainter {
     required this.colors2,
     required this.text,
     this.average,
-    this.averageLabel,
     this.showValues = false,
   });
 
@@ -942,7 +947,6 @@ class _BarsPainter extends CustomPainter {
   final AppColors colors2;
   final TextStyle text;
   final double? average;
-  final String? averageLabel;
   final bool showValues;
 
   @override
@@ -1015,13 +1019,6 @@ class _BarsPainter extends CustomPainter {
           p,
         );
       }
-      if (averageLabel != null) {
-        final t = _label(
-          averageLabel!,
-          text.copyWith(color: colors2.submitted),
-        );
-        t.paint(canvas, Offset(size.width - t.width, y - 13));
-      }
     }
   }
 
@@ -1093,7 +1090,6 @@ class _LanesPainter extends CustomPainter {
     required this.lanes,
     required this.color,
     required this.capColor,
-    required this.capLabel,
     required this.startLabel,
     required this.endLabel,
     required this.text,
@@ -1104,7 +1100,6 @@ class _LanesPainter extends CustomPainter {
   final int lanes;
   final Color color;
   final Color capColor;
-  final String capLabel;
   final String startLabel;
   final String endLabel;
   final TextStyle text;
@@ -1154,8 +1149,6 @@ class _LanesPainter extends CustomPainter {
         p,
       );
     }
-    final c = _label(capLabel, text.copyWith(color: capColor));
-    c.paint(canvas, Offset(size.width - c.width, cap - 13));
     _label(startLabel, text).paint(canvas, Offset(0, size.height - 12));
     final e = _label(endLabel, text);
     e.paint(canvas, Offset(size.width - e.width, size.height - 12));
