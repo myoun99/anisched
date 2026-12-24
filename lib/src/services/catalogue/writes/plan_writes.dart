@@ -27,8 +27,9 @@ mixin PlanWrites on PlaceWrites {
   /// ones before it; all of them one write and one undo step.
   ///
   /// A card that has a plan already, or no open work in hand, is left as
-  /// it is. Answers the new spans by card, in the order they were put.
-  Map<String, int> placeInPlan(Iterable<String> keys) => transaction(() {
+  /// it is. Answers the new spans by card, in the order they were put —
+  /// where each went ([overflowPin]: no lane had room), to say so.
+  Map<String, PlanSpan> placeInPlan(Iterable<String> keys) => transaction(() {
     final wanted = keys.toSet();
     // First, so that the lanes read below are the ones the bars keep.
     if (!placesHeld) holdPlaces();
@@ -37,7 +38,7 @@ mixin PlanWrites on PlaceWrites {
       for (final g in groups)
         if (wanted.contains(g.key) && g.live && g.planSpans.isEmpty) g,
     ];
-    if (cards.isEmpty) return const <String, int>{};
+    if (cards.isEmpty) return const <String, PlanSpan>{};
     final at = {for (final (i, g) in cards.indexed) g.key: i};
     cards.sort((a, b) {
       final c = byDue(a, b);
@@ -57,7 +58,7 @@ mixin PlanWrites on PlaceWrites {
     final speed = recentPaces();
     DateTime? dayOf(DateTime? t) => t == null ? null : calendar.dayOf(t);
 
-    final placed = <String, int>{};
+    final placed = <String, PlanSpan>{};
     for (final g in cards) {
       final p = autoPlan(
         today: calendar.dayOf(now),
@@ -69,7 +70,12 @@ mixin PlanWrites on PlaceWrites {
       );
       final (start, end) = wholeDays(p.start, p.end);
       final id = addPlanSpan(g.key, start, end, lane: p.lane ?? overflowPin);
-      placed[g.key] = id;
+      placed[g.key] = PlanSpan(
+        id: id,
+        start: start,
+        end: end,
+        lane: p.lane ?? overflowPin,
+      );
       if (p.lane case final lane?) {
         bars[lane].add(Span('span:$id', start, end, group: g.key));
       }

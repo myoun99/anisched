@@ -262,7 +262,9 @@ void main() {
       store.setStatus(group(a).tasks.first.id, TaskStatus.submitted);
       final spans = store.placeInPlan([a]); // 5 left: 3 days
       expect(placed(a), (16, 18, 0));
-      expect(spans, {a: group(a).planSpans.single.id});
+      final said = spans.values.single;
+      expect((said.start.day, said.end.day, said.lane), placed(a));
+      expect((spans.keys.single, said.id), (a, group(a).planSpans.single.id));
       expect(store.board().unplaced, isEmpty);
       final s = group(a).planSpans.single;
       expect(

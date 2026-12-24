@@ -205,7 +205,7 @@ final rules = <Rule>[
   ),
   (
     // `this.end.isBefore(this.start)` is a bar checking itself.
-    name: 'whether two bars share days is decided in one place (sharesDays)',
+    name: 'whether two bars share days is decided in one place (Span.share)',
     by: RegExp(
       r'\.end\.isBefore\(\s*(?!this\.)(\w+\.)*start\s*\)'
       r'|\.start\.isAfter\(\s*(?!this\.)(\w+\.)*end\s*\)',

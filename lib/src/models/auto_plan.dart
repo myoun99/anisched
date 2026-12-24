@@ -42,8 +42,10 @@ AutoPlan autoPlan({
 }) {
   today = dateOf(today);
   int? laneFor(DateTime start, DateTime end) {
+    // A bar is made of instants: these dates at the user's midnight.
+    final here = Span('', startOfDay(start), startOfDay(end));
     for (final (lane, there) in bars.indexed) {
-      if (there.every((b) => !sharesDays(b, start, end))) return lane;
+      if (!there.any((b) => Span.share(b, here))) return lane;
     }
     return null;
   }
