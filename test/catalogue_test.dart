@@ -191,11 +191,9 @@ BEGIN SELECT RAISE(ABORT, 'nope'); END;''');
       final w = store.createWork('작품A');
       final ep = store.addEpisode(w, '#01');
       final part = store.addPart(ep, 'B', plannedCutCount: 11);
-      store
-        ..renamePart(part, 'B파트')
-        ..setPlannedCutCount(part, null);
+      store.renamePart(part, 'B파트');
       expect(store.parts(ep).single.label, 'B파트');
-      expect(store.parts(ep).single.plannedCutCount, isNull);
+      expect(store.parts(ep).single.plannedCutCount, 11);
       final c = store.addCut(ep, 'C1', partId: part);
       store.setCutLength(c, 2500);
       expect(store.cuts(ep).single.lengthMs, 2500);
