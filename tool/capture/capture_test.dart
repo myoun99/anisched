@@ -936,6 +936,30 @@ void main() {
 /// starts from an empty document instead; [session] shows a document's
 /// name and file menu. [crops]: pieces of the same picture (a button, a
 /// panel) by what finds them, each to its own file.
+/// A piece cut out of a shot: where [at] is, [out] more around it; [word]:
+/// a line's icon and word alone, not the room (and the note) after them;
+/// [round]: its corners cut to this radius (a window's, off the dimmed
+/// screen behind).
+typedef Crop = ({Finder at, EdgeInsets out, bool word, double round});
+
+/// Where a line's first words end: before the first wide blank after them
+/// ([r] in the image's own pixels, two to a logical one).
+double _wordEnd(ByteData px, int wide, Rect r) {
+  int at(int x, int y) => px.getUint32((y * wide + x) * 4);
+  final (top, bottom) = (r.top.round() + 1, r.bottom.round() - 1);
+  final ground = at(r.right.round() - 2, top);
+  var last = -1;
+  for (var x = r.left.round(); x < r.right.round(); x++) {
+    var ink = false;
+    for (var y = top; y < bottom && !ink; y++) {
+      ink = at(x, y) != ground;
+    }
+    if (ink) last = x;
+    if (last >= 0 && x - last > 56) return last + 16.0;
+  }
+  return r.right;
+}
+
 Future<void> shoot(
   WidgetTester t, {
   required String base,
@@ -948,7 +972,7 @@ Future<void> shoot(
   void Function(CatalogueStore store)? prepare,
   bool blank = false,
   DocumentSessionBase? session,
-  Map<File, Finder> crops = const {},
+  Map<File, Crop> crops = const {},
 }) async {
   chartPeriod.value = ChartPeriod.running;
   statsAsTable.value = false;
@@ -1043,15 +1067,42 @@ Future<void> shoot(
     file
       ..parent.createSync(recursive: true)
       ..writeAsBytesSync(png!.buffer.asUint8List());
-    for (final MapEntry(key: out, value: finder) in crops.entries) {
-      if (finder.evaluate().isEmpty) {
+    final px = crops.values.any((c) => c.word)
+        ? await image.toByteData()
+        : null;
+    for (final MapEntry(key: out, value: crop) in crops.entries) {
+      if (crop.at.evaluate().isEmpty) {
         throw StateError('nothing to crop for ${out.path}');
       }
-      final r = t.getRect(finder.first);
-      final w = (r.width * 2).round();
+      final r = crop.out
+          .inflateRect(t.getRect(crop.at.first))
+          .intersect(Offset.zero & size);
+      final right = crop.word
+          ? _wordEnd(
+                  px!,
+                  image.width,
+                  Rect.fromLTRB(
+                    r.left * 2,
+                    r.top * 2,
+                    r.right * 2,
+                    r.bottom * 2,
+                  ),
+                ) /
+                2
+          : r.right;
+      final w = ((right - r.left) * 2).round();
       final h = (r.height * 2).round();
       final recorder = ui.PictureRecorder();
-      Canvas(recorder).drawImageRect(
+      final canvas = Canvas(recorder);
+      if (crop.round > 0) {
+        canvas.clipRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+            Radius.circular(crop.round * 2),
+          ),
+        );
+      }
+      canvas.drawImageRect(
         image,
         Rect.fromLTWH(r.left * 2, r.top * 2, w.toDouble(), h.toDouble()),
         Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
