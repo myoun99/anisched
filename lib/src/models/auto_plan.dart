@@ -28,10 +28,12 @@ int? daysNeeded(int remaining, double? perDay) {
 /// [kickoff], or today when it is past or unset, to the deadline. With no
 /// deadline, or one past: from today on, a single day without a speed.
 ///
-/// Where: the first lane free on all of those days. When none is, the
-/// latest stretch of as many working days that some lane has free, not
-/// past the deadline nor before today. Failing that too, the first
-/// stretch, on no lane.
+/// Where: the first lane free on all of those days. When none is, with a
+/// deadline ahead: the latest stretch of as many working days that some
+/// lane has free, not past it nor before today — failing that too, the
+/// first stretch, on no lane, which tells the user it does not fit. With
+/// none ahead there is nothing to be late for: the first stretch from
+/// today on that a lane has free.
 AutoPlan autoPlan({
   required DateTime today,
   required int? days,
@@ -51,9 +53,16 @@ AutoPlan autoPlan({
   }
 
   if (due == null || dateOf(due).isBefore(today)) {
-    final start = _workingFrom(today, off);
-    final end = _workingOn(start, (days ?? 1) - 1, off);
-    return (start: start, end: end, lane: laneFor(start, end));
+    var start = _workingFrom(today, off);
+    while (true) {
+      final end = _workingOn(start, (days ?? 1) - 1, off);
+      final lane = laneFor(start, end);
+      // Past every bar a lane has room, so with a lane this ends.
+      if (lane != null || bars.isEmpty) {
+        return (start: start, end: end, lane: lane);
+      }
+      start = _workingFrom(_next(start), off);
+    }
   }
 
   final last = dateOf(due);
