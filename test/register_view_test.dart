@@ -486,7 +486,9 @@ void main() {
   ) async {
     await pumpRegister(t, const Size(1440, 900));
     await addRange(t, 12, 12);
-    await t.longPress(find.byKey(const Key('cell-C012')));
+    await t.tap(find.byKey(const Key('cell-C012')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('cut-rename')));
     await t.pumpAndSettle();
     final field = t.widget<TextField>(find.byKey(const Key('name-input')));
     expect(field.controller!.text, '12', reason: 'no C in the field');

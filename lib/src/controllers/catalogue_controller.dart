@@ -94,8 +94,7 @@ class CatalogueController extends ChangeNotifier {
   /// The first read has come back (an empty document is then truly empty).
   bool get loaded => _loads > 0;
 
-  /// How many reads brought something new: who keeps an answer of its own
-  /// ([TimerCut]) asks again when it moves.
+  /// How many reads brought something new.
   int get loads => _loads;
   int _loads = 0;
 

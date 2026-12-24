@@ -5,7 +5,6 @@ import '../../models/stats.dart';
 import '../client_chip.dart';
 import '../fit_text.dart';
 import '../format.dart';
-import '../palette.dart';
 import '../text/strings.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -206,7 +205,7 @@ class _StatsTreeTableState extends State<StatsTreeTable> {
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
-          if (n.stageName case final stage?) Dot(stageColor(stage)),
+          if (n.stageName case final stage?) StageMark(stage),
           Flexible(child: FitText(_title(n))),
         ],
       ),
@@ -334,7 +333,7 @@ class _StatsTreeTableState extends State<StatsTreeTable> {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 4,
                     children: [
-                      Dot(stageColor(stage)),
+                      StageMark(stage),
                       Text(
                         '${stageText(stage)}  ${formatWorked(n.worked)}',
                         style: const TextStyle(fontSize: 11),

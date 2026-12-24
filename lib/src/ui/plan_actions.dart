@@ -11,6 +11,7 @@ import '../models/lanes.dart';
 import '../models/number_style.dart';
 import '../models/progress.dart';
 import '../services/catalogue_store.dart';
+import '../services/settings_store.dart';
 import 'add_cuts.dart';
 import 'bundle_editor.dart';
 import 'client_chip.dart';
@@ -25,6 +26,7 @@ import 'notice.dart';
 import 'card_pick.dart';
 import 'part_line.dart';
 import 'pick_field.dart';
+import 'stage_sets.dart';
 import 'text/strings.dart';
 import 'work_stages.dart';
 
@@ -675,6 +677,31 @@ class PlanActions {
 
   /// 「회사와 작품」.
   Future<void> openNames() => showNamesWindow(context, this);
+
+  // ---- the document's settings -------------------------------------------
+
+  void changeSettings(void Function(SettingsStore s) change) =>
+      data.write((s) => change(s.settings));
+
+  /// The stage lists a new work can take.
+  StageSetWrites get presetWrites => StageSetWrites(
+    create: (name) => data.write((s) => s.createPreset(name, const [])),
+    rename: (id, name) => data.write((s) => s.renamePreset(id, name)),
+    setStages: (id, stages) => data.write((s) => s.setPresetStages(id, stages)),
+    delete: (id) => data.write((s) => s.deletePreset(id)),
+    makeDefault: (id) => data.write((s) => s.setDefaultPreset(id)),
+    onUndo: undo,
+  );
+
+  /// The roles: the stages the user takes on.
+  StageSetWrites get roleWrites => StageSetWrites(
+    create: (name) => data.write((s) => s.createRole(name, const [])),
+    rename: (id, name) => data.write((s) => s.renameRole(id, name)),
+    setStages: (id, stages) => data.write((s) => s.setRoleStages(id, stages)),
+    delete: (id) => data.write((s) => s.deleteRole(id)),
+    reorder: (ids) => data.write((s) => s.reorderRoles(ids)),
+    onUndo: undo,
+  );
 
   // What the lists of what is registered do to a line ([CatalogueLists]).
 

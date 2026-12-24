@@ -206,66 +206,71 @@ class _EventFormState extends State<_EventForm> {
         onReset: _clear,
       ),
       sections: [
-        FormSection(
+        TitledPanel(
           icon: Icons.event_outlined,
           title: S.schedule.t,
-          child: rest
-              ? DateSpanPill(
-                  label: '',
-                  start: _day('event-from', _from, S.daysOff.t, (d) {
-                    _from = d;
-                    if (_to.isBefore(d)) _to = d;
-                  }),
-                  end: _day('event-to', _to, S.daysOff.t, (d) {
-                    _to = d;
-                    if (d.isBefore(_from)) _from = d;
-                  }),
-                  length: spanLengthText(_from, _to),
-                )
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: PillBox(
-                    child: _day(
-                      'event-from',
-                      _from,
-                      S.eventNoun.t,
-                      (d) => _from = _to = d,
-                    ),
+          children: [
+            if (rest)
+              DateSpanPill(
+                label: '',
+                start: _day('event-from', _from, S.daysOff.t, (d) {
+                  _from = d;
+                  if (_to.isBefore(d)) _to = d;
+                }),
+                end: _day('event-to', _to, S.daysOff.t, (d) {
+                  _to = d;
+                  if (d.isBefore(_from)) _from = d;
+                }),
+                length: spanLengthText(_from, _to),
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PillBox(
+                  child: _day(
+                    'event-from',
+                    _from,
+                    S.eventNoun.t,
+                    (d) => _from = _to = d,
                   ),
                 ),
+              ),
+          ],
         ),
         // Whose bar it stands on; none: the ruler's.
         if (!rest)
-          FormSection(
+          TitledPanel(
             icon: Icons.view_agenda_outlined,
             title: S.workNoun.t,
-            child: Row(
-              spacing: 8,
-              children: [
-                Flexible(
-                  child: ChoicePill(
-                    key: const Key('event-card'),
-                    label: switch (_card) {
-                      final g? => unitLine(g),
-                      null => '—',
-                    },
-                    onTap: _pickCard,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Flexible(
+                    child: ChoicePill(
+                      key: const Key('event-card'),
+                      label: switch (_card) {
+                        final g? => unitLine(g),
+                        null => '—',
+                      },
+                      onTap: _pickCard,
+                    ),
                   ),
-                ),
-                if (_card != null)
-                  IconButton(
-                    key: const Key('event-no-card'),
-                    tooltip: S.clear.t,
-                    onPressed: () => setState(() => _card = null),
-                    icon: Icon(Icons.close, size: 18, color: c.muted),
-                  ),
-              ],
-            ),
+                  if (_card != null)
+                    IconButton(
+                      key: const Key('event-no-card'),
+                      tooltip: S.clear.t,
+                      onPressed: () => setState(() => _card = null),
+                      icon: Icon(Icons.close, size: 18, color: c.muted),
+                    ),
+                ],
+              ),
+            ],
           ),
-        FormSection(
+        TitledPanel(
           icon: rest ? Icons.beach_access_outlined : Icons.event_note_outlined,
           title: rest ? S.daysOff.t : S.eventNoun.t,
-          child: EventFields(words: _words, timed: !rest, onSubmit: _add),
+          children: [EventFields(words: _words, timed: !rest, onSubmit: _add)],
         ),
       ],
     );

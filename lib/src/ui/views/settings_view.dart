@@ -9,12 +9,11 @@ import '../undo.dart';
 import '../../models/holidays.dart';
 
 import '../../models/catalogue.dart';
-import '../../models/progress.dart';
-import '../../services/catalogue_reader.dart';
 import '../../services/catalogue_store.dart';
 import '../../services/settings_store.dart';
 import '../../models/number_style.dart';
 import '../pick_field.dart';
+import '../plan_actions.dart';
 import '../stage_sets.dart';
 import '../../services/device_settings.dart';
 import '../format.dart';
@@ -31,41 +30,21 @@ class SettingsView extends StatefulWidget {
   const SettingsView({
     super.key,
     required this.now,
-    this.store,
-    this.reader,
-    this.paces = const {},
+    required this.act,
     this.refresh = 0,
-    this.onChanged,
-    this.roles = const [],
-    this.onUndo,
     this.toDaysOff,
   });
+
+  /// What it reads and does; no document: defaults, read-only.
+  final PlanActions act;
 
   /// Fires to bring 「쉬는 날」 into sight (the menu's line).
   final Listenable? toDaysOff;
 
-  /// The roles (담당), edited under 「공정」.
-  final List<RoleRow> roles;
-
-  /// The app's undo, offered after a role or a preset is deleted.
-  final VoidCallback? onUndo;
-
   final DateTime now;
-
-  /// Reads and writes the settings; null shows defaults, read-only.
-  final CatalogueStore? store;
-
-  /// For the stage presets.
-  final CatalogueReader? reader;
-
-  /// Usual speeds by stage name.
-  final Map<String, StagePace> paces;
 
   /// Bumped by the shell after writes elsewhere; reloads the presets.
   final int refresh;
-
-  /// Called after a setting is written, so the views reload.
-  final VoidCallback? onChanged;
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -107,29 +86,27 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   Future<void> _loadPresets() async {
-    final presets = await widget.reader?.presets();
+    final presets = await _act.data.reader?.presets();
     if (mounted && presets != null) setState(() => _presets = presets);
   }
 
-  void _set(void Function(CatalogueStore s) write) {
-    final s = widget.store;
-    if (s == null) return;
-    write(s);
-    setState(() {});
-    widget.onChanged?.call();
-    // The presets are this view's own read.
-    unawaited(_loadPresets());
+  PlanActions get _act => widget.act;
+  CatalogueStore? get _store => _act.data.store;
+
+  void _set(void Function(SettingsStore s) change) {
+    if (!_act.data.writable) return;
+    setState(() => _act.changeSettings(change));
   }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final s = widget.store?.settings;
+    final s = _store?.settings;
     final rest = s?.restWeekdays ?? {DateTime.saturday, DateTime.sunday};
     final dayStart = s?.dayStartMinutes ?? 0;
     final goal = s?.dailyGoalMinutes;
     final weekdays = weekdayNames();
-    final display = _Group(
+    final display = TitledPanel(
       icon: Icons.palette_outlined,
       title: S.display.t,
       children: [
@@ -181,7 +158,7 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       ],
     );
-    final restDays = _Group(
+    final restDays = TitledPanel(
       key: _daysOff,
       icon: Icons.event_busy_outlined,
       title: S.daysOff.t,
@@ -198,7 +175,7 @@ class _SettingsViewState extends State<SettingsView> {
                   label: weekdays[d - 1],
                   selected: rest.contains(d),
                   onTap: () => _set(
-                    (st) => st.settings.restWeekdays = rest.contains(d)
+                    (st) => st.restWeekdays = rest.contains(d)
                         ? (rest.toSet()..remove(d))
                         : (rest.toSet()..add(d)),
                   ),
@@ -225,8 +202,8 @@ class _SettingsViewState extends State<SettingsView> {
                     HolidayCountry.france => S.countryFrance.t,
                     HolidayCountry.china => S.countryChina.t,
                   },
-                  selected: widget.store?.settings.holidayCountry == h,
-                  onTap: () => _set((st) => st.settings.holidayCountry = h),
+                  selected: _store?.settings.holidayCountry == h,
+                  onTap: () => _set((st) => st.holidayCountry = h),
                 ),
             ],
           ),
@@ -237,10 +214,10 @@ class _SettingsViewState extends State<SettingsView> {
             Expanded(child: Text(S.showHolidays.t)),
             Switch(
               key: const Key('holiday-show'),
-              value: widget.store?.settings.showHolidays ?? true,
-              onChanged: widget.store == null
+              value: _store?.settings.showHolidays ?? true,
+              onChanged: _store == null
                   ? null
-                  : (v) => _set((st) => st.settings.showHolidays = v),
+                  : (v) => _set((st) => st.showHolidays = v),
             ),
           ],
         ),
@@ -250,16 +227,16 @@ class _SettingsViewState extends State<SettingsView> {
             Expanded(child: Text(S.restOnHolidays.t)),
             Switch(
               key: const Key('holiday-rest'),
-              value: widget.store?.settings.restOnHolidays ?? false,
-              onChanged: widget.store == null
+              value: _store?.settings.restOnHolidays ?? false,
+              onChanged: _store == null
                   ? null
-                  : (v) => _set((st) => st.settings.restOnHolidays = v),
+                  : (v) => _set((st) => st.restOnHolidays = v),
             ),
           ],
         ),
       ],
     );
-    final workLines = _Group(
+    final workLines = TitledPanel(
       icon: Icons.view_timeline_outlined,
       title: S.myPlan.t,
       children: [
@@ -273,7 +250,7 @@ class _SettingsViewState extends State<SettingsView> {
                 SegmentButton(
                   label: '${m ~/ 60}:00',
                   selected: dayStart == m,
-                  onTap: () => _set((st) => st.settings.dayStartMinutes = m),
+                  onTap: () => _set((st) => st.dayStartMinutes = m),
                 ),
             ],
           ),
@@ -292,15 +269,14 @@ class _SettingsViewState extends State<SettingsView> {
                 key: const Key('goal-none'),
                 label: '—',
                 selected: goal == null,
-                onTap: () => _set((st) => st.settings.dailyGoalMinutes = null),
+                onTap: () => _set((st) => st.dailyGoalMinutes = null),
               ),
               for (final h in const [4, 6, 8, 10])
                 SegmentButton(
                   key: Key('goal-$h'),
                   label: '$h',
                   selected: goal == h * 60,
-                  onTap: () =>
-                      _set((st) => st.settings.dailyGoalMinutes = h * 60),
+                  onTap: () => _set((st) => st.dailyGoalMinutes = h * 60),
                 ),
               for (final (key, icon, step) in const [
                 ('goal-less', Icons.remove, -30),
@@ -313,7 +289,7 @@ class _SettingsViewState extends State<SettingsView> {
                   selected: false,
                   onTap: () => _set((st) {
                     final next = (goal ?? 0) + step;
-                    st.settings.dailyGoalMinutes = next < 30
+                    st.dailyGoalMinutes = next < 30
                         ? null
                         : (next > 1440 ? 1440 : next);
                   }),
@@ -327,21 +303,21 @@ class _SettingsViewState extends State<SettingsView> {
             Expanded(child: Text(S.timerAuto.t)),
             Switch(
               key: const Key('timer-auto-start'),
-              value: widget.store?.settings.timerAutoStart ?? false,
-              onChanged: widget.store == null
+              value: _store?.settings.timerAutoStart ?? false,
+              onChanged: _store == null
                   ? null
-                  : (v) => _set((st) => st.settings.timerAutoStart = v),
+                  : (v) => _set((st) => st.timerAutoStart = v),
             ),
           ],
         ),
-        if (widget.paces.isNotEmpty)
+        if (_act.data.paces.isNotEmpty)
           _Field(
             icon: Icons.speed_outlined,
             label: S.usualPace.t,
             child: Column(
               spacing: 6,
               children: [
-                for (final p in widget.paces.values)
+                for (final p in _act.data.paces.values)
                   _Line(
                     children: [
                       Expanded(
@@ -376,7 +352,7 @@ class _SettingsViewState extends State<SettingsView> {
     // The app's keys (undo, redo, the file menu): this device's,
     // editable; on a device with no keyboard the group shows and does no
     // harm.
-    final keys = _Group(
+    final keys = TitledPanel(
       icon: Icons.keyboard_outlined,
       title: S.shortcuts.t,
       children: [
@@ -393,7 +369,7 @@ class _SettingsViewState extends State<SettingsView> {
     );
     // 공정 (유저 2026-12-01): the stages I take on, a role each — edited
     // with the one device the presets use ([StageSets]).
-    final stages = _Group(
+    final stages = TitledPanel(
       icon: Icons.account_tree_outlined,
       title: S.stage.t,
       children: [
@@ -410,37 +386,17 @@ class _SettingsViewState extends State<SettingsView> {
                 isDefault: p.isDefault,
               ),
           ],
-          writes: widget.store == null
-              ? null
-              : StageSetWrites(
-                  create: (name) => _set((s) => s.createPreset(name, const [])),
-                  rename: (id, name) => _set((s) => s.renamePreset(id, name)),
-                  setStages: (id, stages) =>
-                      _set((s) => s.setPresetStages(id, stages)),
-                  delete: (id) => _set((s) => s.deletePreset(id)),
-                  makeDefault: (id) => _set((s) => s.setDefaultPreset(id)),
-                  onUndo: widget.onUndo,
-                ),
+          writes: _act.when(_act.presetWrites),
         ),
         StageSets(
           key: const Key('stage-roles'),
           id: 'roles',
           title: S.myStages.t,
           sets: [
-            for (final r in widget.roles)
+            for (final r in _act.data.roles)
               (id: r.id, name: roleText(r), stages: r.stages, isDefault: false),
           ],
-          writes: widget.store == null
-              ? null
-              : StageSetWrites(
-                  create: (name) => _set((s) => s.createRole(name, const [])),
-                  rename: (id, name) => _set((s) => s.renameRole(id, name)),
-                  setStages: (id, stages) =>
-                      _set((s) => s.setRoleStages(id, stages)),
-                  delete: (id) => _set((s) => s.deleteRole(id)),
-                  reorder: (ids) => _set((s) => s.reorderRoles(ids)),
-                  onUndo: widget.onUndo,
-                ),
+          writes: _act.when(_act.roleWrites),
         ),
       ],
     );
@@ -487,7 +443,7 @@ class _SettingsViewState extends State<SettingsView> {
   /// the whole document, with a one-line preview.
   Widget _notation(BuildContext context) {
     final c = AppColors.of(context);
-    final st = widget.store?.settings;
+    final st = _store?.settings;
     final cut = st?.cutStyle ?? defaultCutStyle;
     final ep = st?.episodeStyle ?? defaultEpisodeStyle;
     Widget row(
@@ -514,10 +470,7 @@ class _SettingsViewState extends State<SettingsView> {
                     label: usual,
                     selected: style.prefix == usual,
                     onTap: () => _set(
-                      (s) => save(s.settings, (
-                        prefix: usual,
-                        digits: style.digits,
-                      )),
+                      (s) => save(s, (prefix: usual, digits: style.digits)),
                     ),
                   ),
                   SegmentButton(
@@ -525,8 +478,7 @@ class _SettingsViewState extends State<SettingsView> {
                     label: S.prefixNone.t,
                     selected: style.prefix.isEmpty,
                     onTap: () => _set(
-                      (s) =>
-                          save(s.settings, (prefix: '', digits: style.digits)),
+                      (s) => save(s, (prefix: '', digits: style.digits)),
                     ),
                   ),
                   SegmentButton(
@@ -543,10 +495,8 @@ class _SettingsViewState extends State<SettingsView> {
                       );
                       if (p == null) return;
                       _set(
-                        (s) => save(s.settings, (
-                          prefix: p.trim(),
-                          digits: style.digits,
-                        )),
+                        (s) =>
+                            save(s, (prefix: p.trim(), digits: style.digits)),
                       );
                     },
                   ),
@@ -557,9 +507,8 @@ class _SettingsViewState extends State<SettingsView> {
               key: Key('$key-digits'),
               fieldKey: Key('$key-digits-field'),
               value: style.digits,
-              onSave: (d) => _set(
-                (s) => save(s.settings, (prefix: style.prefix, digits: d)),
-              ),
+              onSave: (d) =>
+                  _set((s) => save(s, (prefix: style.prefix, digits: d))),
             ),
           ],
         ),
@@ -570,7 +519,7 @@ class _SettingsViewState extends State<SettingsView> {
     // the same value): a small warning, its count in the tooltip — to
     // tidy up later; no list here.
     final clashes = st?.numberClashes.length ?? 0;
-    return _Group(
+    return TitledPanel(
       icon: Icons.tag,
       title: S.notation.t,
       trailing: clashes == 0
@@ -622,52 +571,6 @@ class _SettingsViewState extends State<SettingsView> {
   static String _one(double? v) => v == null
       ? '—'
       : (v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1));
-}
-
-/// A settings card: an icon and a title, then its rows.
-class _Group extends StatelessWidget {
-  const _Group({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.children,
-    this.trailing,
-  });
-
-  /// After the title (a warning).
-  final Widget? trailing;
-  final IconData icon;
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          Row(
-            spacing: 8,
-            children: [
-              Icon(icon, size: 20, color: accent),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-          ...children,
-        ],
-      ),
-    );
-  }
 }
 
 /// One action's keys: what they are now; a tap waits for the next key

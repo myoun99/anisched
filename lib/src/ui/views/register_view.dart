@@ -665,66 +665,72 @@ class _RegisterViewState extends State<RegisterView> {
       physics: _paint == null ? null : const NeverScrollableScrollPhysics(),
       foot: _foot(),
       sections: [
-        FormSection(
+        TitledPanel(
           key: const Key('reg-sec-work'),
           icon: Icons.movie_outlined,
           title: S.title.t,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: [?_recent(), _workPicks(context)],
-          ),
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [?_recent(), _workPicks(context)],
+            ),
+          ],
         ),
-        FormSection(
+        TitledPanel(
           key: const Key('reg-sec-roles'),
           icon: Icons.badge_outlined,
           title: S.roles.t,
-          child: _roleRows(context),
+          children: [_roleRows(context)],
         ),
-        FormSection(
+        TitledPanel(
           key: const Key('reg-sec-dates'),
           icon: Icons.event_outlined,
           title: S.schedule.t,
           // Each card the register makes (one per stage) with its own
           // production dates; the names as wide as the longest of them.
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final name = nameColumnWidth(
-                widestText(context, [
-                  for (final s in _stageList) stageText(s),
-                ], _stageName),
-                box.maxWidth,
-              );
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [for (final s in _stageList) _stageDates(s, name)],
-              );
-            },
-          ),
+          children: [
+            LayoutBuilder(
+              builder: (context, box) {
+                final name = nameColumnWidth(
+                  widestText(context, [
+                    for (final s in _stageList) stageText(s),
+                  ], _stageName),
+                  box.maxWidth,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [for (final s in _stageList) _stageDates(s, name)],
+                );
+              },
+            ),
+          ],
         ),
         // What to register, by the checked stages' kind (유저 2026-11-29):
         // the cut grid for cut stages, then each item stage's list of
         // names.
         if (_cutStages.isNotEmpty)
-          FormSection(
+          TitledPanel(
             key: const Key('reg-sec-cuts'),
             icon: Icons.view_module_outlined,
             title: S.toRegister.f({'x': S.cutNoun.t}),
             trailing: _sceneSwitch(context),
-            child: _cutList(context),
+            children: [_cutList(context)],
           ),
         for (final st in _itemStages)
-          FormSection(
+          TitledPanel(
             key: Key('reg-sec-items-$st'),
             icon: Icons.list_alt,
             title: S.toRegister.f({'x': stageText(st)}),
-            child: ItemLines(
-              key: Key('item-lines-$st'),
-              id: st,
-              lines: _linesOf(st),
-              onChanged: () => setState(() {}),
-            ),
+            children: [
+              ItemLines(
+                key: Key('item-lines-$st'),
+                id: st,
+                lines: _linesOf(st),
+                onChanged: () => setState(() {}),
+              ),
+            ],
           ),
       ],
     ),
@@ -1200,7 +1206,7 @@ class _RegisterViewState extends State<RegisterView> {
   }
 
   /// One block: a cut, or a shared pair (「C012/C013」); picked by a tap
-  /// or a drag across (inside its own list), renamed by a long press.
+  /// or a drag across (inside its own list).
   Widget _block(
     BuildContext context,
     int b,
@@ -1214,33 +1220,22 @@ class _RegisterViewState extends State<RegisterView> {
     return MetaData(
       metaData: '$b|$id',
       behavior: HitTestBehavior.opaque,
-      child: GestureDetector(
-        onLongPress: pair == null
-            ? () {
-                setState(() {
-                  _pickBlock = b;
-                  _picked.clear();
-                });
-                unawaited(_rename(id));
-              }
-            : null,
-        child: Listener(
-          onPointerDown: (e) {
-            if (e.kind == PointerDeviceKind.mouse &&
-                e.buttons != kPrimaryMouseButton) {
-              return;
-            }
-            _paintAt(e.position, start: true);
-          },
-          onPointerMove: (e) {
-            if (_paint != null) _paintAt(e.position);
-          },
-          child: PlannedCutBlock(
-            key: Key(_scenes ? 'cell-${d.scene}-$id' : 'cell-$id'),
-            label: ids.map(d.shown).join('/'),
-            plans: [for (final i in ids) plan[i]],
-            picked: on,
-          ),
+      child: Listener(
+        onPointerDown: (e) {
+          if (e.kind == PointerDeviceKind.mouse &&
+              e.buttons != kPrimaryMouseButton) {
+            return;
+          }
+          _paintAt(e.position, start: true);
+        },
+        onPointerMove: (e) {
+          if (_paint != null) _paintAt(e.position);
+        },
+        child: PlannedCutBlock(
+          key: Key(_scenes ? 'cell-${d.scene}-$id' : 'cell-$id'),
+          label: ids.map(d.shown).join('/'),
+          plans: [for (final i in ids) plan[i]],
+          picked: on,
         ),
       ),
     );

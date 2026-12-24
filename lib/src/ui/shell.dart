@@ -518,13 +518,8 @@ class _AppShellState extends State<AppShell> {
       AppView.settings => SettingsView(
         toDaysOff: _toDaysOff,
         now: now,
-        store: widget.store,
-        reader: widget.reader,
-        paces: _data.paces,
+        act: _do,
         refresh: _data.refresh,
-        onChanged: () => _data.reload(drawn: true),
-        roles: _data.roles,
-        onUndo: _do.when(_do.undo),
       ),
     };
   }

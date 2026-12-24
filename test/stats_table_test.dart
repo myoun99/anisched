@@ -58,7 +58,7 @@ void main() {
   testWidgets('the toolbar turns summary into the table and back', (t) async {
     await pumpTable(t, 1280);
     expect(find.byType(StatsTreeTable), findsOneWidget);
-    await t.tap(find.byKey(const Key('stats-table')));
+    await t.tap(find.byKey(const Key('stats-summary')));
     await t.pump();
     expect(find.byType(StatsTreeTable), findsNothing);
   });

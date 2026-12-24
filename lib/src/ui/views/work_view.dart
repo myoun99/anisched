@@ -91,7 +91,7 @@ class WorkView extends StatefulWidget {
   /// spans, each its own bar): its id, start and end.
   final void Function(int span, DateTime start, DateTime end)? onSpan;
 
-  /// The date ruler's long press (a new event of no episode: a day off,
+  /// The date ruler's tap (a new event of no episode: a day off,
   /// a note) and its events' taps.
   final ValueChanged<DateTime>? onRulerPress;
   final ValueChanged<EventRow>? onRulerEvent;
