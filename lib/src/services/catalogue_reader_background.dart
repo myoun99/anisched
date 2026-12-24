@@ -16,11 +16,11 @@ import '../models/stats.dart';
 import '../models/work_interval.dart';
 import '../models/work_time.dart';
 import 'catalogue_reader.dart';
-import 'catalogue_store.dart';
+import 'catalogue/catalogue_reads.dart';
 import 'document_rows.dart' show documentUpdates;
 
 /// One read, run against the background isolate's store.
-typedef _Query = Object? Function(CatalogueStore store);
+typedef _Query = Object? Function(CatalogueReads store);
 
 /// Reads on a long-lived background isolate with its own read-only
 /// connection to the same database file (WAL lets it read while the main
@@ -458,7 +458,7 @@ class BackgroundCatalogueReader implements CatalogueReader {
     }
     // Every query brings the caller's clock; nothing reads it before.
     late DateTime now;
-    final store = CatalogueStore(db, clock: () => now);
+    final store = CatalogueReads(db, clock: () => now);
     final inbox = RawReceivePort();
     inbox.handler = (Object? message) {
       if (message case (final int id, final DateTime at, final _Query query)) {

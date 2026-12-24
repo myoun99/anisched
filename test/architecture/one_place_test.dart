@@ -128,6 +128,7 @@ final rules = <Rule>[
     by: RegExp(r'\b(layoutLanes|settledPins|LaneLayout)\('),
     home: {
       'src/models/lanes.dart',
+      'src/services/catalogue/reads/board_reads.dart',
       'src/services/catalogue_store.dart',
       'src/ui/views/work_view.dart',
     },
@@ -274,7 +275,8 @@ final rules = <Rule>[
       'src/models/progress.dart',
       'src/models/stats.dart',
       'src/models/work_time.dart',
-      'src/services/catalogue_store.dart',
+      'src/services/catalogue/reads/stats_reads.dart',
+      'src/services/catalogue/reads/work_time_reads.dart',
     },
     owed: {
       'src/ui/views/work_time_card.dart': (
@@ -355,16 +357,16 @@ final rules = <Rule>[
     name:
         'the charts lay out the groups the shared filter shows (board): '
         'no second read of the cards for the lanes',
-    by: RegExp(r'\b_(layout|laid)\(\s*[^,]*partGroups\('),
+    by: RegExp(r'\b_?(layoutOf|laid)\(\s*[^,]*partGroups\('),
     home: {},
     owed: {
-      'src/services/catalogue_store.dart': (
+      'src/services/catalogue/reads/board_reads.dart': (
         1,
         'calendarLayout: the default calendar for the reader\'s own '
             'callers, the very groups board() reads with no flag',
       ),
     },
-    planted: '_layout(plain ? groups : partGroups(), basis)',
+    planted: 'layoutOf(plain ? groups : partGroups(), basis)',
   ),
 ];
 
