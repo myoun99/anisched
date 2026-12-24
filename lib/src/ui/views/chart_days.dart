@@ -467,36 +467,68 @@ class ChartHeader extends StatelessWidget {
     );
   }
 
-  /// [mark]'s words against its line: before it, or after it by the
-  /// chart's left edge. Null: its day is out of sight.
-  Widget? _flag(BuildContext context, double width, double top) {
+  static const _flagStyle = TextStyle(
+    fontSize: 10.5,
+    height: 1,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// [mark]'s words against its line, before it or after it, on the line
+  /// of the names — or, where a holiday or an event has that one on both
+  /// sides, beside the month's name. Null: its day is out of sight.
+  Widget? _flag(BuildContext context, double width, double slide) {
     final m = mark;
     if (m == null) return null;
-    final x = (window.indexOf(m.day) + 1) * width / window.days;
+    final dw = width / window.days;
+    final x = (window.indexOf(m.day) + 1) * dw;
     if (x <= 0 || x > width) return null;
     final scheme = Theme.of(context).colorScheme;
-    final after = x < 96;
+    final wide = widestText(context, [m.text], _flagStyle) + 12;
+    final lo = slide * dw;
+    final hi = lo + window.across * dw;
+    final at = layout(rows);
+    final names = [
+      for (final i in _noteDays(window, days, dw))
+        (i * dw, i * dw + (dw > 56.0 ? dw : 56.0)),
+    ];
+    final months = [
+      if (rows.month)
+        for (final cell in spanCells(
+          window,
+          (d) => DateTime(d.year, d.month),
+          (d) => DateTime(d.year, d.month + 1),
+        ))
+          if (widestText(context, [
+                monthName(cell.day.month, appLang.value),
+              ], const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))
+              case final w)
+            if (spanLabelX(cell.from * dw, cell.to * dw, w, lo, hi)
+                case final left)
+              (left, left + w),
+    ];
+    final (:left, :up) = flagPlace(
+      x: x,
+      width: wide,
+      lo: lo,
+      hi: hi,
+      names: names,
+      months: rows.month ? months : null,
+    );
     return Positioned(
       key: const Key('chart-mark-flag'),
-      left: after ? x - 2 : null,
-      right: after ? null : width - x,
-      top: top,
-      height: noteRow,
+      left: left,
+      width: wide,
+      top: up ? at.month : at.note,
+      height: up ? spanRow : noteRow,
       child: IgnorePointer(
         child: ColoredBox(
           color: scheme.error,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Center(
-              child: Text(
-                m.text,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  height: 1,
-                  color: scheme.onError,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+          child: Center(
+            child: Text(
+              m.text,
+              maxLines: 1,
+              softWrap: false,
+              style: _flagStyle.copyWith(color: scheme.onError),
             ),
           ),
         ),
@@ -600,7 +632,7 @@ class ChartHeader extends StatelessWidget {
                           onEvent: onEvent,
                         ),
                       ),
-                  ?_flag(context, box.maxWidth, at.note),
+                  ?_flag(context, box.maxWidth, slide?.value ?? 0),
                 ],
               );
             },
@@ -609,6 +641,33 @@ class ChartHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where a flag of [width] goes by its line at [x]: before it or after it
+/// on the names' line ([up] false), or on the months', the first of these
+/// in sight ([lo] to [hi]) that lies over nothing written there; none
+/// free: over the least important, a name's end.
+@visibleForTesting
+({double left, bool up}) flagPlace({
+  required double x,
+  required double width,
+  required double lo,
+  required double hi,
+  required List<(double, double)> names,
+  required List<(double, double)>? months,
+}) {
+  final before = x - width;
+  final after = x - 2;
+  bool inSight(double l) => l >= lo && l + width <= hi;
+  bool free(double l, List<(double, double)> taken) =>
+      inSight(l) && !taken.any((t) => t.$1 < l + width && l < t.$2);
+  for (final (up, taken) in [(false, names), (true, months)]) {
+    if (taken == null) continue;
+    for (final l in [before, after]) {
+      if (free(l, taken)) return (left: l, up: up);
+    }
+  }
+  return (left: inSight(before) ? before : after, up: months != null);
 }
 
 /// The days whose ruler note shows: each note takes at least 56 pixels,
@@ -669,7 +728,7 @@ class _SpanPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final dw = size.width / window.days;
     final lo = (slide?.value ?? 0) * dw;
-    final hi = lo + window.shown * dw;
+    final hi = lo + window.across * dw;
     final ground = Paint()..color = panel;
     final banded = Paint()..color = band;
     final line = Paint()

@@ -41,3 +41,22 @@ Future<void> showEnds(WidgetTester t, Finder bar) async {
   await mouse.moveTo(t.getCenter(face.first));
   await t.pump();
 }
+
+/// Picks cuts on the open card as a user does: the menu's 「여러 개
+/// 고르기」, then their chips.
+Future<void> pickCuts(WidgetTester t, Iterable<int> tasks) async {
+  if (find.byKey(const Key('picked-count')).evaluate().isEmpty) {
+    await t.tap(find.byKey(const Key('file-menu')));
+    await t.pump();
+    await t.ensureVisible(find.byKey(const Key('menu-pick')));
+    await t.tap(find.byKey(const Key('menu-pick')));
+    await t.pump();
+    await t.pump();
+  }
+  for (final id in tasks) {
+    final chip = find.byKey(Key('cut-$id'));
+    await t.ensureVisible(chip);
+    await t.tap(chip);
+    await t.pump();
+  }
+}

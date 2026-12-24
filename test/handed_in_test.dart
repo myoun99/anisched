@@ -10,11 +10,12 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/services/undo_history.dart';
-import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/hands.dart';
 
 final start = DateTime(2026, 11, 27, 14);
 
@@ -125,14 +126,8 @@ void main() {
   });
 
   group('on screen', () {
-    setUp(() {
-      Folds.cutsInDetails.value = true;
-      Folds.handedIn.value = true;
-    });
-    tearDown(() {
-      Folds.cutsInDetails.value = false;
-      Folds.handedIn.value = false;
-    });
+    setUp(() {});
+    tearDown(() {});
 
     Future<CatalogueStore> pump(WidgetTester t, CatalogueStore store) async {
       t.view.physicalSize = const Size(1280, 900);
@@ -165,7 +160,7 @@ void main() {
     String groupOf(CatalogueStore s, int id) =>
         s.partGroups().firstWhere((g) => g.tasks.any((x) => x.id == id)).key;
 
-    testWidgets('the details list each take\'s date; a tap corrects it', (
+    testWidgets('the cut window lists each take\'s date; a tap corrects it', (
       t,
     ) async {
       final (:store, :at) = moving();
@@ -174,6 +169,8 @@ void main() {
       store.setStatus(c.id, TaskStatus.submitted);
       await pump(t, store);
       await t.tap(find.byKey(Key('line-${groupOf(store, c.id)}')));
+      await t.pump();
+      await t.tap(find.byKey(Key('cut-${c.id}')));
       await t.pump();
       final date = find.byKey(Key('handed-${c.id}-1'));
       expect(date, findsOneWidget);
@@ -196,8 +193,7 @@ void main() {
       await pump(t, store);
       await t.tap(find.byKey(Key('line-${groupOf(store, open.id)}')));
       await t.pump();
-      await t.longPress(find.byKey(Key('cut-${open.id}')));
-      await t.pump();
+      await pickCuts(t, [open.id]);
       final button = find.byKey(const Key('pick-handed-in'));
       expect(
         t

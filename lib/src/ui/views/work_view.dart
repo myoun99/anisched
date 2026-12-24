@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../opens_cards.dart';
 import '../../core/size_class.dart';
 import '../../controllers/selection.dart';
 import '../../controllers/unit_actions.dart';
@@ -159,7 +160,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
     double slide,
   ) {
     final x = box.globalToLocal(global).dx - _labelWidth;
-    final dw = (box.size.width - _labelWidth) / window.shown;
+    final dw = (box.size.width - _labelWidth) / window.across;
     if (x < 0 || dw <= 0) return null;
     return window.dayAt((x / dw + slide).floor());
   }
@@ -190,7 +191,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
             return;
           }
           final (a, b) = span(d.data.group, day);
-          final dw = (box.size.width - _labelWidth) / w.shown;
+          final dw = (box.size.width - _labelWidth) / w.across;
           final left = _labelWidth + (w.indexOf(a) - slide()) * dw;
           final origin = box.localToGlobal(Offset(left, ChartBoard.barTop));
           preview.value = ChartDrag(

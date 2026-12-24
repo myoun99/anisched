@@ -42,7 +42,6 @@ bool settled(WidgetTester t, Finder f) =>
 
 void main() {
   setUp(() {
-    Folds.cutsInDetails.value = true;
     Folds.newCuts.value = true;
   });
 

@@ -364,7 +364,7 @@ void fileMenuTests() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: gone, matching: find.text('— 다시 연결')),
+      find.descendant(of: gone, matching: find.text('다시 연결')),
       findsOneWidget,
     );
     expect(

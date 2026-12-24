@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/hands.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -42,7 +43,6 @@ Future<void> pickDay(WidgetTester t, String day) async {
 
 void main() {
   setUp(() {
-    Folds.cutsInDetails.value = true;
     Folds.newCuts.value = true;
   });
 
@@ -62,30 +62,20 @@ void main() {
     );
   });
 
-  testWidgets('a long press on a cut picks it for the bar', (t) async {
+  testWidgets('a cut picked for the bar shows it', (t) async {
     final store = await pumpShell(t, AppView.list);
     final g = store.partGroups().firstWhere((g) => g.partId != null);
     await t.tap(find.byKey(Key('line-${g.key}')));
     await t.pump();
     final task = g.tasks.first;
-    await t.longPress(find.byKey(Key('cut-${task.id}')));
-    await t.pump();
+    await pickCuts(t, [task.id]);
     expect(find.byType(DatePickerDialog), findsNothing);
     expect(find.text('1건'), findsWidgets);
-    final fill = t.widget<DecoratedBox>(
-      find
-          .descendant(
-            of: find.byKey(Key('cut-${task.id}')),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
+    final chip = find.byKey(Key('cut-${task.id}'));
+    final face = t.widget<Material>(
+      find.ancestor(of: chip, matching: find.byType(Material)).first,
     );
-    final theme = Theme.of(t.element(find.byKey(Key('cut-${task.id}'))));
-    expect(
-      (fill.decoration as BoxDecoration).color,
-      theme.extension<AppColors>()!.selected,
-      reason: 'the picked cut shows it',
-    );
+    expect(face.color, AppColors.of(t.element(chip)).selected);
   });
 
   testWidgets('the timeline D label sets the deadline too', (t) async {
@@ -134,22 +124,22 @@ void main() {
     // No estimate yet: its 「+」 picks a stretch's start, then its end.
     await t.tap(find.byKey(Key('span-add-${g.key}')));
     await t.pump();
-    expect(find.text('작업 시작'), findsOneWidget);
+    expect(find.text('작업 시작일'), findsOneWidget);
     await pickDay(t, '27');
-    expect(find.text('작업 끝'), findsOneWidget);
+    expect(find.text('작업 종료일'), findsOneWidget);
     await pickDay(t, '28');
     expect(latest().planStartAt!.toLocal().day, 27);
     expect(latest().planEndAt!.toLocal().day, 28);
 
     await t.tap(find.byKey(Key('details-plan-end-${g.key}')));
     await t.pump();
-    expect(find.text('작업 끝'), findsOneWidget);
+    expect(find.text('작업 종료일'), findsOneWidget);
     await pickDay(t, '29');
     expect(latest().planEndAt!.toLocal().day, 29);
 
     await t.tap(find.byKey(Key('details-plan-start-${g.key}')));
     await t.pump();
-    expect(find.text('작업 시작'), findsOneWidget);
+    expect(find.text('작업 시작일'), findsOneWidget);
     await pickDay(t, '28');
     expect(latest().planStartAt!.toLocal().day, 28);
     expect(latest().planEndAt!.toLocal().day, 29, reason: 'the end stays');
@@ -161,8 +151,7 @@ void main() {
     await t.tap(find.byKey(Key('line-${g.key}')));
     await t.pump();
     final task = g.tasks.first;
-    await t.longPress(find.byKey(Key('cut-${task.id}')));
-    await t.pump();
+    await pickCuts(t, [task.id]);
     await t.tap(find.byKey(const Key('pick-due')));
     await t.pump();
     expect(find.text('마감 날짜'), findsOneWidget);

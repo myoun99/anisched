@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../opens_cards.dart';
 import '../../core/size_class.dart';
 import '../../controllers/chart_days.dart';
 import '../../controllers/chart_window.dart';

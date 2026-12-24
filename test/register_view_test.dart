@@ -79,7 +79,6 @@ List<String> blocks(WidgetTester t) {
 
 void main() {
   setUp(() {
-    Folds.cutsInDetails.value = true;
     Folds.newCuts.value = true;
     Folds.registerStages.value = false;
   });

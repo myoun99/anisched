@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -84,13 +85,14 @@ void main() {
     });
   }
 
-  testWidgets('a due card opens on the list', (t) async {
+  testWidgets('a due card opens in place', (t) async {
     final store = await pumpDash(t, const Size(1280, 800));
     final due = store.dashboard().dueSoon.first;
     await t.tap(find.byKey(Key('dash-due-${due.group.key}')));
     await t.pump();
     await t.pump();
-    expect(find.byKey(Key('fold-cuts-${due.group.key}')), findsOneWidget);
+    expect(viewShown(t), AppView.dashboard);
+    expect(find.byKey(Key('details-${due.group.key}')), findsOneWidget);
   });
 
   // One line on every screen (유저 2026-11-29: no phone layout of its

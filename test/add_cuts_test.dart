@@ -1,7 +1,6 @@
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
-import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/widgets.dart';
@@ -19,8 +18,6 @@ Future<CatalogueStore> pumpShell(
   t.view.physicalSize = const Size(1280, 900);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  Folds.cutsInDetails.value = true;
-  addTearDown(() => Folds.cutsInDetails.value = false);
   final store = existing ?? sampleCatalogue(now);
   await t.pumpWidget(
     MaterialApp(
@@ -78,7 +75,9 @@ void main() {
       expect(x.partId, g.partId);
       expect(x.dueAt, g.dueAt);
     }
-    expect(find.text('${g.total + 3} cut'), findsWidgets);
+    for (final x in fresh) {
+      expect(find.byKey(Key('cut-${x.id}')), findsOneWidget);
+    }
   });
 
   // The register screen's rule on a card (유저 2026-11-29): a cut the card

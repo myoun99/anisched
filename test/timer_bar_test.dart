@@ -12,7 +12,6 @@ import 'support/sample_catalogue.dart';
 
 void main() {
   setUp(() {
-    Folds.cutsInDetails.value = true;
     Folds.newCuts.value = true;
   });
 
@@ -42,10 +41,10 @@ void main() {
     final task = g.tasks.first;
     await t.tap(find.byKey(Key('cut-${task.id}')));
     await t.pump();
-    expect(timer.running(), isNull, reason: 'picking does not start');
-    expect(find.text('00:00:00'), findsOneWidget);
-
-    await t.tap(find.byKey(const Key('timer-toggle')));
+    expect(timer.running(), isNull, reason: 'a look does not start');
+    await t.tap(find.byKey(const Key('cut-start')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('window-close')));
     await t.pump();
     expect(timer.running()?.taskId, task.id);
     now = now.add(const Duration(minutes: 5));
@@ -70,6 +69,8 @@ void main() {
       final now = DateTime(2026, 11, 27, 14);
       final store = sampleCatalogue(now);
       final timer = WorkTimerStore(store.db, clock: () => now);
+      final id = store.taskRows().firstWhere((x) => x.isOpen).id;
+      store.setTimerTarget(id);
       await t.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
@@ -82,15 +83,7 @@ void main() {
         ),
       );
       await t.pump();
-      final g = store.partGroups().firstWhere(
-        (g) => g.tasks.where((x) => x.isOpen).length > 2,
-      );
-      await t.tap(find.byKey(Key('line-${g.key}')));
-      await t.pump();
-      final task = g.tasks.firstWhere((x) => x.isOpen);
-      await t.tap(find.byKey(Key('cut-${task.id}')));
-      await t.pump();
-      return (store, timer, task.id);
+      return (store, timer, id);
     }
 
     testWidgets('완료 pauses, the cut stays (유저 2026-11-28/29: one state, 완료)', (
