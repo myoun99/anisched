@@ -294,6 +294,7 @@ class _AppShellState extends State<AppShell> {
         reveal: _reveal,
       ),
       AppView.timeline => TimelineView(
+        open: _data.opened[RulerTab.timeline],
         parts: shown,
         toolbar: toolbar,
         onReorder: _do.when(_do.reorder),
@@ -311,6 +312,7 @@ class _AppShellState extends State<AppShell> {
         onRulerPress: _do.when(_do.newRulerEvent),
       ),
       AppView.work => WorkView(
+        open: _data.opened[RulerTab.work],
         lanes: _data.lanes,
         wiring: wiring,
         // The same filter as the list's and the schedule chart's.

@@ -44,8 +44,11 @@ class TimelineView extends StatefulWidget {
     this.onNewEvent,
     this.onEvent,
     this.onRulerPress,
-    this.onRulerEvent,
+    this.open,
   });
+
+  /// The card opened under its row; null: the view keeps its own.
+  final OpenCard? open;
 
   /// Dated events by episode (null: on no episode), shown on that
   /// episode's rows.
@@ -57,7 +60,7 @@ class TimelineView extends StatefulWidget {
   /// A long press on a row's day: a new event there.
   final void Function(PartGroup group, DateTime day)? onNewEvent;
 
-  /// An event tapped: edit or remove it.
+  /// An event tapped, a card's or the ruler's: edit or remove it.
   final ValueChanged<EventRow>? onEvent;
 
   /// A unit's details (the list's own, from the shell's wiring), opened
@@ -89,10 +92,9 @@ class TimelineView extends StatefulWidget {
 
   final TaskSelection? selection;
 
-  /// The date ruler's long press (a new event of no episode: a day off,
-  /// a note) and its events' taps.
+  /// The date ruler's press: a new event of no episode (a day off, a
+  /// note).
   final ValueChanged<DateTime>? onRulerPress;
-  final ValueChanged<EventRow>? onRulerEvent;
 
   @override
   State<TimelineView> createState() => _TimelineViewState();
@@ -114,15 +116,13 @@ class _Row {
   PartGroup get whole => bundle?.together ?? group;
 }
 
-class _TimelineViewState extends State<TimelineView> {
-  /// The unit opened under its row, if any.
-  String? _open;
+class _TimelineViewState extends State<TimelineView>
+    with OpensCards<TimelineView> {
+  @override
+  OpenCard? get given => widget.open;
 
   /// Bundles opened into their stages' rows.
   final _expanded = <String>{};
-
-  void _toggle(PartGroup g) =>
-      setState(() => _open = _open == g.key ? null : g.key);
 
   void _toggleBundle(String key) => setState(
     () => _expanded.contains(key) ? _expanded.remove(key) : _expanded.add(key),
@@ -141,21 +141,6 @@ class _TimelineViewState extends State<TimelineView> {
       ],
   ];
 
-  /// The running view's days; only the board's date parts follow it.
-  late final _window = RunningWindow(widget.now, widget.layout.size);
-
-  @override
-  void didUpdateWidget(TimelineView old) {
-    super.didUpdateWidget(old);
-    _window.update(widget.now, widget.layout.size);
-  }
-
-  @override
-  void dispose() {
-    _window.dispose();
-    super.dispose();
-  }
-
   double get _labelWidth => switch (widget.layout.size) {
     SizeClass.wide => 250,
     SizeClass.medium => 210,
@@ -165,188 +150,133 @@ class _TimelineViewState extends State<TimelineView> {
   ToolbarBasis get _basis =>
       ToolbarBasis(Icons.factory_outlined, S.plannedDates.t);
 
-  /// The chart's tools: the shell's (sort, filter), today and the zoom
-  /// (not in the month view), the month view and the ruler's rows.
-  List<Widget> _tools({required bool band}) => [
-    ...?widget.toolbar,
-    if (!band) ...[
-      const TodayButton(),
-      ValueListenableBuilder<int>(
-        valueListenable: _window.shown,
-        builder: (context, shown, _) => ZoomDrag(days: shown),
-      ),
-    ],
-    const ChartPeriodPicker(),
-    const RulerRowsButton(tab: RulerTab.timeline),
-  ];
-
   @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final rows = _rowsOf(widget.parts);
-    return ColoredBox(
-      color: c.panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The tools in one row at the right, wrapped onto a second
-          // when they do not fit — in both views, on every screen
-          // (유저 2026-11-29).
-          ValueListenableBuilder<ChartPeriod>(
-            valueListenable: chartPeriod,
-            builder: (context, span, _) => ViewToolbar(
-              basis: _basis,
-              children: _tools(band: span != ChartPeriod.running),
-            ),
-          ),
-          Expanded(
-            child: ValueListenableBuilder<ChartPeriod>(
-              valueListenable: chartPeriod,
-              builder: (context, span, _) => span != ChartPeriod.running
-                  ? PeriodStack(
-                      labelWidth: _labelWidth,
-                      span: span,
-                      current: widget.now,
-                      first: _first(span),
-                      last: _last,
-                      band: (context, w) => _board(
-                        context,
-                        FixedWindow(w),
-                        _rowsOf([
-                          for (final g in widget.parts)
-                            if (_inWindow(g, w)) g,
-                        ]),
-                        band: span,
-                      ),
-                    )
-                  : ValueListenableBuilder<int>(
-                      valueListenable: _window.shown,
-                      // The viewport only needs the day count (a zoom).
-                      builder: (context, shown, board) => ChartViewport(
-                        days: shown,
-                        labelWidth: _labelWidth,
-                        child: board!,
-                      ),
-                      child: _board(context, _window, rows),
-                    ),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => ChartFrame(
+    tab: RulerTab.timeline,
+    basis: _basis,
+    // The shell's: sort, filter.
+    tools: [...?widget.toolbar],
+    now: widget.now,
+    size: widget.layout.size,
+    labelWidth: _labelWidth,
+    ends: () => [for (final g in widget.parts) ?g.dueAt],
+    board: (context, place) => _board(
+      context,
+      place,
+      _rowsOf(
+        place.banded
+            ? [
+                for (final g in widget.parts)
+                  if (_inWindow(g, place.window.value)) g,
+              ]
+            : widget.parts,
       ),
-    );
-  }
+    ),
+  );
 
   /// One board of [rows] over [window]: the running view's, or one
   /// month's in the month view (shrink-wrapped, not reordered).
-  Widget _board(
-    BuildContext context,
-    ValueListenable<ChartWindow> window,
-    List<_Row> rows, {
-    ChartPeriod? band,
-  }) => ChartBoard(
-    window: window,
-    // A band names its month or year in the corner, not in the ruler.
-    ruler: band == null
-        ? rulerRows[RulerTab.timeline]
-        : PeriodRuler(rulerRows[RulerTab.timeline]!, band),
-    corner: band == null
-        ? null
-        : PeriodCorner(
-            start: window.value.start,
-            span: band,
-            rows: rulerRows[RulerTab.timeline]!,
-          ),
-    onDayTap: widget.onRulerPress,
-    onDayEvent: widget.onRulerEvent ?? widget.onEvent,
-    shrinkWrap: band != null,
-    today: widget.now,
-    days: widget.days,
-    labelWidth: _labelWidth,
-    rowCount: rows.length,
-    rowKey: (i) => ValueKey(rows[i].key),
-    // A row shows its cards (as the document handed them back), their
-    // events, whether it is open, and the minute; an opened row's
-    // details read more, so it is built every time.
-    rowMadeOf: (i) {
-      final r = rows[i];
-      final now = widget.now;
-      return [
-        if (r.bundle == null && _open == r.key) Kept.always(),
-        for (final g in r.bundle?.stages ?? [r.group]) ...[
-          g,
-          stageColor(g.stageName),
-          widget.events[g.episodeId],
-          widget.cardEvents[g.key],
-        ],
-        r.inner,
-        r.bundle != null && _expanded.contains(r.key),
-        if (band == null && widget.onReorder != null && !r.inner) i,
-        widget.selection,
-        widget.onSchedule == null,
-        widget.onNewEvent == null,
-        widget.onEvent == null,
-        widget.onDue == null,
-        widget.details == null,
-        DateTime(now.year, now.month, now.day, now.hour, now.minute),
-        appLang.value,
-      ];
-    },
-    onReorder: band != null || widget.onReorder == null
-        ? null
-        : (from, to) {
-            // A bundle moves all its stages; an opened bundle's stage
-            // rows go with it.
-            final moved = [...rows];
-            moved.insert(to, moved.removeAt(from));
-            widget.onReorder!([
-              for (final r in moved)
-                if (!r.inner)
-                  for (final s in r.bundle?.stages ?? [r.group]) s.key,
-            ]);
-          },
-    label: (context, i) {
-      final r = rows[i];
-      return _TimelineLabel(
-        index: band != null || widget.onReorder == null || r.inner ? null : i,
-        group: r.group,
-        bundle: r.bundle,
-        inner: r.inner,
-        now: widget.now,
-        onDue: widget.onDue,
-        selection: widget.selection,
-        open: r.bundle != null ? _expanded.contains(r.key) : _open == r.key,
-        onOpen: r.bundle != null
-            ? () => _toggleBundle(r.key)
-            : (widget.details == null ? null : () => _toggle(r.group)),
+  Widget _board(BuildContext context, ChartPlace place, List<_Row> rows) =>
+      ChartBoard(
+        window: place.window,
+        ruler: place.ruler,
+        corner: place.corner,
+        onDayTap: widget.onRulerPress,
+        onDayEvent: widget.onEvent,
+        shrinkWrap: place.banded,
+        today: widget.now,
+        days: widget.days,
+        labelWidth: _labelWidth,
+        rowCount: rows.length,
+        rowKey: (i) => ValueKey(rows[i].key),
+        // A row shows its cards (as the document handed them back), their
+        // events, whether it is open, and the minute; an opened row's
+        // details read more, so it is built every time.
+        rowMadeOf: (i) {
+          final r = rows[i];
+          final now = widget.now;
+          return [
+            if (r.bundle == null && opened.value == r.key) Kept.always(),
+            for (final g in r.bundle?.stages ?? [r.group]) ...[
+              g,
+              stageColor(g.stageName),
+              widget.events[g.episodeId],
+              widget.cardEvents[g.key],
+            ],
+            r.inner,
+            r.bundle != null && _expanded.contains(r.key),
+            if (!place.banded && widget.onReorder != null && !r.inner) i,
+            widget.selection,
+            widget.onSchedule == null,
+            widget.onNewEvent == null,
+            widget.onEvent == null,
+            widget.onDue == null,
+            widget.details == null,
+            DateTime(now.year, now.month, now.day, now.hour, now.minute),
+            appLang.value,
+          ];
+        },
+        onReorder: place.banded || widget.onReorder == null
+            ? null
+            : (from, to) {
+                // A bundle moves all its stages; an opened bundle's stage
+                // rows go with it.
+                final moved = [...rows];
+                moved.insert(to, moved.removeAt(from));
+                widget.onReorder!([
+                  for (final r in moved)
+                    if (!r.inner)
+                      for (final s in r.bundle?.stages ?? [r.group]) s.key,
+                ]);
+              },
+        label: (context, i) {
+          final r = rows[i];
+          return _TimelineLabel(
+            index: place.banded || widget.onReorder == null || r.inner
+                ? null
+                : i,
+            group: r.group,
+            bundle: r.bundle,
+            inner: r.inner,
+            now: widget.now,
+            onDue: widget.onDue,
+            selection: widget.selection,
+            open: r.bundle != null
+                ? _expanded.contains(r.key)
+                : opened.value == r.key,
+            onOpen: r.bundle != null
+                ? () => _toggleBundle(r.key)
+                : (widget.details == null ? null : () => opened.toggle(r.key)),
+          );
+        },
+        bars: (context, i, window) {
+          final r = rows[i];
+          final b = r.bundle;
+          if (b == null) return _bars(context, r.group, window);
+          // Every stage's bar on the one row, in stage order, each named by
+          // its stage; where they overlap the row splits into thinner
+          // tracks ([rowTracks]); the episode's events once.
+          final tracks = rowTracks([for (final s in b.stages) ?_span(s)]);
+          return [
+            for (final (n, s) in b.stages.indexed)
+              ..._bars(
+                context,
+                s,
+                window,
+                stage: true,
+                events: n == 0,
+                track: tracks[s.key],
+                onTap: () => _toggleBundle(b.key),
+              ),
+          ];
+        },
+        below: widget.details == null
+            ? null
+            : (context, i) =>
+                  rows[i].bundle == null && opened.value == rows[i].key
+                  ? widget.details!(rows[i].group)
+                  : null,
       );
-    },
-    bars: (context, i, window) {
-      final r = rows[i];
-      final b = r.bundle;
-      if (b == null) return _bars(context, r.group, window);
-      // Every stage's bar on the one row, in stage order, each named by
-      // its stage; where they overlap the row splits into thinner
-      // tracks ([rowTracks]); the episode's events once.
-      final tracks = rowTracks([for (final s in b.stages) ?_span(s)]);
-      return [
-        for (final (n, s) in b.stages.indexed)
-          ..._bars(
-            context,
-            s,
-            window,
-            stage: true,
-            events: n == 0,
-            track: tracks[s.key],
-            onTap: () => _toggleBundle(b.key),
-          ),
-      ];
-    },
-    below: widget.details == null
-        ? null
-        : (context, i) => rows[i].bundle == null && _open == rows[i].key
-              ? widget.details!(rows[i].group)
-              : null,
-  );
 
   /// [g]'s bar as a span, when it has both dates the right way round.
   static Span? _span(PartGroup g) {
@@ -356,27 +286,11 @@ class _TimelineViewState extends State<TimelineView> {
     return Span(g.key, s, e);
   }
 
-  /// The unit's bar falls in [w] (the month view's rows).
+  /// The unit's bar falls in [w] (a band's rows).
   static bool _inWindow(PartGroup g, ChartWindow w) {
     final s = g.kickoffAt;
     final e = g.dueAt;
-    if (s == null || e == null) return false;
-    return w.indexOf(e) >= 0 && w.indexOf(s) < w.days;
-  }
-
-  /// The banded views run from last month (last year) to the last
-  /// deadline's band (at least two months on).
-  DateTime _first(ChartPeriod span) => span == ChartPeriod.year
-      ? DateTime(widget.now.year - 1)
-      : DateTime(widget.now.year, widget.now.month - 1);
-
-  DateTime get _last {
-    var last = DateTime(widget.now.year, widget.now.month + 2);
-    for (final g in widget.parts) {
-      final d = g.dueAt?.toLocal();
-      if (d != null && d.isAfter(last)) last = DateTime(d.year, d.month);
-    }
-    return last;
+    return s != null && e != null && w.meets(s, e);
   }
 
   /// [g]'s bar, its episode's events and its own. On a bundle's row the
@@ -417,9 +331,7 @@ class _TimelineViewState extends State<TimelineView> {
           // A tap on the bar opens the row (as the work tab's bars do).
           onTap:
               onTap ??
-              (widget.details == null
-                  ? null
-                  : () => setState(() => _open = g.key)),
+              (widget.details == null ? null : () => opened.value = g.key),
           // A long press on the bar puts an event on that day, for this
           // card; the row's days off the bar do nothing.
           onLongPressDay: onNew == null ? null : (d) => onNew(g, d),
