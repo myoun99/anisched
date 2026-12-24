@@ -216,7 +216,7 @@ void main() {
     final lanes = store.calendarLayout().layout;
     // A row of its own on the schedule chart, near the top.
     final g = bundleUnits(groups)
-        .where((b) => b.single && lanes.laneOf.containsKey(b.lead.key))
+        .where((b) => b.single && lanes.spans.any((s) => s.group == b.lead.key))
         .first
         .lead;
     final open = OpenCard();

@@ -106,8 +106,15 @@
 
 - 카드(파트×공정 · 파트 없는 컷 화×공정 · 콘티) 하나에 **작업 예상 구간이 여럿**. 표 `plan_spans`(part_id · episode_id · stage_id · task_id, start_at · end_at 둘 다 필수, lane).
   컷 하나의 자기 계획(파트 안 덮어쓰기)·콘티는 `task_id`. 같은 카드 구간끼리 겹쳐도 그대로 둠(합치지 않음).
-- 작업 탭(`board()` 의 `layout`): **막대 = 구간 하나씩**, 키 `span:<id>` · `Span.group` = 카드 키. 구간 없는 카드는 전처럼 착수~마감 막대 하나(키 = 카드 키).
-  라인 핀은 구간마다(`plan_spans.lane`; 카드 막대는 `lane_pins`) — `pinLane` 이 키로 가려 씀, `holdPlaces`·`clearLanePins`·라인 지우기도 구간까지.
+- 작업 탭(`board()` 의 `layout`): **막대 = 내가 세운 구간 하나씩**, 키 `span:<id>` · `Span.group` = 카드 키. **구간 없는 카드는 막대가 없다**(유저 2026-12-24) — 착수·마감이 있어도 아래 띠로.
+  **아직 예정에 없는 작업** = `board().unplaced`: 손에 있는 일이 있고(대기·빠짐·보관·완료가 아님) 구간이 없는 카드(`PartGroup.unplanned`), 마감 빠른 순 · 마감 없음은 끝. 화면은 다시 거르지 않는다.
+  라인 핀은 구간마다(`plan_spans.lane`) — `pinLane`, `holdPlaces`·`clearLanePins`·라인 지우기. 카드 키로 된 옛 핀(`lane_pins`)은 화면에 안 쓰지만 문서에 남긴다(다른 기기의 옛 앱이 읽고 쓴다).
+  하루 몇 컷 · 신호 · 오늘은 그대로 — 구간이 비면 착수·마감으로 센다.
+- **예정에 놓기** `placeInPlan(카드 키들)`(띠 누르기 · 「모두 놓기」 · 「마감에 맞춰 놓기」가 모두 이것, 법은 models/auto_plan.dart):
+  남은 컷 ÷ 평소 속도(신호가 쓰는 최근 속도)를 올림한 일수를 마감에 끝나게(쉬는 날은 세지 않고 건너뜀, 마감이 쉬는 날이면 그 앞 일하는 날), 시작은 오늘부터.
+  속도 없음 = 착수(지났으면 오늘)~마감. 마감 없음·지남 = 오늘부터 같은 일수(속도 없으면 하루).
+  자리 = 그 기간이 빈 첫 라인 → 마감 안에서 같은 일수가 비는 가장 늦은 기간 → 넘침(마감이 없으면 바로 넘침). 여러 장은 마감 빠른 순, 쓰기 · 되돌리기 한 번.
+  이미 구간이 있거나 열린 일이 없는 카드는 건드리지 않는다.
 - API: `addPlanSpan(card, start, end, {lane})` · `updatePlanSpan(id, start, end)` · `deletePlanSpan(id)` (구간 레인은 `pinLane('span:<id>', lane)`).
   `setPartPlan`/`setTaskPlan` 은 남김 = 「구간 하나로 바꾸기」(둘 다 null = 지우기, 한쪽만 주면 다른 쪽은 카드 계획 → 착수/마감에서). 파트 없는 컷의 `setTaskPlan` 은 그 카드의 계획.
 - 하루 몇 컷(작업 예상 기준): 남은 컷 ÷ **모든 구간의 남은 작업일**(겹친 날은 한 번, 쉬는 날 뺌). 첫 구간 전 · 구간 사이(`Pace.outsidePlan`) 오늘 몫 0, 마지막 구간이 지나면 남은 전부.
@@ -164,8 +171,7 @@
   `busyDays` = 날짜별 동시 작업 수.
 - **수동 줄 지정**(v10 `lane_pins`): `pinLane(묶음 키, 줄)` — 줄 사이로 끌어 놓은 막대. 배치는 고정된 막대를 먼저 그 줄에 놓고,
   나머지를 남은 자리에 자동 배치. 고정끼리 겹치면 한쪽이 넘침(아래 「겹치면 넘침」), 병행 수 밖의 줄(`overflowPin`)이면 넘침. `clearLanePins`(전부 자동으로).
-- 막대 배치(`board(basis:)` 의 `layout`) — 아직 손에 있는 묶음을 막대로(유저: 병행 탭은 **실 작업 기준만** — `work` 가 기본, `production` 은 남겨 둠): `production`(착수 ~ 마감) 또는 `work`(실 작업: 계획 시작·끝,
-  비면 착수·마감 — 하루 몇 컷과 같은 규칙, 기본). 양 끝이 없는 묶음은 `unplaced`.
+- 막대 배치(`board(basis:)` 의 `layout`) — `work`(기본) = 세운 구간만, `production` = 착수 ~ 마감(양 끝이 없는 묶음은 `unplaced`; 화면에서는 안 씀).
 
 ## 스토어의 조각 (`services/catalogue/`)
 

@@ -38,7 +38,8 @@ void fillSample(
   }
 
   /// cuts: (number, status, take, length, own due in days or null);
-  /// [from]: the day the part came in.
+  /// [from]: the day the part came in; [plan]: the user's own dates when
+  /// not that day to the deadline, none unless [planned].
   void part(
     int workId,
     int episodeId,
@@ -48,6 +49,7 @@ void fillSample(
     List<(String, TaskStatus, int, String, int?)> cuts, {
     required int from,
     (int, int)? plan,
+    bool planned = true,
   }) {
     final s = stage(workId, stageName);
     final partId = store.addPart(
@@ -58,8 +60,9 @@ void fillSample(
     store
       ..setPartDue(partId, s, at(due))
       ..setPartKickoff(partId, s, on(from));
-    if (plan != null) {
-      store.setPartPlan(partId, s, start: at(plan.$1), end: at(plan.$2));
+    if (planned) {
+      final (first, last) = plan ?? (from, due);
+      store.setPartPlan(partId, s, start: on(first), end: at(last));
     }
     for (final (number, status, take, len, own) in cuts) {
       final cutId = store.addCut(
@@ -121,7 +124,8 @@ void fillSample(
     plan: (-1, 6),
   );
   final star8 = store.addEpisode(star, '#08');
-  part(star, star8, 'A', 'LO', 10, from: 7, [
+  // Two cards wait to be planned (the strip under the work chart).
+  part(star, star8, 'A', 'LO', 10, from: 7, planned: false, [
     ('C005', r, 1, '2+00', null),
     ('C006', r, 1, '3+12', null),
     ('C009', r, 1, '1+06', null),
@@ -154,7 +158,7 @@ void fillSample(
     ('C0291', t, 2, '3+06', null),
     ('C0295', w, 1, '2+12', null),
   ]);
-  part(wolf, movie, 'B', 'LO', 12, from: 7, [
+  part(wolf, movie, 'B', 'LO', 12, from: 7, planned: false, [
     ('C0410', r, 1, '5+00', null),
     ('C0412', r, 1, '2+18', null),
   ]);
@@ -177,6 +181,8 @@ void fillSample(
       );
       store
         ..setTaskKickoff(task, on(from))
+        // The items of a stage share one plan: the card's.
+        ..setTaskPlan(task, start: on(from), end: at(due))
         ..setStatus(task, status);
     }
   }

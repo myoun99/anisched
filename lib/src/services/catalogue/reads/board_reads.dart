@@ -67,46 +67,53 @@ mixin BoardReads on TaskReads, PaceReads {
   /// filter shows), each with its work; the bars of cards not
   /// [PartGroup.live] (done, handed off, put away) as trailing ones —
   /// laid in the room left, never moving another ([layoutLanes]); and
-  /// the live cards with no bar (missing an end).
+  /// the cards with no bar that should have one, the soonest deadline
+  /// first: on the work chart the [PartGroup.unplanned] ones, on the
+  /// production chart the live ones missing an end.
   @protected
   CalendarBars barsOf(List<PartGroup> groups, CalendarBasis basis) {
     final spans = <Span>[];
-    final unplaced = <String>[];
+    final unplaced = <PartGroup>[];
     final works = <String, int>{};
     final trailing = <String>{};
+    void add(PartGroup g, Span s) {
+      spans.add(s);
+      works[s.key] = g.workId;
+      if (!g.live) trailing.add(s.key);
+    }
+
     for (final g in groups) {
-      final live = g.live;
-      // The work plan's spans (유저 2026-11-29): a bar each.
-      final plan = basis == CalendarBasis.work
-          ? g.planSpans
-          : const <PlanSpan>[];
-      if (plan.isNotEmpty) {
-        for (final p in plan) {
-          spans.add(Span(p.key, p.start, p.end, group: g.key));
-          works[p.key] = g.workId;
-          if (!live) trailing.add(p.key);
-        }
-        continue;
-      }
-      final (start, end) = switch (basis) {
-        CalendarBasis.production => (g.kickoffAt, g.dueAt),
-        CalendarBasis.work => (
-          g.planStartAt ?? g.kickoffAt,
-          g.planEndAt ?? g.dueAt,
-        ),
-      };
-      if (start == null || end == null || end.isBefore(start)) {
-        if (live) unplaced.add(g.key);
-      } else {
-        spans.add(Span(g.key, start, end));
-        works[g.key] = g.workId;
-        if (!live) trailing.add(g.key);
+      switch (basis) {
+        case CalendarBasis.work:
+          for (final p in g.planSpans) {
+            add(g, Span(p.key, p.start, p.end, group: g.key));
+          }
+          if (g.unplanned) unplaced.add(g);
+        case CalendarBasis.production:
+          final (start, end) = (g.kickoffAt, g.dueAt);
+          if (start != null && end != null && !end.isBefore(start)) {
+            add(g, Span(g.key, start, end));
+          } else if (g.live) {
+            unplaced.add(g);
+          }
       }
     }
-    return (spans: spans, unplaced: unplaced, works: works, trailing: trailing);
+    final at = {for (final (i, g) in unplaced.indexed) g.key: i};
+    unplaced.sort((a, b) {
+      final c = byDue(a, b);
+      return c != 0 ? c : at[a.key]!.compareTo(at[b.key]!);
+    });
+    return (
+      spans: spans,
+      unplaced: [for (final g in unplaced) g.key],
+      works: works,
+      trailing: trailing,
+    );
   }
 
-  /// Every pinned bar's lane: the cards' and the plan spans'.
+  /// Every pinned bar's lane: the plan spans', and the ones kept by card.
+  /// Those (`lane_pins`) are of bars the work chart no longer draws: they
+  /// stay in the document, for an older app on another device.
   @protected
   Map<String, int> lanePins() => {
     for (final r in db.select('SELECT group_key, lane FROM lane_pins;'))
@@ -124,11 +131,10 @@ mixin BoardReads on TaskReads, PaceReads {
   /// nothing that shows).
   ///
   /// The cheap check that lets most date writes skip [holdPlaces]: every
-  /// open unit has a place in the row order, and every open unit that
-  /// could be on the calendar (some start and some end, at any level — a
-  /// superset of the bars actually placed, so a miss only costs time) is
-  /// pinned. One grouped query instead of the whole layout. The keys are
-  /// [TaskRow.groupKey]'s, written in SQL; a test holds the two together.
+  /// open unit has a place in the row order, and none has a plan span
+  /// without a lane. One grouped query instead of the whole layout. The
+  /// keys are [TaskRow.groupKey]'s, written in SQL; a test holds the two
+  /// together.
   bool get placesHeld =>
       db.select('''
 WITH units AS (
@@ -137,40 +143,30 @@ WITH units AS (
               WHEN c.part_id IS NULL
                 THEN 'nopart:' || c.episode_id || ':' || t.stage_id
               ELSE 'part:' || c.part_id || ':' || t.stage_id END AS key,
-         MAX(t.kickoff_at IS NOT NULL OR k.kickoff_at IS NOT NULL)
-           AND MAX(t.due_at IS NOT NULL OR d.due_at IS NOT NULL) AS dated,
-         MAX(sp.id IS NOT NULL) AS spanned,
-         MAX(sp.id IS NOT NULL AND sp.lane IS NULL) AS loose
+         MAX(sp.id IS NOT NULL) AS loose
   FROM live_tasks t
   LEFT JOIN cuts c ON c.id = t.cut_id
   LEFT JOIN items i ON i.id = t.item_id
-  LEFT JOIN part_stage_dues d
-    ON d.part_id = c.part_id AND d.stage_id = t.stage_id
-  LEFT JOIN part_stage_kickoffs k
-    ON k.part_id = c.part_id AND k.stage_id = t.stage_id
-  -- The card's plan spans (its bars): a part's, or an episode × stage's
-  -- (the part-less cuts', the items').
+  -- The card's plan spans (its bars) with no lane yet: a part's, or an
+  -- episode × stage's (the part-less cuts', the items').
   LEFT JOIN plan_spans sp
-    ON (c.part_id IS NOT NULL AND sp.part_id = c.part_id
-        AND sp.stage_id = t.stage_id)
-    OR (c.part_id IS NULL AND sp.part_id IS NULL
-        AND sp.episode_id = COALESCE(c.episode_id, i.episode_id)
-        AND sp.stage_id = t.stage_id)
+    ON sp.lane IS NULL AND sp.stage_id = t.stage_id
+   AND ((c.part_id IS NOT NULL AND sp.part_id = c.part_id)
+     OR (c.part_id IS NULL AND sp.part_id IS NULL
+         AND sp.episode_id = COALESCE(c.episode_id, i.episode_id)))
   WHERE t.handed_off_at IS NULL AND t.status <> 'submitted'
   GROUP BY key
 )
 SELECT NOT EXISTS (
   SELECT 1 FROM units u
-  WHERE NOT EXISTS (SELECT 1 FROM group_order o WHERE o.group_key = u.key)
-     OR u.loose
-     OR (NOT u.spanned AND u.dated AND NOT EXISTS (
-           SELECT 1 FROM lane_pins l WHERE l.group_key = u.key))
+  WHERE u.loose
+     OR NOT EXISTS (SELECT 1 FROM group_order o WHERE o.group_key = u.key)
 ) AS held;''').first['held'] ==
       1;
 }
 
-/// The calendar's bars, the work of each (bar key → work id), and the open
-/// cards with no bar.
+/// The calendar's bars, the work of each (bar key → work id), and the
+/// cards that should have one ([BoardReads.barsOf]).
 typedef CalendarBars = ({
   List<Span> spans,
   List<String> unplaced,

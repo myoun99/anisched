@@ -205,10 +205,10 @@ final rules = <Rule>[
   ),
   (
     // `this.end.isBefore(this.start)` is a bar checking itself.
-    name: 'whether two bars share days is decided in one place (layoutLanes)',
+    name: 'whether two bars share days is decided in one place (sharesDays)',
     by: RegExp(
-      r'\.end\.isBefore\(\s*(?!this\.)\w+(\.\w+)*\.start\s*\)'
-      r'|\.start\.isAfter\(\s*(?!this\.)\w+(\.\w+)*\.end\s*\)',
+      r'\.end\.isBefore\(\s*(?!this\.)(\w+\.)*start\s*\)'
+      r'|\.start\.isAfter\(\s*(?!this\.)(\w+\.)*end\s*\)',
     ),
     within: null,
     home: {'src/models/lanes.dart'},
@@ -303,7 +303,7 @@ const readsNotOnReader = {
 /// Names that begin a write: what such a member answers (an id, the
 /// rows it made) is not a read.
 final _writes = RegExp(
-  '^(add|create|set|remove|delete|rename|clear|move|pin|unpin|archive'
+  '^(add|create|set|remove|delete|rename|clear|move|pin|unpin|archive|place'
   '|restore|extend|edit|update|request|hold|apply|hand|undo|register'
   r'|batch|link|unlink|renumber|follow)(?=[A-Z]|$)',
 );

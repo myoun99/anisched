@@ -524,6 +524,12 @@ class PartGroup {
   bool get live =>
       tasks.any((t) => t.status.isOpen && !t.handedOff && !t.archived);
 
+  /// Not on the work chart yet, and to be put there: work in the user's
+  /// hands ([live], some of it not on hold) with no plan of its own. The
+  /// strip under the work chart lists exactly these (유저 2026-12-24:
+  /// only what the user planned is a bar) — never a card that has one.
+  bool get unplanned => live && inHand > 0 && planSpans.isEmpty;
+
   /// Drawn faded wherever it shows — the list's line, the schedule
   /// chart's and the work chart's bars (one rule for all of them): not
   /// [live] (handed in, handed off or put away), or waiting with nothing
@@ -607,6 +613,16 @@ DateTime? _earliest(Iterable<DateTime?> times) {
   return e;
 }
 
+/// The soonest deadline first, no deadline last.
+int byDue(PartGroup a, PartGroup b) {
+  final da = a.dueAt;
+  final db = b.dueAt;
+  if (da == null || db == null) {
+    return da == db ? 0 : (da == null ? 1 : -1);
+  }
+  return da.compareTo(db);
+}
+
 /// Rolls [rows] (already in display order) into groups and sorts them:
 /// groups in [manualOrder] (group key → position) first, in that order;
 /// the rest by deadline, no deadline last; ties keep display order.
@@ -628,15 +644,8 @@ List<PartGroup> groupRows(
       if (mb == null) return -1;
       if (ma != mb) return ma.compareTo(mb);
     }
-    final da = a.dueAt;
-    final db = b.dueAt;
-    if (da != db) {
-      if (da == null) return 1;
-      if (db == null) return -1;
-      final c = da.compareTo(db);
-      if (c != 0) return c;
-    }
-    return order[a]!.compareTo(order[b]!);
+    final c = byDue(a, b);
+    return c != 0 ? c : order[a]!.compareTo(order[b]!);
   });
   return groups;
 }
