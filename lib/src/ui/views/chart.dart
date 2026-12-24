@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import '../../core/size_class.dart';
 import '../../controllers/chart_days.dart';
 import '../../controllers/chart_window.dart';
+import '../frame.dart';
 import '../kept.dart';
 import '../../models/progress.dart';
 import '../../services/device_settings.dart';

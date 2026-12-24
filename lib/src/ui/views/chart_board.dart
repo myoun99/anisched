@@ -333,6 +333,7 @@ class _ChartBoardState extends State<ChartBoard> {
           child: reorder == null
               ? ListView.builder(
                   controller: controller,
+                  padding: EdgeInsets.only(bottom: PillArea.room(context)),
                   itemCount: widget.rowCount,
                   // Rows can open (below): heights vary then.
                   itemExtent: widget.below == null
@@ -342,6 +343,7 @@ class _ChartBoardState extends State<ChartBoard> {
                 )
               : ReorderableListView.builder(
                   scrollController: controller,
+                  padding: EdgeInsets.only(bottom: PillArea.room(context)),
                   buildDefaultDragHandles: false,
                   itemCount: widget.rowCount,
                   itemExtent: widget.below == null

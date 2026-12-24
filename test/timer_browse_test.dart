@@ -1,3 +1,5 @@
+import 'package:anisched/src/controllers/timer_cut.dart';
+import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
@@ -34,16 +36,9 @@ Future<(CatalogueStore, WorkTimerStore)> pumpShell(WidgetTester t) async {
   return (store, timer);
 }
 
-/// The timer bar's cut name.
-String barCut(WidgetTester t) => t
-    .widgetList<Text>(
-      find.descendant(
-        of: find.byKey(const Key('timer-cut')),
-        matching: find.byType(Text),
-      ),
-    )
-    .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
-    .join();
+/// The timer's cut name.
+String barCut(WidgetTester t) =>
+    t.widget<Text>(find.byKey(const Key('timer-name'))).data!;
 
 Future<void> tapKey(WidgetTester t, String key) async {
   await t.tap(find.byKey(Key(key)));
@@ -65,6 +60,7 @@ void main() {
     final (store, timer) = await pumpShell(t);
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
     await tapKey(t, 'timer-cut');
+    await tapKey(t, 'timer-browse');
     expect(find.byKey(const Key('browser')), findsOneWidget);
     await tapKey(t, 'browse-client-${g.clientName}');
     await tapKey(t, 'browse-work-${g.workId}');
@@ -88,72 +84,43 @@ void main() {
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
     final task = g.tasks.last;
     await tapKey(t, 'timer-cut');
+    await tapKey(t, 'timer-browse');
     await t.enterText(find.byKey(const Key('browser-search')), taskLabel(task));
     await t.pump();
     await tapKey(t, 'browse-cut-${task.id}');
     expect(barCut(t), taskLabel(task));
   });
 
-  testWidgets('the cut picker holds the unit\'s cuts only; the stage button '
-      'moves to another stage', (t) async {
-    final (store, _) = await pumpShell(t);
-    // A part with two stages: its cuts taken on to another stage too.
-    final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
-    final stage = store.addStage(g.workId, '2원');
-    for (final c in {for (final x in g.tasks) x.cutId!}) {
-      store.addTask(stage, cutId: c);
-    }
+  testWidgets('the window lists the cuts in hand, the nearest deadline '
+      'first; a tap puts one on the timer', (t) async {
+    final (store, timer) = await pumpShell(t);
     final groups = store.partGroups();
-    final other = groups.firstWhere(
-      (o) =>
-          o.key != g.key && o.episodeId == g.episodeId && o.partId == g.partId,
+    // One cut of a card done: it is not offered.
+    final g = groups.firstWhere(
+      (g) => g.live && cutUnits(g.tasks.where((x) => x.isOpen)).length > 1,
     );
-    store.setTimerTarget(g.tasks.firstWhere((x) => x.isOpen).id);
-    await t.pumpWidget(const SizedBox());
-    await t.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: AppShell(
-          reader: SyncCatalogueReader(store),
-          store: store,
-          timer: WorkTimerStore(store.db, clock: () => now),
-          clock: () => now,
-        ),
-      ),
+    final done = g.tasks.firstWhere((x) => x.isOpen);
+    store.setStatus(done.id, TaskStatus.submitted);
+    final cards = cutsToGoOn(store.partGroups());
+    expect(cards.expand((c) => c.units).expand((u) => u), isNotEmpty);
+    final dues = [for (final c in cards) c.group.dueAt];
+    for (var i = 1; i < dues.length; i++) {
+      final (a, b) = (dues[i - 1], dues[i]);
+      expect(b == null || (a != null && !b.isBefore(a)), isTrue);
+    }
+    expect(
+      cards.expand((c) => c.units).expand((u) => u).map((x) => x.id),
+      isNot(contains(done.id)),
     );
-    await t.pump();
-    await t.pump();
     await tapKey(t, 'timer-cut');
-    await t.pumpAndSettle();
-    // Only this unit's cuts: none of another stage or episode.
-    final mine = {for (final u in cutUnits(g.tasks)) unitText(u)};
-    expect(find.byType(Dialog), findsOneWidget);
-    for (final name in mine) {
-      expect(
-        find.descendant(of: find.byType(Dialog), matching: find.text(name)),
-        findsOneWidget,
-      );
-    }
-    for (final o in groups) {
-      if (o.key == g.key) continue;
-      for (final u in cutUnits(o.tasks)) {
-        final name = unitText(u);
-        if (mine.contains(name)) continue;
-        expect(
-          find.descendant(of: find.byType(Dialog), matching: find.text(name)),
-          findsNothing,
-          reason: '$name of ${o.key}',
-        );
-      }
-    }
-    await t.tapAt(const Offset(5, 5));
-    await t.pumpAndSettle();
-    // The stage button: the other stage, the same cut if it has it.
-    await tapKey(t, 'timer-stage');
-    await t.pumpAndSettle();
-    await t.tap(find.text(stageText(other.stageName)).last);
-    await t.pumpAndSettle();
-    final target = store.timerTarget();
-    expect(other.tasks.any((x) => x.id == target), isTrue);
+    final first = cards.first.units.first.first;
+    await tapKey(t, 'timer-pick-${first.id}');
+    expect(store.timerTarget(), first.id);
+    expect(timer.running(), isNull, reason: 'picked, not started');
+    // Still open, on the picked cut: started from here.
+    expect(find.byKey(const Key('timer-window')), findsOneWidget);
+    await tapKey(t, 'timer-window-toggle');
+    expect(timer.running()?.taskId, first.id);
+    await tapKey(t, 'timer-window-toggle');
   });
 }

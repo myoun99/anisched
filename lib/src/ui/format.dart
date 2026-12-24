@@ -129,6 +129,13 @@ String partCutsLine(PartGroup g) => switch (g.kind) {
   GroupKind.items => groupTitle(g),
 };
 
+/// A card on one line: 「별빛 정류장 #07 · A파트 · 원화」.
+String unitLine(PartGroup g) => [
+  '${g.workTitle} ${g.episodeNumber}',
+  if (g.kind == GroupKind.part) groupTitle(g),
+  stageText(g.stageName),
+].join(' · ');
+
 /// Cuts not yet submitted ([PartGroup.toSubmit]): 「3 cut」, or 「1건」
 /// for items.
 String cutsLeftLabel(PartGroup g) => g.kind == GroupKind.items
@@ -240,16 +247,6 @@ const _checkWords = {
   StageCheck.inbetweenCheck: S.ckInbetweenCheck,
   StageCheck.cellCheck: S.ckCellCheck,
 };
-
-/// [tasks] as the cuts show: a shared (겸용) group of one stage is one
-/// ([TaskRow.unitKey]), in the order first seen.
-List<List<TaskRow>> cutUnits(Iterable<TaskRow> tasks) {
-  final by = <String, List<TaskRow>>{};
-  for (final t in tasks) {
-    (by[t.unitKey] ??= []).add(t);
-  }
-  return by.values.toList();
-}
 
 /// A cut as shown: a shared group's numbers joined, 「C012/C013」.
 String unitText(List<TaskRow> unit) => unit.map(taskLabel).join('/');

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -118,7 +119,7 @@ void main() {
   testWidgets('Ctrl+Z after a tab is changed, on every tab', (t) async {
     final (store, history) = await pumpShell(t, AppView.list);
     for (final view in AppView.values) {
-      await t.tap(find.byKey(Key('view-tab-${view.name}')));
+      await goTo(t, view);
       await t.pumpAndSettle();
       write(store);
       expect(history.canUndo, isTrue);

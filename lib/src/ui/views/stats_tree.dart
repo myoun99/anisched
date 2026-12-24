@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../frame.dart';
 import '../../models/stats.dart';
 import '../client_chip.dart';
 import '../fit_text.dart';
@@ -122,6 +123,7 @@ class _StatsTreeTableState extends State<StatsTreeTable> {
           Expanded(
             child: ListView.builder(
               key: const Key('stats-tree'),
+              padding: EdgeInsets.only(bottom: PillArea.room(context)),
               itemCount: rows.length,
               itemBuilder: (context, i) {
                 final (n, depth, line) = rows[i];

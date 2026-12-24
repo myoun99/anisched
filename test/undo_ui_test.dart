@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -105,7 +106,7 @@ void main() {
     expect(shortcutKeys.value[ShortcutAction.undo], ['Ctrl+U']);
     expect(find.text('Ctrl+U'), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('view-tab-list')));
+    await goTo(t, AppView.list);
     await t.pump();
     final g = store.partGroups().firstWhere((g) => g.toSubmit > 0);
     await submit(t, g);

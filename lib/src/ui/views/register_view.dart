@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../frame.dart';
 import '../../controllers/registration.dart';
 import '../../controllers/unit_actions.dart';
 import '../../core/size_class.dart';
@@ -756,89 +757,96 @@ class _RegisterViewState extends State<RegisterView> {
       child: Column(
         children: [
           Expanded(
-            child: Listener(
-              onPointerUp: (_) {
-                if (_paint != null) setState(() => _paint = null);
-              },
-              onPointerCancel: (_) {
-                if (_paint != null) setState(() => _paint = null);
-              },
-              child: OwnScroll(
-                builder: (controller) => Scrollbar(
-                  controller: controller,
-                  child: SingleChildScrollView(
-                    key: _scrollKey,
+            child: PillArea(
+              child: Listener(
+                onPointerUp: (_) {
+                  if (_paint != null) setState(() => _paint = null);
+                },
+                onPointerCancel: (_) {
+                  if (_paint != null) setState(() => _paint = null);
+                },
+                child: OwnScroll(
+                  builder: (controller) => Scrollbar(
                     controller: controller,
-                    physics: _paint == null
-                        ? null
-                        : const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 10,
-                      children: [
-                        _section(
-                          key: 'reg-sec-work',
-                          icon: Icons.movie_outlined,
-                          title: S.title.t,
-                          child: _workPicks(context),
-                        ),
-                        _section(
-                          key: 'reg-sec-roles',
-                          icon: Icons.badge_outlined,
-                          title: S.roles.t,
-                          child: _roleRows(context),
-                        ),
-                        _section(
-                          key: 'reg-sec-dates',
-                          icon: Icons.event_outlined,
-                          title: S.schedule.t,
-                          // Each card the register makes (one per stage)
-                          // with its own production dates; the names as
-                          // wide as the longest of them.
-                          child: LayoutBuilder(
-                            builder: (context, box) {
-                              final name = nameColumnWidth(
-                                widestText(context, [
-                                  for (final s in _checked) stageText(s),
-                                ], _stageName),
-                                box.maxWidth,
-                              );
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 4,
-                                children: [
-                                  for (final s in _checked)
-                                    _stageDates(s, name),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                        // What to register, by the checked stages' kind
-                        // (유저 2026-11-29): the cut grid for cut stages,
-                        // then each item stage's list of names.
-                        if (_cutStages.isNotEmpty)
+                    child: SingleChildScrollView(
+                      key: _scrollKey,
+                      controller: controller,
+                      physics: _paint == null
+                          ? null
+                          : const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        12,
+                        12,
+                        20 + PillArea.room(context),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 10,
+                        children: [
                           _section(
-                            key: 'reg-sec-cuts',
-                            icon: Icons.view_module_outlined,
-                            title: S.toRegister.f({'x': S.cutNoun.t}),
-                            trailing: _sceneSwitch(context),
-                            child: _cutList(context),
+                            key: 'reg-sec-work',
+                            icon: Icons.movie_outlined,
+                            title: S.title.t,
+                            child: _workPicks(context),
                           ),
-                        for (final st in _itemStages)
                           _section(
-                            key: 'reg-sec-items-$st',
-                            icon: Icons.list_alt,
-                            title: S.toRegister.f({'x': stageText(st)}),
-                            child: ItemLines(
-                              key: Key('item-lines-$st'),
-                              id: st,
-                              lines: _linesOf(st),
-                              onChanged: () => setState(() {}),
+                            key: 'reg-sec-roles',
+                            icon: Icons.badge_outlined,
+                            title: S.roles.t,
+                            child: _roleRows(context),
+                          ),
+                          _section(
+                            key: 'reg-sec-dates',
+                            icon: Icons.event_outlined,
+                            title: S.schedule.t,
+                            // Each card the register makes (one per stage)
+                            // with its own production dates; the names as
+                            // wide as the longest of them.
+                            child: LayoutBuilder(
+                              builder: (context, box) {
+                                final name = nameColumnWidth(
+                                  widestText(context, [
+                                    for (final s in _checked) stageText(s),
+                                  ], _stageName),
+                                  box.maxWidth,
+                                );
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  spacing: 4,
+                                  children: [
+                                    for (final s in _checked)
+                                      _stageDates(s, name),
+                                  ],
+                                );
+                              },
                             ),
                           ),
-                      ],
+                          // What to register, by the checked stages' kind
+                          // (유저 2026-11-29): the cut grid for cut stages,
+                          // then each item stage's list of names.
+                          if (_cutStages.isNotEmpty)
+                            _section(
+                              key: 'reg-sec-cuts',
+                              icon: Icons.view_module_outlined,
+                              title: S.toRegister.f({'x': S.cutNoun.t}),
+                              trailing: _sceneSwitch(context),
+                              child: _cutList(context),
+                            ),
+                          for (final st in _itemStages)
+                            _section(
+                              key: 'reg-sec-items-$st',
+                              icon: Icons.list_alt,
+                              title: S.toRegister.f({'x': stageText(st)}),
+                              child: ItemLines(
+                                key: Key('item-lines-$st'),
+                                id: st,
+                                lines: _linesOf(st),
+                                onChanged: () => setState(() {}),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

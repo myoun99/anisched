@@ -640,3 +640,13 @@ List<PartGroup> groupRows(
   });
   return groups;
 }
+
+/// [tasks] as the cuts show: a shared (겸용) group of one stage is one
+/// ([TaskRow.unitKey]), in the order first seen.
+List<List<TaskRow>> cutUnits(Iterable<TaskRow> tasks) {
+  final by = <String, List<TaskRow>>{};
+  for (final t in tasks) {
+    (by[t.unitKey] ??= []).add(t);
+  }
+  return by.values.toList();
+}

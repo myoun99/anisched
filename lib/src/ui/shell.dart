@@ -25,6 +25,7 @@ import 'selection_bar.dart';
 import 'theme.dart';
 import 'undo.dart';
 import 'widgets.dart';
+import 'views/chart.dart';
 import 'views/dashboard_view.dart';
 import 'views/register_view.dart';
 import 'views/settings_view.dart';
@@ -34,35 +35,48 @@ import 'views/work_time_card.dart';
 import 'views/timeline_view.dart';
 import 'views/work_view.dart';
 import 'text/strings.dart';
-import 'fit_text.dart';
 import 'notice.dart';
 import 'plan_actions.dart';
-import 'timer_dock.dart';
+import 'timer_pill.dart';
+import 'frame.dart';
+import 'main_menu.dart';
+import 'card_panel.dart';
+import 'part_line.dart';
 
-/// The app's views: the list, the production timeline, the user's own
-/// work on parallel lanes, registration and settings.
+/// The app's screens. Five have a tab ([tabs]); the list is the schedule
+/// tab's other shape, the settings open from the menu.
 enum AppView {
-  // First on the bar, as an icon (유저 2026-11-28).
-  dashboard(S.viewDashboard, Icons.dashboard_outlined),
-  list(S.viewList),
-  timeline(S.tabSchedule),
-  work(S.tabPlan),
-  register(S.viewRegister),
-  stats(S.viewStats),
-  settings(S.viewSettings);
+  dashboard(S.today, Icons.check_circle_outline),
+  list(S.plannedDates, Icons.view_list_outlined),
+  timeline(S.plannedDates, Icons.view_timeline_outlined),
+  work(S.myPlan, Icons.event_note_outlined),
+  register(S.viewRegister, Icons.add),
+  stats(S.viewStats, Icons.bar_chart_rounded),
+  settings(S.viewSettings, Icons.settings_outlined);
 
-  const AppView(this.word, [this.icon]);
+  const AppView(this.word, this.icon);
 
   final S word;
-
-  /// Shown in place of the word on the bar (the word is its tooltip).
-  final IconData? icon;
+  final IconData icon;
 
   String get label => word.t;
+
+  /// The tabs, in their order.
+  static const tabs = [dashboard, timeline, register, work, stats];
+
+  /// The tab a screen stands under; null: none (the settings).
+  AppView? get tab => switch (this) {
+    list => timeline,
+    settings => null,
+    final v => v,
+  };
+
+  /// A chart of days: the head names its month and goes to today.
+  bool get isChart => this == timeline || this == work;
 }
 
-/// App frame: a top bar, the current view, and the view switcher along
-/// the bottom — the same on every screen.
+/// The app: [AppFrame] with the screens in it, its head and tabs, the
+/// opened card, and the timer's pill.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -134,6 +148,7 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     _data.addListener(_changed);
     _cut.addListener(_changed);
+    _data.opened[RulerTab.work]!.addListener(_changed);
     _doc = widget.session?.changes.listen(_onDocument);
     widget.remote?.addListener(_onRemote);
     unawaited(_data.load());
@@ -152,6 +167,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _reveal.dispose();
+    _toDaysOff.dispose();
     unawaited(_doc?.cancel());
     widget.remote?.removeListener(_onRemote);
     _cut.dispose();
@@ -194,16 +210,14 @@ class _AppShellState extends State<AppShell> {
   /// The file menu's keys ([DocumentMenu]): new, open, save, save as.
   /// In a browser 저장 is the export, as the menu says.
   Map<String, VoidCallback>? _fileKeys(BuildContext context) {
-    final session = widget.session;
-    if (session == null) return null;
-    final menu = DocumentMenu(session: session, picker: widget.picker);
+    final menu = _file;
+    if (menu == null) return null;
     void run(Future<void> Function(BuildContext) job) =>
         unawaited(job(context));
     return {
       ShortcutAction.fileNew: () => run(menu.newDocument),
       ShortcutAction.fileOpen: () => run(menu.open),
-      ShortcutAction.fileSave: () =>
-          run(menu.browser ? menu.saveAs : menu.saveNow),
+      ShortcutAction.fileSave: () => run(menu.save),
       ShortcutAction.fileSaveAs: () => run(menu.saveAs),
     };
   }
@@ -219,7 +233,16 @@ class _AppShellState extends State<AppShell> {
     },
   );
 
+  /// The schedule's tools, in both its shapes: the other shape first.
   List<Widget> _toolbar() => [
+    ToolbarButton(
+      key: const Key('schedule-shape'),
+      label: _view == AppView.list ? S.shapeBars.t : S.viewList.t,
+      icon: _view == AppView.list ? AppView.timeline.icon : AppView.list.icon,
+      selected: false,
+      onTap: () =>
+          _select(_view == AppView.list ? AppView.timeline : AppView.list),
+    ),
     ToolbarButton(
       key: const Key('sort-by-due'),
       label: S.sortByDue.t,
@@ -234,9 +257,141 @@ class _AppShellState extends State<AppShell> {
     for (final e in _data.clients.entries) e.key: clientTag(e.value),
   };
 
+  /// The schedule tab's shape, bars or the list, as last left.
+  late AppView _schedule = _view == AppView.list
+      ? AppView.list
+      : AppView.timeline;
+
+  /// The tab the settings go back to.
+  late AppView _tab = _view.tab == null ? AppView.dashboard : _view;
+
   void _select(AppView v) {
-    if (v != _view) setState(() => _view = v);
+    if (v == _view) return;
+    setState(() {
+      _view = v;
+      if (v.tab != null) _tab = v;
+      if (v.tab == AppView.timeline) _schedule = v;
+    });
   }
+
+  /// A tab pressed: the schedule in the shape it was left in.
+  void _onTab(int i) {
+    final v = AppView.tabs[i];
+    _select(v == AppView.timeline ? _schedule : v);
+  }
+
+  /// The settings, at the days off (the menu's 「쉬는 날」).
+  final _toDaysOff = ValueNotifier<int>(0);
+
+  DocumentMenu? get _file => switch (widget.session) {
+    final s? => DocumentMenu(session: s, picker: widget.picker),
+    null => null,
+  };
+
+  void _openMenu() => unawaited(
+    showMainMenu(
+      context,
+      file: _file,
+      places: [
+        (
+          key: 'pick',
+          icon: Icons.checklist,
+          word: S.pickSeveral.t,
+          go: () {
+            _select(_schedule);
+            _data.selection.start();
+          },
+        ),
+        (
+          key: 'days-off',
+          icon: Icons.event_busy_outlined,
+          word: S.daysOff.t,
+          go: () {
+            _select(AppView.settings);
+            _toDaysOff.value++;
+          },
+        ),
+        (
+          key: 'archive',
+          icon: Icons.archive_outlined,
+          word: S.archiveBox.t,
+          go: () {
+            _data.filter = _data.filter.copyWith(showArchived: true);
+            _select(AppView.list);
+          },
+        ),
+        (
+          key: 'settings',
+          icon: Icons.settings_outlined,
+          word: S.viewSettings.t,
+          go: () => _select(AppView.settings),
+        ),
+      ],
+    ),
+  );
+
+  Widget _head(ScreenLayout layout) {
+    final settings = _view == AppView.settings;
+    return AppHead(
+      lead: settings
+          ? HeadButton(
+              key: const Key('head-back'),
+              icon: Icons.arrow_back,
+              word: S.back.t,
+              onTap: () => _select(_tab),
+            )
+          : HeadButton(
+              key: const Key('file-menu'),
+              icon: Icons.menu,
+              word: S.menu.t,
+              onTap: _openMenu,
+            ),
+      title: switch (_view) {
+        _ when _view.isChart => ChartMonth(
+          now: widget.clock(),
+          size: layout.size,
+          word: _view.label,
+        ),
+        AppView.dashboard => HeadTitle(
+          MaterialLocalizations.of(context)
+              .formatMediumDate(widget.clock().toLocal()),
+        ),
+        _ => HeadTitle(_view.label),
+      },
+      tools: [
+        if (_data.history case final h?)
+          UndoButtons(history: h, onUndo: _do.undo, onRedo: _do.redo),
+        if ((widget.reader, widget.deviceId) case (final r?, final id?))
+          OtherDevices(
+            reader: r,
+            self: id,
+            now: widget.clock,
+            refresh: _data.refresh,
+          ),
+        if (_file case final f?) SaveButton(menu: f, remote: widget.remote),
+        if (_view.isChart) const TodayButton(),
+      ],
+    );
+  }
+
+  /// The card opened on the work chart, in the frame's place for it.
+  Widget? _card(DateTime now, {required bool beside}) {
+    if (_view != AppView.work) return null;
+    final open = _data.opened[RulerTab.work]!;
+    final g = _data.visible(now).where((g) => g.key == open.value).firstOrNull;
+    if (g == null) return null;
+    return CardPanel(
+      group: g,
+      now: now,
+      wiring: _wiring(),
+      beside: beside,
+      onClose: open.close,
+    );
+  }
+
+  /// One wiring for every view that opens a card's details.
+  UnitWiring _wiring() =>
+      _do.wiring(onPickCut: widget.timer == null ? null : _cut.pick);
 
   /// A unit for the list to open and bring into sight.
   final _reveal = ValueNotifier<String?>(null);
@@ -265,10 +420,7 @@ class _AppShellState extends State<AppShell> {
     final now = widget.clock();
     final shown = _data.visible(now);
     final toolbar = _toolbar();
-    // One wiring for every view that opens a unit's details.
-    final wiring = _do.wiring(
-      onPickCut: widget.timer == null ? null : _cut.pick,
-    );
+    final wiring = _wiring();
     return switch (v) {
       AppView.dashboard => DashboardView(
         now: now,
@@ -362,6 +514,7 @@ class _AppShellState extends State<AppShell> {
         filter: _filterButton(),
       ),
       AppView.settings => SettingsView(
+        toDaysOff: _toDaysOff,
         now: now,
         store: widget.store,
         reader: widget.reader,
@@ -406,11 +559,16 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final layout = ScreenLayout.of(
-          constraints.maxWidth,
-          constraints.maxHeight,
+        final lying = constraints.maxWidth > constraints.maxHeight;
+        // The screens go by the width the rail leaves them.
+        final layout = ScreenLayout(
+          size: SizeClass.ofWidth(
+            constraints.maxWidth - (lying ? AppFrame.tabRail : 0),
+          ),
+          landscape: lying,
         );
-        final selectionBar = _selectionBar();
+        final now = widget.clock();
+        final pill = TimerPill(cut: _cut, actions: _do);
         // Status bar text follows the theme: dark on light, light on dark
         // (iOS and Android both read this).
         final dark = Theme.of(context).brightness == Brightness.dark;
@@ -425,90 +583,60 @@ class _AppShellState extends State<AppShell> {
                 ShortcutAction.redo: _do.redo,
                 ...?_fileKeys(context),
               },
-              child: Scaffold(
-                body: SafeArea(
-                  bottom: false,
-                  child: Column(
-                    children: [
-                      _TopBar(
-                        title: widget.session == null
-                            ? null
-                            : ValueListenableBuilder<RemoteCheck?>(
-                                valueListenable:
-                                    widget.remote ??
-                                    ValueNotifier<RemoteCheck?>(null),
-                                builder: (context, remote, _) => Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: DocumentMenu(
-                                        session: widget.session!,
-                                        picker: widget.picker,
-                                        remote: remote,
-                                        recheck: SaveState.recheckOf(
-                                          widget.session!,
-                                          widget.remote,
-                                        ),
-                                      ),
-                                    ),
-                                    if ((widget.reader, widget.deviceId) case (
-                                      final r?,
-                                      final id?,
-                                    ))
-                                      OtherDevices(
-                                        reader: r,
-                                        self: id,
-                                        now: widget.clock,
-                                        refresh: _data.refresh,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                        undo: switch (_data.history) {
-                          final h? => UndoButtons(
-                            history: h,
-                            onUndo: _do.undo,
-                            onRedo: _do.redo,
-                          ),
-                          null => null,
-                        },
+              child: AppFrame(
+                lying: lying,
+                tabs: AppTabs(
+                  lying: lying,
+                  current: switch (AppView.tabs.indexOf(
+                    _view.tab ?? AppView.settings,
+                  )) {
+                    -1 => null,
+                    final i => i,
+                  },
+                  onTap: _onTab,
+                  tabs: [
+                    for (final v in AppView.tabs)
+                      (
+                        key: Key('view-tab-${v.name}'),
+                        icon: v.icon,
+                        label: v.label,
+                        main: v == AppView.register,
                       ),
-                      Expanded(
-                        child: IndexedStack(
-                          index: _view.index,
-                          sizing: StackFit.expand,
-                          children: [
-                            // Only the tab in sight is built again; the
-                            // others keep what they last showed until
-                            // they are shown.
-                            for (final v in AppView.values)
-                              _WhenShown(
-                                key: ValueKey(v),
-                                shown: v == _view,
-                                builder: () => _viewFor(v, layout),
-                              ),
-                          ],
+                  ],
+                ),
+                head: _head(layout),
+                screen: IndexedStack(
+                  index: _view.index,
+                  sizing: StackFit.expand,
+                  children: [
+                    // Only the screen in sight is built again; the
+                    // others keep what they last showed until they are
+                    // shown.
+                    for (final v in AppView.values)
+                      WithCard(
+                        key: ValueKey(v),
+                        lying: lying,
+                        card: v == _view ? _card(now, beside: lying) : null,
+                        child: PillHost(
+                          pill: v == _view ? pill : null,
+                          child: _WhenShown(
+                            shown: v == _view,
+                            builder: () => v == AppView.register
+                                // Its foot stands under the pill.
+                                ? _viewFor(v, layout)
+                                : PillArea(child: _viewFor(v, layout)),
+                          ),
                         ),
                       ),
-                      // The picked items' tools, above the timer, only
-                      // while something is picked (유저 2026-11-29, as the
-                      // file apps' bottom bars).
-                      ListenableBuilder(
-                        listenable: _data.selection,
-                        builder: (context, _) => _data.selection.isEmpty
-                            ? const SizedBox.shrink()
-                            : _PickBar(child: selectionBar),
-                      ),
-                      TimerDock(cut: _cut, actions: _do),
-                    ],
-                  ),
+                  ],
                 ),
-                bottomNavigationBar: _BottomBar(
-                  child: ViewSwitcher(
-                    key: const Key('view-switch'),
-                    current: _view,
-                    onSelect: _select,
-                  ),
+                // The picked tasks' tools, only while picking (유저
+                // 2026-11-29, as the file apps' bottom bars).
+                strip: ListenableBuilder(
+                  listenable: _data.selection,
+                  builder: (context, _) => _data.selection.picking
+                      ? _PickBar(child: _selectionBar())
+                      : const SizedBox.shrink(),
                 ),
               ),
             ),
@@ -519,51 +647,7 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({this.title, this.undo});
-
-  /// ↶ ↷ on the right.
-  final Widget? undo;
-
-  /// The document's name and file menu, after the app name.
-  final Widget? title;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border(bottom: BorderSide(color: c.line)),
-      ),
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          // The app's name whole, always; the document's name gives way.
-          child: Row(
-            spacing: 10,
-            children: [
-              const Text(
-                'Anisched',
-                key: Key('app-name'),
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: title),
-              ),
-              ?undo,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The bar of the picked items' tools, over the timer.
+/// The bar of the picked items' tools, along the screen's foot.
 class _PickBar extends StatelessWidget {
   const _PickBar({required this.child});
 
@@ -586,154 +670,11 @@ class _PickBar extends StatelessWidget {
   }
 }
 
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border(top: BorderSide(color: c.line)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: SizedBox(height: 44, child: child),
-        ),
-      ),
-    );
-  }
-}
-
-/// Row of view buttons sharing the full width. The current one is marked
-/// by its fill colour only.
-class ViewSwitcher extends StatelessWidget {
-  const ViewSwitcher({
-    super.key,
-    required this.current,
-    required this.onSelect,
-  });
-
-  final AppView current;
-  final ValueChanged<AppView> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final buttons = [
-      for (final v in AppView.values)
-        _ViewButton(
-          key: Key('view-tab-${v.name}'),
-          view: v,
-          selected: v == current,
-          onTap: () => onSelect(v),
-        ),
-    ];
-    return Row(
-      spacing: 4,
-      children: [for (final b in buttons) Expanded(child: b)],
-    );
-  }
-}
-
-class _ViewButton extends StatelessWidget {
-  const _ViewButton({
-    super.key,
-    required this.view,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AppView view;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final ink = Theme.of(context).colorScheme.onSurface;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? c.selected : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          hoverColor: c.hover,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40, minWidth: 64),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Center(
-                widthFactor: 1,
-                child: switch (view.icon) {
-                  final icon? => Tooltip(
-                    message: view.label,
-                    child: Icon(
-                      icon,
-                      size: 20,
-                      color: selected ? ink : c.muted,
-                    ),
-                  ),
-                  null => _TabWord(view.label, color: selected ? ink : c.muted),
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A tab's word: on one line when it fits; a word of two parts that does
-/// not (「작업 예정」 on a phone) wraps to two short lines rather than be
-/// cut; anything still too long condenses ([FitText]).
-class _TabWord extends StatelessWidget {
-  const _TabWord(this.word, {required this.color});
-
-  final String word;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final style = TextStyle(fontSize: 14, color: color);
-      final cut = word.indexOf(' ');
-      if (cut < 0 || widestText(context, [word], style) <= box.maxWidth) {
-        return FitText(word, textAlign: TextAlign.center, style: style);
-      }
-      final small = style.copyWith(fontSize: 12, height: 1.15);
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FitText(
-            word.substring(0, cut),
-            textAlign: TextAlign.center,
-            style: small,
-          ),
-          FitText(
-            word.substring(cut + 1),
-            textAlign: TextAlign.center,
-            style: small,
-          ),
-        ],
-      );
-    },
-  );
-}
-
 /// A tab of the shell's stack: built again only while [shown]. Hidden,
 /// it keeps the widgets it last built — a write rebuilds the tab in
 /// sight alone, and a hidden one catches up the moment it is shown.
 class _WhenShown extends StatefulWidget {
-  const _WhenShown({super.key, required this.shown, required this.builder});
+  const _WhenShown({required this.shown, required this.builder});
 
   final bool shown;
   final Widget Function() builder;

@@ -36,6 +36,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../test/support/app_fonts.dart';
 import '../../test/support/sample_catalogue.dart';
 import '../../test/support/store_reads.dart';
 import 'rich_stats.dart';
@@ -54,31 +55,14 @@ final sizes = {
 };
 
 Future<void> loadFonts() async {
-  Future<void> family(String name, List<String> files) async {
-    final loader = FontLoader(name);
-    for (final f in files) {
-      final bytes = File(f).readAsBytesSync();
-      loader.addFont(Future.value(ByteData.sublistView(bytes)));
-    }
-    await loader.load();
-  }
-
-  await family('BIZUDPGothic', [
-    'assets/fonts/BIZUDPGothic-Regular.ttf',
-    'assets/fonts/BIZUDPGothic-Bold.ttf',
-  ]);
-  await family('NanumGothic', [
-    'assets/fonts/NanumGothic-Regular.ttf',
-    'assets/fonts/NanumGothic-Bold.ttf',
-  ]);
-  await family('NotoSansSC', [
-    'assets/fonts/NotoSansSC-Regular.otf',
-    'assets/fonts/NotoSansSC-Bold.otf',
-  ]);
+  await loadAppFonts();
   final root = Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter';
-  await family('MaterialIcons', [
+  final icons = File(
     '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-  ]);
+  ).readAsBytesSync();
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(Future.value(ByteData.sublistView(icons)))).load();
 }
 
 /// Widgets whose string key starts with [prefix] (`line-`, `cut-` …).
@@ -90,7 +74,79 @@ Finder byKeyPrefix(String prefix) => find.byWidgetPredicate(
 
 typedef Scenario = Future<void> Function(WidgetTester t, Size size);
 
+/// A cut on the timer: the first one still in hand on the schedule.
+Future<void> putOnTimer(WidgetTester t, {bool run = false}) async {
+  await t.tap(find.byKey(const Key('timer-cut')));
+  await t.pump();
+  await t.tap(byKeyPrefix('timer-pick-').first);
+  await t.pump();
+  await t.tap(find.byKey(const Key('window-close')));
+  await t.pump();
+  if (run) await t.tap(find.byKey(const Key('timer-toggle')));
+  await t.pump();
+}
+
+DocumentSessionBase frameSession() {
+  DocumentRef ref(String n) =>
+      DocumentRef(location: '/docs/$n.anisched', name: '$n.anisched');
+  return MenuSession(
+    document: ref('11월 일정'),
+    recents: [
+      for (final n in ['10월 정산', 'MV 콘티', '극장판 원화'])
+        (ref: ref(n), openedAt: now, needsReconnect: n == '극장판 원화'),
+    ],
+  );
+}
+
 final scenarios = <String, (AppView, Scenario)>{
+  // The new frame (유저 2026-12-24): the tabs, the head, the timer.
+  'frame-today': (AppView.dashboard, (t, size) async => putOnTimer(t)),
+  'frame-schedule': (AppView.timeline, (t, size) async => putOnTimer(t)),
+  'frame-list': (AppView.list, (t, size) async => putOnTimer(t)),
+  'frame-plan': (AppView.work, (t, size) async => putOnTimer(t, run: true)),
+  'frame-plan-card': (
+    AppView.work,
+    (t, size) async {
+      await putOnTimer(t);
+      final bar = byKeyPrefix('work-bar-').hitTestable().first;
+      await t.tapAt(t.getTopLeft(bar) + const Offset(30, 20));
+      await t.pump();
+    },
+  ),
+  'frame-schedule-fr': (
+    AppView.timeline,
+    (t, size) async => appLang.value = Lang.fr,
+  ),
+  'frame-timer-fr': (
+    AppView.timeline,
+    (t, size) async => appLang.value = Lang.fr,
+  ),
+  'frame-register': (AppView.register, (t, size) async => putOnTimer(t)),
+  'frame-stats': (AppView.stats, (t, size) async => putOnTimer(t, run: true)),
+  'frame-settings': (AppView.settings, (t, size) async => putOnTimer(t)),
+  'frame-menu': (
+    AppView.dashboard,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('file-menu')));
+      await t.pump();
+    },
+  ),
+  'frame-timer': (
+    AppView.timeline,
+    (t, size) async {
+      await putOnTimer(t, run: true);
+      await t.tap(find.byKey(const Key('timer-cut')));
+      await t.pump();
+    },
+  ),
+  'frame-picking': (
+    AppView.timeline,
+    (t, size) async {
+      await putOnTimer(t);
+      await t.longPress(byKeyPrefix('tl-label-').first);
+      await t.pump();
+    },
+  ),
   // Round 2: an opened line (cuts folded, D label is a button) and a cut
   // on the time bar, paused.
   // The dashboard tab.
@@ -123,6 +179,8 @@ final scenarios = <String, (AppView, Scenario)>{
     (t, size) async {
       await t.tap(find.byKey(const Key('timer-cut')));
       await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('timer-browse')));
+      await t.pumpAndSettle();
       for (var i = 0; i < 2; i++) {
         await t.tap(byKeyPrefix('browse-').first);
         await t.pumpAndSettle();
@@ -134,6 +192,8 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.list,
     (t, size) async {
       await t.tap(find.byKey(const Key('timer-cut')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('timer-browse')));
       await t.pumpAndSettle();
       await t.enterText(find.byKey(const Key('browser-search')), '01');
       await t.pump();
@@ -379,20 +439,6 @@ final scenarios = <String, (AppView, Scenario)>{
     },
   ),
   // Round 7: a cut on the time bar, its picker open (this cut centred).
-  'timer-pick': (
-    AppView.list,
-    (t, size) async {
-      Folds.cutsInDetails.value = true;
-      await t.tap(byKeyPrefix('line-').at(1));
-      await t.pump();
-      await t.tap(byKeyPrefix('cut-').at(1));
-      await t.pump();
-      await t.tap(find.byKey(const Key('timer-cut')));
-      await t.pump();
-      await t.pump();
-      await t.pump();
-    },
-  ),
   // Round 8: the same cuts at two stages, one line (「LO・原画」).
   'bundle': (AppView.list, (t, size) async {}),
   // …opened: its stages, the first one opened too.
@@ -797,70 +843,6 @@ void main() {
     }
   }
 
-  // The file menu (유저 2026-11-29, Anicel's): its four items, then
-  // 「최근 파일」 opened one step in.
-  for (final dark in [false, true]) {
-    final name = 'file-menu${dark ? '-dark' : ''}';
-    if (only != null && !only.contains('file-menu')) continue;
-    testWidgets(name, (t) async {
-      const size = Size(700, 420);
-      t.view.physicalSize = size * 2;
-      t.view.devicePixelRatio = 2;
-      addTearDown(t.view.reset);
-      // Real shadows (tests draw them as solid outlines by default).
-      debugDisableShadows = false;
-      final shot = GlobalKey();
-      final now = DateTime(2026, 11, 29);
-      DocumentRef ref(String n) =>
-          DocumentRef(location: '/docs/$n.anisched', name: '$n.anisched');
-      await t.pumpWidget(
-        RepaintBoundary(
-          key: shot,
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: dark ? AppTheme.dark() : AppTheme.light(),
-            home: Scaffold(
-              body: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: DocumentMenu(
-                    session: MenuSession(
-                      document: ref('11월 일정'),
-                      recents: [
-                        for (final n in ['10월 정산', 'MV 콘티', '극장판 원화'])
-                          (
-                            ref: ref(n),
-                            openedAt: now,
-                            needsReconnect: n == '극장판 원화',
-                          ),
-                      ],
-                    ),
-                    picker: const PathPromptPicker(),
-                    browser: false,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await t.tap(find.byKey(const Key('file-menu')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('file-recent')));
-      await t.pumpAndSettle();
-      final boundary =
-          shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      await t.runAsync(() async {
-        final image = await boundary.toImage(pixelRatio: 2);
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('${out.path}/$name.png')
-            .writeAsBytesSync(png!.buffer.asUint8List());
-      });
-      debugDisableShadows = true;
-    });
-  }
-
   for (final dark in [false, true]) {
     for (final MapEntry(key: base, value: (view, act)) in scenarios.entries) {
       if (only != null && !only.contains(base)) continue;
@@ -875,6 +857,7 @@ void main() {
             act: act,
             size: size,
             dark: dark,
+            session: base.startsWith('frame') ? frameSession() : null,
             file: File('${out.path}/$name-$label.png'),
           ),
         );

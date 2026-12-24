@@ -6,7 +6,7 @@ import '../models/progress.dart';
 import '../services/work_timer.dart';
 import 'catalogue_controller.dart';
 
-/// The cut on the time bar: the one the timer runs on, else the one last
+/// The cut on the timer: the one the timer runs on, else the one last
 /// put there (kept in the document, back at the next start, paused).
 class TimerCut extends ChangeNotifier {
   TimerCut(this.data, this.timer) {
@@ -28,6 +28,12 @@ class TimerCut extends ChangeNotifier {
   int? get taskId => timer?.running()?.taskId ?? _task;
 
   bool get running => timer?.running() != null;
+
+  /// Recorded on the bar's cut so far, the running stretch included.
+  Duration get worked => switch ((timer, taskId)) {
+    (final t?, final id?) => t.workedOn(id),
+    _ => Duration.zero,
+  };
 
   Future<void> _restore() async {
     final id = await data.reader?.timerTarget();
@@ -100,4 +106,31 @@ class TimerCut extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+}
+
+/// Cards with cuts still in hand and those cuts (a shared group one),
+/// the nearest deadline first, no deadline last: what the timer can go on
+/// with.
+List<({PartGroup group, List<List<TaskRow>> units})> cutsToGoOn(
+  List<PartGroup> groups,
+) {
+  final cards = [
+    for (final g in groups)
+      if (g.live)
+        (
+          group: g,
+          units: [
+            for (final u in cutUnits(g.tasks))
+              if (u.any((t) => t.isOpen && !t.handedOff && !t.archived)) u,
+          ],
+        ),
+  ];
+  final order = {for (final (i, x) in cards.indexed) x.group.key: i};
+  return cards..sort((a, b) {
+    final (x, y) = (a.group.dueAt, b.group.dueAt);
+    final c = x == null || y == null
+        ? (x == null ? 1 : 0) - (y == null ? 1 : 0)
+        : x.compareTo(y);
+    return c != 0 ? c : order[a.group.key]! - order[b.group.key]!;
+  });
 }

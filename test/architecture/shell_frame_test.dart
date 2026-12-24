@@ -8,7 +8,7 @@ import '../support/dart_sources.dart';
 /// neither the document nor the controller.
 final _notTheShells = {
   'asks something itself': RegExp(
-    r'\b(ask[A-Z]\w*|pickDay|pickTime|confirmDelete|show(?!Notice)\w*)\(',
+    r'\b(ask[A-Z]\w*|pickDay|pickTime|confirmDelete|show(?!Notice|MainMenu)\w*)\(',
   ),
   'reads or writes the document itself': RegExp(
     r'\b(store|reader)\s*[!?]?\s*\.\s*\w+',
