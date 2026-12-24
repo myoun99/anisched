@@ -89,8 +89,8 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
       'WHERE rest = 1 AND episode_id IS NULL AND (? IS NULL OR day >= ?) '
       'ORDER BY day, id;',
       [
-        if (from == null) null else isoDate(from),
-        if (from == null) null else isoDate(from),
+        if (from == null) null else dayText(from),
+        if (from == null) null else dayText(from),
       ],
     ))
       (
@@ -120,8 +120,8 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
   /// [settings.holidayCountry]'s holidays on the local days from [from] up
   /// to (not including) [to] — for showing them; empty for none.
   List<Holiday> holidays({required DateTime from, required DateTime to}) {
-    final start = DateTime.utc(from.year, from.month, from.day);
-    final end = DateTime.utc(to.year, to.month, to.day);
+    final start = dateOf(from);
+    final end = dateOf(to);
     final country = settings.holidayCountry;
     return [
       for (var y = start.year; y <= end.year; y++)

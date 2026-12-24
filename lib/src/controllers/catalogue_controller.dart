@@ -147,7 +147,7 @@ class CatalogueController extends ChangeNotifier {
     final reader = this.reader;
     if (reader == null) return;
     // Events a few months either side (the chart scrolls).
-    final today = clock();
+    final today = calendarDay(clock());
     final from = today.subtract(const Duration(days: 120));
     final to = today.add(const Duration(days: 240));
     // Events of one card (its bar), by card key: loaded alongside.

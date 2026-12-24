@@ -25,7 +25,7 @@ mixin StatsReads on TaskReads, PaceReads, TimerReads {
   }) {
     from = DateTime(from.year, from.month, from.day);
     to = DateTime(to.year, to.month, to.day);
-    final days = to.difference(from).inHours ~/ 24;
+    final days = daysBetween(from, to);
     // The facts do not depend on the period: read them once for both.
     final facts = statsFacts(clientId, workId);
     final filtered = clientId != null || workId != null;

@@ -35,17 +35,15 @@ class ChartDays {
         e,
   ];
 
-  static DateTime _key(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-
   DayKind kindOf(DateTime day) {
     if (daysOff.any((o) => o.contains(day))) return DayKind.off;
-    if (holidays.containsKey(_key(day))) return DayKind.holiday;
+    if (holidays.containsKey(dateOf(day))) return DayKind.holiday;
     if (restWeekdays.contains(day.weekday)) return DayKind.rest;
     return DayKind.plain;
   }
 
   /// The holiday's name on [day], if it is one.
-  String? holidayName(DateTime day) => holidays[_key(day)];
+  String? holidayName(DateTime day) => holidays[dateOf(day)];
 
   @override
   bool operator ==(Object other) =>

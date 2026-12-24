@@ -4,8 +4,9 @@
 /// figure the tab shows, so the background reader can run it in one go.
 library;
 
-import 'catalogue.dart' show TaskStatus, dayRange, workDayOf, workDayStart;
+import 'catalogue.dart' show TaskStatus;
 import 'progress.dart' show StagePace;
+import 'work_day.dart';
 import 'work_interval.dart';
 
 /// How the period chart is bucketed.
@@ -440,7 +441,7 @@ class _StatsFold {
   void _handed(StatsFact f, List<StatsSlice> slices, {required bool global}) {
     final handedAt = f.submittedAt!;
     int lateBy(DateTime due) {
-      var days = (day(handedAt).difference(day(due)).inHours / 24).round();
+      var days = daysBetween(day(due), day(handedAt));
       if (handedAt.isAfter(due) && days < 1) days = 1;
       if (!handedAt.isAfter(due) && days > 0) days = 0;
       return days;
@@ -473,8 +474,7 @@ class _StatsFold {
     s.latenessFirst.update(lateBy(first), (n) => n + 1, ifAbsent: () => 1);
     s.extensions.update(f.dueExtensions, (n) => n + 1, ifAbsent: () => 1);
     if (f.dueExtensions > 0 && f.dueAt != null) {
-      final gained = (day(f.dueAt!).difference(day(first)).inHours / 24)
-          .round();
+      final gained = daysBetween(day(first), day(f.dueAt!));
       s.extendedDays.update(gained, (n) => n + 1, ifAbsent: () => 1);
     }
   }
@@ -659,7 +659,7 @@ class _StatsFold {
       )
         d,
     ];
-    int indexOf(DateTime d) => (d.difference(s.from).inHours / 24).round();
+    int indexOf(DateTime d) => daysBetween(s.from, d);
     final change = List.filled(dates.length + 1, 0);
     for (final p in plans.values) {
       final a = indexOf(p.start);

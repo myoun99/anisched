@@ -70,8 +70,8 @@ class Pace {
 /// their year, month and day only.
 class DaysOff {
   DaysOff(DateTime start, [DateTime? end])
-    : start = _date(start),
-      end = _date(end ?? start) {
+    : start = dateOf(start),
+      end = dateOf(end ?? start) {
     if (this.end.isBefore(this.start)) {
       throw ArgumentError('Days off cannot end before they start.');
     }
@@ -81,11 +81,9 @@ class DaysOff {
   final DateTime end;
 
   bool contains(DateTime date) {
-    final d = _date(date);
+    final d = dateOf(date);
     return !d.isBefore(start) && !d.isAfter(end);
   }
-
-  static DateTime _date(DateTime t) => DateTime.utc(t.year, t.month, t.day);
 }
 
 /// Whether the (local) date [d] is a day off — the one judgment for every
@@ -126,18 +124,16 @@ Pace? paceFor(
     isHoliday: isHoliday,
   );
 
-  DateTime dateOf(DateTime t) {
-    final d = dayRange(t, dayStartMinutes).start;
-    return DateTime.utc(d.year, d.month, d.day);
-  }
+  // The working day an instant falls on, as a date.
+  DateTime dayOf(DateTime t) => dateOf(workDayOf(t, dayStartMinutes));
 
-  final today = dateOf(now);
+  final today = dayOf(now);
   final remaining = unitCount(group.tasks.where((t) => t.status.isOpen));
 
   // The plan's spans (유저 2026-11-29).
   final spans = endAt == PaceEnd.plan ? group.planSpans : const <PlanSpan>[];
   if (spans.isNotEmpty) {
-    return _spanPace(spans, remaining, today, dateOf, off);
+    return _spanPace(spans, remaining, today, dayOf, off);
   }
 
   final endTime = switch (endAt) {
@@ -147,9 +143,9 @@ Pace? paceFor(
   if (endTime == null) return null;
   // The user's own start; without one, when production work began.
   final planStart = group.planStartAt ?? group.kickoffAt;
-  final startsLater = planStart != null && dateOf(planStart).isAfter(today);
-  final from = startsLater ? dateOf(planStart) : today;
-  final to = dateOf(endTime);
+  final startsLater = planStart != null && dayOf(planStart).isAfter(today);
+  final from = startsLater ? dayOf(planStart) : today;
+  final to = dayOf(endTime);
   var workDays = 0;
   for (var d = from; !d.isAfter(to); d = d.add(const Duration(days: 1))) {
     if (!off(d)) workDays++;
@@ -170,7 +166,7 @@ Pace _spanPace(
   List<PlanSpan> spans,
   int remaining,
   DateTime today,
-  DateTime Function(DateTime t) dateOf,
+  DateTime Function(DateTime t) dayOf,
   bool Function(DateTime d) off,
 ) {
   final days = <DateTime>{};
@@ -178,8 +174,8 @@ Pace _spanPace(
   DateTime? first;
   var last = spans.first.end;
   for (final s in spans) {
-    final from = dateOf(s.start);
-    final to = dateOf(s.end);
+    final from = dayOf(s.start);
+    final to = dayOf(s.end);
     if (first == null || from.isBefore(first)) first = from;
     if (s.end.isAfter(last)) last = s.end;
     if (!today.isBefore(from) && !today.isAfter(to)) inToday = true;
@@ -257,8 +253,8 @@ int workDaysBetween(
 }) {
   var n = 0;
   for (
-    var d = DateTime.utc(from.year, from.month, from.day);
-    !d.isAfter(DateTime.utc(to.year, to.month, to.day));
+    var d = dateOf(from);
+    !d.isAfter(dateOf(to));
     d = d.add(const Duration(days: 1))
   ) {
     if (!isRestDay(
