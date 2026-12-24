@@ -1,4 +1,3 @@
-import '../../models/catalogue.dart';
 import '../../models/progress.dart';
 
 /// Which days the user works, as the settings, the days off and the

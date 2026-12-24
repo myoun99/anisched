@@ -83,7 +83,7 @@ final rules = <Rule>[
         'dayRange)',
     by: RegExp(r'Duration\(\s*minutes:\s*[\w.]*[dD]ayStart\w*\s*\)'),
     within: null,
-    home: {'src/models/catalogue.dart'},
+    home: {'src/models/work_day.dart'},
     owed: {},
     planted: 'final from = day.add(Duration(minutes: dayStartMinutes));',
     plantedIn: 'src/services/new_read.dart',

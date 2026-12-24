@@ -1,6 +1,5 @@
 import 'package:meta/meta.dart';
 
-import '../../../models/catalogue.dart';
 import '../../../models/progress.dart';
 import '../reads/due_reads.dart';
 import '../values.dart';

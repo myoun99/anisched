@@ -1,6 +1,5 @@
 import 'package:meta/meta.dart';
 
-import '../../../models/catalogue.dart';
 import '../../../models/progress.dart';
 import '../unit_sql.dart';
 import '../values.dart';

@@ -386,7 +386,7 @@ void main() {
     });
 
     test('TaskRow.sameAs compares every field of the row', () {
-      final src = File('lib/src/models/progress.dart').readAsStringSync();
+      final src = File('lib/src/models/task_rows.dart').readAsStringSync();
       final row = src.substring(
         src.indexOf('class TaskRow {'),
         src.indexOf('extension TaskStatusRules'),

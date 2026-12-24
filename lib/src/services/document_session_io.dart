@@ -12,6 +12,7 @@ import 'document_files.dart';
 import 'document_merge.dart';
 import 'document_rows.dart' show documentUpdates;
 import 'document_session.dart';
+import 'last_written.dart';
 import 'recovery_snapshots.dart';
 import 'undo_history.dart';
 
@@ -100,6 +101,9 @@ class DocumentSession implements DocumentSessionBase {
 
   @override
   final RecoverySnapshots snapshots;
+
+  /// The copy of what each document was last written with.
+  late final _lastWritten = LastWritten(_join(folder, 'last-written'));
 
   final DeviceIdentity? _deviceGiven;
 
@@ -204,6 +208,17 @@ class DocumentSession implements DocumentSessionBase {
     _scheduleAutosave();
   }
 
+  /// Runs [write], whose changes to the working rows are not the user's:
+  /// the document does not become unsaved by them.
+  void _notAnEdit(void Function() write) {
+    _importing = true;
+    try {
+      write();
+    } finally {
+      _importing = false;
+    }
+  }
+
   void _scheduleAutosave() {
     if (_ref == null) return;
     _timer?.cancel();
@@ -298,26 +313,21 @@ class DocumentSession implements DocumentSessionBase {
     final log = UndoHistory.of(_writer);
     final upTo = log?.lastSeq;
     if (log != null && upTo != null) {
-      // Not an edit: the rows' stamps and this device's row.
-      _importing = true;
-      try {
-        log.stamp(upTo: upTo, device: device, now: _clock());
-      } finally {
-        _importing = false;
-      }
+      // The rows' stamps and this device's row.
+      _notAnEdit(() => log.stamp(upTo: upTo, device: device, now: _clock()));
     }
     final folder = Directory(_stagingPath('out'))..createSync();
     final out = _join(folder.path, documentFileName(name ?? 'Untitled'));
     final DocumentRef? ref;
     try {
       final content = await exportDocument(workingPath, out);
-      if (pinTo != null) _pin(out, pinTo, content);
+      if (pinTo != null) _lastWritten.keep(out, pinTo, content);
       // Placing may move the staged file: keep the copy first.
       final copy = pinTo == null ? '$out.keep' : null;
       if (copy != null) File(out).copySync(copy);
       ref = await place(out, documentFileName(name ?? 'Untitled'));
       if (ref == null) return null;
-      if (copy != null) _pin(copy, ref.location, content);
+      if (copy != null) _lastWritten.keep(copy, ref.location, content);
       var stat = await _files.stat(ref);
       if (stat != null && stat.size != content.size) {
         // A provider may report the old size for a moment.
@@ -327,7 +337,7 @@ class DocumentSession implements DocumentSessionBase {
       if (stat != null && stat.size != content.size) {
         throw DocumentWriteMismatchException(ref, content.size, stat.size);
       }
-      _writePinNotes(ref.location, content, false);
+      _lastWritten.note(ref.location, content, pending: false);
       _mismatches = 0;
       _fingerprint = DocumentFingerprint(
         size: content.size,
@@ -375,87 +385,18 @@ class DocumentSession implements DocumentSessionBase {
     );
   }
 
-  // ---- the copy of the last write (유저 2026-11-28: a document at 0 bytes) ----
-  //
-  // Before the document is replaced, the bytes about to go out are kept in
-  // the app container with what they are (size, hash) and whether the
-  // write finished. A write cut short — the app killed while the provider
-  // had the file open, cut to nothing — is then put right from this copy
-  // at the next start or return ([resume]), or on request
-  // ([restoreLastWritten]). Only this device's own last write is ever put
-  // back, and only over an empty file or one this device was writing.
-
-  String get _pinFolder => _join(folder, 'last-written');
-
-  /// Where [location]'s copy lives: an FNV-1a hash of the location names
-  /// it (the location itself is kept in the copy's notes).
-  String _pinPath(String location) {
-    var h = 0x811c9dc5;
-    for (final b in utf8.encode(location)) {
-      h = ((h ^ b) * 0x01000193) & 0xffffffff;
-    }
-    return _join(_pinFolder, h.toRadixString(16).padLeft(8, '0'));
-  }
-
-  /// The notes of [location]'s copy, when one is kept.
-  ({int size, int hash, bool pending})? _pinOf(String location) {
-    final base = _pinPath(location);
-    final notes = File('$base.json');
-    if (!notes.existsSync() || !File('$base.$documentExtension').existsSync()) {
-      return null;
-    }
-    try {
-      final json = jsonDecode(notes.readAsStringSync());
-      if (json
-          case {
-            'location': final String at,
-            'size': final int size,
-            'hash': final int hash,
-            'pending': final bool pending,
-          }
-          when at == location) {
-        return (size: size, hash: hash, pending: pending);
-      }
-    } on FormatException {
-      // Unreadable notes: no copy.
-    }
-    return null;
-  }
-
-  void _writePinNotes(String location, DocumentContent content, bool pending) {
-    final notes = File('${_pinPath(location)}.json.tmp');
-    notes.writeAsStringSync(
-      jsonEncode({
-        'location': location,
-        'size': content.size,
-        'hash': content.hash,
-        'pending': pending,
-      }),
-      flush: true,
-    );
-    notes.renameSync('${_pinPath(location)}.json');
-  }
-
-  /// Keeps [staged] as [location]'s copy, marked as being written.
-  void _pin(String staged, String location, DocumentContent content) {
-    Directory(_pinFolder).createSync(recursive: true);
-    final base = _pinPath(location);
-    final temp = '$base.$documentExtension.tmp';
-    File(staged).copySync(temp);
-    File(temp).renameSync('$base.$documentExtension');
-    _writePinNotes(location, content, true);
-  }
+  // ---- a document cut short, put right (유저 2026-11-28) ----
 
   /// When [ref] is empty, or cut short while this device was writing it,
   /// writes the kept copy back. Answers whether it did.
   Future<bool> _repair(DocumentRef ref, DocumentStat? stat) async {
-    final pin = _pinOf(ref.location);
+    final pin = _lastWritten.of(ref.location);
     if (pin == null || stat == null) return false;
     if (stat.size != 0) {
       // Cut short while this device wrote it — unless it reads as a whole
       // document (another device saved since): then it is theirs.
       if (!pin.pending || stat.size == pin.size) return false;
-      final ({String path, DocumentFingerprint fingerprint}) seen;
+      final _Fetched seen;
       try {
         seen = await _fetch(ref);
       } on Object {
@@ -470,11 +411,12 @@ class DocumentSession implements DocumentSessionBase {
         _delete(seen.path);
       }
     }
-    final copy = '${_pinPath(ref.location)}.$documentExtension';
-    await _files.replaceFrom(copy, ref);
+    await _files.replaceFrom(pin.path, ref);
     final after = await _files.stat(ref);
-    final content = (size: pin.size, hash: pin.hash);
-    _writePinNotes(ref.location, content, after?.size != pin.size);
+    _lastWritten.note(ref.location, (
+      size: pin.size,
+      hash: pin.hash,
+    ), pending: after?.size != pin.size);
     if (after?.size != pin.size) return false;
     _fingerprint = DocumentFingerprint(
       size: pin.size,
@@ -486,13 +428,13 @@ class DocumentSession implements DocumentSessionBase {
   }
 
   @override
-  bool hasLastWritten(DocumentRef ref) => _pinOf(ref.location) != null;
+  bool hasLastWritten(DocumentRef ref) => _lastWritten.of(ref.location) != null;
 
   @override
   Future<bool> restoreLastWritten(DocumentRef ref) async {
-    if (_pinOf(ref.location) == null) return false;
-    final copy = '${_pinPath(ref.location)}.$documentExtension';
-    await _serial(() => _files.replaceFrom(copy, ref));
+    final pin = _lastWritten.of(ref.location);
+    if (pin == null) return false;
+    await _serial(() => _files.replaceFrom(pin.path, ref));
     await openDocument(ref);
     return true;
   }
@@ -507,7 +449,7 @@ class DocumentSession implements DocumentSessionBase {
   @override
   Future<void> openDocument(DocumentRef ref) => _serial(() async {
     final DocumentRef reopened;
-    final ({String path, DocumentFingerprint fingerprint}) incoming;
+    final _Fetched incoming;
     try {
       reopened = await _files.reopen(ref);
       incoming = await _fetch(reopened);
@@ -555,19 +497,13 @@ class DocumentSession implements DocumentSessionBase {
     if (_dirty) _scheduleAutosave();
     final known = _fingerprint;
     if (known != null && known.sameStat(stat)) return const RemoteSame();
-    final ({String path, DocumentFingerprint fingerprint}) incoming;
+    final _Fetched incoming;
     try {
       incoming = await _fetch(ref);
     } on Object catch (e) {
       return RemoteUnreachable(e);
     }
-    final fresh = incoming.fingerprint;
-    if (known != null && known.size == fresh.size && known.hash == fresh.hash) {
-      _delete(incoming.path);
-      _fingerprint = known.withModified(fresh.modifiedMs);
-      _persist();
-      return const RemoteSame();
-    }
+    if (_onlyTouched(incoming)) return const RemoteSame();
     try {
       final check = await _bringIn(ref, incoming);
       if (check is! RemoteReloaded) _scheduleAutosave();
@@ -577,16 +513,28 @@ class DocumentSession implements DocumentSessionBase {
     }
   });
 
+  /// Whether [incoming] is what this device last read or wrote, only with
+  /// a new time (a sync service rewrote it). Then the time is noted and
+  /// [incoming] is gone.
+  bool _onlyTouched(_Fetched incoming) {
+    final known = _fingerprint;
+    final fresh = incoming.fingerprint;
+    if (known == null || known.size != fresh.size || known.hash != fresh.hash) {
+      return false;
+    }
+    _delete(incoming.path);
+    _fingerprint = known.withModified(fresh.modifiedMs);
+    _persist();
+    return true;
+  }
+
   /// [incoming] is another device's newer version of [ref]. With nothing
   /// unsaved here it is read in; with this device's changes logged, those
   /// are merged onto it ([rebaseOnto]) — both versions as they were kept
   /// as snapshots first; with unsaved work that is not changes (a snapshot
   /// put back) this version stays and theirs is kept. The caller saves
   /// what is unsaved. Consumes [incoming].
-  Future<RemoteCheck> _bringIn(
-    DocumentRef ref,
-    ({String path, DocumentFingerprint fingerprint}) incoming,
-  ) async {
+  Future<RemoteCheck> _bringIn(DocumentRef ref, _Fetched incoming) async {
     final log = UndoHistory.of(_writer);
     if (!_dirty) {
       try {
@@ -613,12 +561,9 @@ class DocumentSession implements DocumentSessionBase {
         workingPath,
         SnapshotReason.beforeMerge,
       );
-      _importing = true;
-      try {
-        rebaseOnto(_writer, remotePath: work, localPath: mine.path);
-      } finally {
-        _importing = false;
-      }
+      _notAnEdit(
+        () => rebaseOnto(_writer, remotePath: work, localPath: mine.path),
+      );
     } finally {
       _delete(work);
     }
@@ -641,13 +586,7 @@ class DocumentSession implements DocumentSessionBase {
     final stat = await _files.stat(ref);
     if (stat == null || known.sameStat(stat)) return null;
     final incoming = await _fetch(ref);
-    final fresh = incoming.fingerprint;
-    if (known.size == fresh.size && known.hash == fresh.hash) {
-      _delete(incoming.path);
-      _fingerprint = known.withModified(fresh.modifiedMs);
-      _persist();
-      return null;
-    }
+    if (_onlyTouched(incoming)) return null;
     return _bringIn(ref, incoming);
   }
 
@@ -736,9 +675,7 @@ class DocumentSession implements DocumentSessionBase {
     return true;
   }
 
-  Future<({String path, DocumentFingerprint fingerprint})> _fetch(
-    DocumentRef ref,
-  ) async {
+  Future<_Fetched> _fetch(DocumentRef ref) async {
     final path = _stagingPath('in');
     try {
       await _files.readInto(ref, path);
@@ -781,12 +718,7 @@ class DocumentSession implements DocumentSessionBase {
   void _replaceContent(String path) {
     _timer?.cancel();
     _timer = null;
-    _importing = true;
-    try {
-      importDocumentInto(_writer, path);
-    } finally {
-      _importing = false;
-    }
+    _notAnEdit(() => importDocumentInto(_writer, path));
     _emit(DocumentChange.content);
   }
 
@@ -884,5 +816,8 @@ class DocumentSession implements DocumentSessionBase {
     }
   }
 }
+
+/// A document read into staging, and what it was.
+typedef _Fetched = ({String path, DocumentFingerprint fingerprint});
 
 String _join(String a, String b) => '$a${Platform.pathSeparator}$b';
