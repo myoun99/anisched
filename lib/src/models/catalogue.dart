@@ -83,6 +83,17 @@ DateTime workDayOf(DateTime t, int dayStartMinutes) {
   );
 }
 
+/// [at] moved to the working day [day] (a local date), its time within
+/// its own working day kept: what a corrected hand-in date becomes. One
+/// rule, so a late-night hand-in stays on the day it is moved to.
+DateTime movedToWorkDay(DateTime at, DateTime day, int dayStartMinutes) {
+  final into = at.difference(dayRange(at, dayStartMinutes).start);
+  return workDayStart(
+    DateTime(day.year, day.month, day.day),
+    dayStartMinutes,
+  ).add(into);
+}
+
 /// What `CatalogueStore.deleteTasks` would take away, for the confirmation
 /// before it: the tasks, the cuts, episodes and works left empty by them,
 /// and the timer time recorded on the tasks, in whole minutes.

@@ -699,6 +699,8 @@ enum S {
 
   // Date picker headings: what is being picked.
   pickDue('Deadline', '締切日', '마감 날짜', 'Échéance', '截止日期'),
+  // When a cut was handed in (유저 2026-12-13: corrected afterwards).
+  handedIn('Handed in', '完了日', '완료일', 'Rendu le', '完成日期'),
   pickKickoff('Start date', '着手日', '착수일', 'Date de début', '开工日期'),
   pickPlanStart('Work starts', '作業開始日', '작업 시작', 'Début du travail', '开始工作'),
   pickPlanEnd('Work ends', '作業終了日', '작업 끝', 'Fin du travail', '结束工作'),

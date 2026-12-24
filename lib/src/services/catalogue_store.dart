@@ -917,6 +917,17 @@ ORDER BY sort_key, id;''')) {
   static DateTime _utc(int ms) =>
       DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 
+  /// When each take was handed in, take → time: 1 from `submitted_at`,
+  /// the rest from `take:ms` pairs joined by commas.
+  static Map<int, DateTime> _handedIn(Object? first, Object? takes) => {
+    1: ?_utcOrNull(first),
+    if (takes case final String joined)
+      for (final pair in joined.split(','))
+        int.parse(pair.split(':').first): _utcOrNull(
+          int.parse(pair.split(':').last),
+        )!,
+  };
+
   static DateTime? _utcOrNull(Object? ms) =>
       ms == null ? null : _utc(ms as int);
 
@@ -2616,6 +2627,35 @@ WHERE id = ? AND submitted_at IS NULL;''',
     });
   }
 
+  /// Corrects when [taskId] was handed in (유저 2026-12-13): [take] 1
+  /// the first hand-in (`submitted_at`, what pace and statistics count),
+  /// n retake n's. Moved to the working day [day], its time of day kept
+  /// ([movedToWorkDay]). A shared (겸용) cut moves whole, as [setStatus]
+  /// does; a take not handed in is left alone.
+  void setHandedInDay(int taskId, DateTime day, {int take = 1}) =>
+      _transaction(() {
+        for (final id in [taskId, ..._sharedSiblings(taskId)]) {
+          _setOneHandedIn(id, day, take);
+        }
+      });
+
+  void _setOneHandedIn(int taskId, DateTime day, int take) {
+    final (table, where, args) = take == 1
+        ? ('tasks', 'id = ?', [taskId])
+        : ('retakes', 'task_id = ? AND take = ?', [taskId, take]);
+    final rows = db.select(
+      'SELECT submitted_at FROM $table WHERE $where;',
+      args,
+    );
+    final was = rows.isEmpty ? null : _utcOrNull(rows.first['submitted_at']);
+    if (was == null) return;
+    final at = movedToWorkDay(was, day, settings.dayStartMinutes);
+    db.execute('UPDATE $table SET submitted_at = ? WHERE $where;', [
+      _ms(at),
+      ...args,
+    ]);
+  }
+
   /// Records the next take (2, 3, …) and moves the task to retake.
   ///
   /// A shared (겸용) cut is retaken whole (유저 2026-11-28): every live cut
@@ -2698,6 +2738,10 @@ SELECT t.id, t.status, t.received_at, t.due_at AS own_due,
        p.id AS part_id, p.label AS part_label, p.planned_cut_count,
        (SELECT COALESCE(MAX(take), 1) FROM retakes WHERE task_id = t.id)
          AS take,
+       t.submitted_at,
+       (SELECT group_concat(take || ':' || submitted_at)
+          FROM retakes WHERE task_id = t.id AND submitted_at IS NOT NULL)
+         AS takes_in,
        (SELECT COALESCE(SUM(MAX(COALESCE(stopped_at, ?1) - started_at, 0)), 0)
          FROM work_intervals WHERE task_id = t.id) AS worked_ms
 FROM tasks t
@@ -2820,6 +2864,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
           partWaitReason: r['part_wait_reason'] as String?,
           partWaitUntil: _utcOrNull(r['part_wait_until']),
           handedOffAt: _utcOrNull(r['handed_off_at']),
+          handedIn: _handedIn(r['submitted_at'], r['takes_in']),
           handedOffNote: r['handed_off_note'] as String?,
           archived: r['archived'] == 1,
         ),
@@ -2864,14 +2909,18 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     return (layout: l.layout, unplaced: l.unplaced);
   }
 
-  /// The calendar's bars on [basis] dates, each with its work, and the
-  /// open cards with no bar (missing an end).
+  /// The calendar's bars on [basis] dates for [groups] (what the shared
+  /// filter shows), each with its work; the bars of cards not
+  /// [PartGroup.live] (done, handed off, put away) as trailing ones —
+  /// laid in the room left, never moving another ([layoutLanes]); and
+  /// the live cards with no bar (missing an end).
   _Bars _bars(List<PartGroup> groups, CalendarBasis basis) {
     final spans = <Span>[];
     final unplaced = <String>[];
     final works = <String, int>{};
+    final trailing = <String>{};
     for (final g in groups) {
-      if (!g.status.isOpen) continue;
+      final live = g.live;
       // The work plan's spans (유저 2026-11-29): a bar each.
       final plan = basis == CalendarBasis.work
           ? g.planSpans
@@ -2880,6 +2929,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         for (final p in plan) {
           spans.add(Span(p.key, p.start, p.end, group: g.key));
           works[p.key] = g.workId;
+          if (!live) trailing.add(p.key);
         }
         continue;
       }
@@ -2891,13 +2941,14 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
         ),
       };
       if (start == null || end == null || end.isBefore(start)) {
-        unplaced.add(g.key);
+        if (live) unplaced.add(g.key);
       } else {
         spans.add(Span(g.key, start, end));
         works[g.key] = g.workId;
+        if (!live) trailing.add(g.key);
       }
     }
-    return (spans: spans, unplaced: unplaced, works: works);
+    return (spans: spans, unplaced: unplaced, works: works, trailing: trailing);
   }
 
   /// Every pinned bar's lane: the cards' and the plan spans'.
@@ -2918,7 +2969,12 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     final bars = _bars(groups, basis);
     final pins = _pins();
     return (
-      layout: layoutLanes(bars.spans, settings.parallelLanes, pinned: pins),
+      layout: layoutLanes(
+        bars.spans,
+        settings.parallelLanes,
+        pinned: pins,
+        trailing: bars.trailing,
+      ),
       unplaced: bars.unplaced,
       pins: pins,
     );
@@ -2929,13 +2985,17 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// overflow rows instead, and stays there until the user drags it back
   /// — of the two, the one in [moved] (just adjusted or dropped), else
   /// the one that starts later (see [layoutLanes]).
-  void _settleLanes(List<Span> spans, {Set<String> moved = const {}}) {
+  ///
+  /// The trailing bars of [bars] (not worked on) are laid last and never
+  /// push a bar in hand off its lane; their own pins are kept as they are.
+  void _settleLanes(_Bars bars, {Set<String> moved = const {}}) {
     final pins = _pins();
     final settled = settledPins(
-      spans,
+      bars.spans,
       settings.parallelLanes,
       pinned: pins,
       moved: moved,
+      trailing: bars.trailing,
     );
     for (final MapEntry(:key, value: lane) in settled.entries) {
       if (pins[key] != lane) _writePin(key, lane);
@@ -2945,9 +3005,8 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   /// After a merge with another device's copy: bars the two copies put in
   /// one lane on the same days go to the overflow rows, the later one
   /// ([_settleLanes] — the rule of every write).
-  void settleLanes() => _transaction(
-    () => _settleLanes(_bars(partGroups(), CalendarBasis.work).spans),
-  );
+  void settleLanes() =>
+      _transaction(() => _settleLanes(_bars(partGroups(), CalendarBasis.work)));
 
   /// Keeps everything where it is now (유저 2026-11-28: lines and row order
   /// change only when the user moves something or asks to sort): every
@@ -2963,7 +3022,10 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
   void _hold(List<PartGroup> groups) {
     final layout = _layout(groups, CalendarBasis.work).layout;
     for (final MapEntry(key: key, value: shown) in layout.laneOf.entries) {
-      if (layout.pinned.contains(key)) continue;
+      // Pinned already, or not worked on (held only while in hand).
+      if (layout.pinned.contains(key) || layout.trailing.contains(key)) {
+        continue;
+      }
       // A bar on the overflow rows is held there, whatever the lane count.
       final lane = shown >= layout.lanes ? overflowPin : shown;
       if (_spanId(key) case final id?) {
@@ -3016,7 +3078,7 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
     final bars = kept != null && kept.revision == stamp
         ? kept.bars
         : _bars(partGroups(), CalendarBasis.work);
-    _settleLanes(bars.spans, moved: {key});
+    _settleLanes(bars, moved: {key});
     _barsSettled = (revision: revision, bars: bars);
   });
 
@@ -3243,8 +3305,10 @@ GROUP BY s.name;''',
 
   /// [partGroups], [signals], [calendarLayout] and [stagePaces] in one
   /// answer from one read of the tasks — what a schedule tab loads, and
-  /// loads again after a write. With any of the flags the calendar still
-  /// lays out the open cards only (a second read then).
+  /// loads again after a write. The calendar lays out the same groups
+  /// the list shows (유저 2026-12-06: the two charts show done work the
+  /// same way): with a flag, done, handed off or put away cards come as
+  /// trailing bars, in the room the work in hand leaves.
   ScheduleBoard board({
     bool includeDone = false,
     bool includeHandedOff = false,
@@ -3256,8 +3320,7 @@ GROUP BY s.name;''',
       includeHandedOff: includeHandedOff,
       includeArchived: includeArchived,
     );
-    final plain = !includeDone && !includeHandedOff && !includeArchived;
-    final lanes = _layout(plain ? groups : partGroups(), basis);
+    final lanes = _layout(groups, basis);
     return ScheduleBoard(
       groups: groups,
       signals: _signalsOf(groups, clock()),
@@ -4035,7 +4098,7 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
     bars ??= _bars(partGroups(), CalendarBasis.work);
     // What shows is what is kept: bars overlapping in a lane already (a
     // document of the old rule) are settled before anything moves.
-    _settleLanes(bars.spans);
+    _settleLanes(bars);
     _barsBefore = bars;
   }
 
@@ -4060,16 +4123,26 @@ WHERE c.episode_id = $ep AND c.part_id IS NULL AND t.stage_id = $st;''',
         for (final e in before.works.entries)
           if (!touched.contains(e.value)) e.key: e.value,
       };
+      final trailing = {
+        for (final k in before.trailing)
+          if (works.containsKey(k)) k,
+      };
       for (final work in touched) {
         final again = _bars(partGroups(workId: work), CalendarBasis.work);
         spans.addAll(again.spans);
         works.addAll(again.works);
+        trailing.addAll(again.trailing);
       }
-      bars = (spans: spans, unplaced: const [], works: works);
+      bars = (
+        spans: spans,
+        unplaced: const [],
+        works: works,
+        trailing: trailing,
+      );
     }
     final was = {for (final s in before.spans) s.key: (s.start, s.end)};
     _settleLanes(
-      bars.spans,
+      bars,
       moved: {
         for (final s in bars.spans)
           if (was[s.key] != (s.start, s.end)) s.key,
@@ -4161,6 +4234,7 @@ typedef _Bars = ({
   List<Span> spans,
   List<String> unplaced,
   Map<String, int> works,
+  Set<String> trailing,
 });
 
 /// What deleting a set of tasks takes away: the tasks that exist, and the

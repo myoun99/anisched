@@ -198,7 +198,7 @@ void colourTests() {
             fills = chartDayFills(context);
             panel = AppColors.of(context).panel;
             stripe = chartStripe(context);
-            numberWidth = chartNumberWidth(context);
+            numberWidth = chartLabelWidth(context, weekdays: true);
             return Align(
               alignment: Alignment.topLeft,
               child: RepaintBoundary(

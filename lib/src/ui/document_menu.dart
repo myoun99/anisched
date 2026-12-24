@@ -296,14 +296,18 @@ class DocumentMenu extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 6,
           children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 180),
-              child: Text(
-                displayName(doc),
-                key: const Key('file-name'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: doc == null ? c.muted : null),
+            // Up to 180 wide, less where the bar has less (a phone with
+            // the other devices' mark beside it): cut, never overflowing.
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 180),
+                child: Text(
+                  displayName(doc),
+                  key: const Key('file-name'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: doc == null ? c.muted : null),
+                ),
               ),
             ),
             SizedBox(width: 18, child: _stateIcon(context)),

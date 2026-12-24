@@ -76,6 +76,7 @@ const pickPriority = [
   'share',
   'in_progress',
   'due',
+  'handed_in',
   'hold',
   'retake',
   'received',

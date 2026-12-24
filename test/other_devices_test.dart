@@ -144,4 +144,44 @@ void main() {
     );
     expect(find.text('다른 기기의 변경을 반영했어요'), findsOneWidget);
   });
+
+  // A phone with a long document name and the other devices' mark: the
+  // name is cut, the bar never overflows.
+  testWidgets('a long name on a phone is cut beside the devices mark', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = sampleCatalogue(now);
+    store.db.execute(
+      'INSERT INTO devices (id, name, platform, edited_at, saved_at) '
+      "VALUES ('pad', 'localhost', 'ios', 0, 0);",
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.list,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          session: _Long(),
+          picker: const PathPromptPicker(),
+          deviceId: 'me',
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const Key('other-devices')), findsOneWidget);
+  });
+}
+
+class _Long extends _Doc {
+  @override
+  DocumentRef? get document => const DocumentRef(
+    location: '/x/a.anisched',
+    name: 'Planning de décembre pour le studio.anisched',
+  );
 }

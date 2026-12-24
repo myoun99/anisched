@@ -141,6 +141,42 @@ final rules = <Rule>[
   ),
   (
     name:
+        'when a cut was handed in is written in two places: setStatus '
+        '(stamped) and setHandedInDay (corrected)',
+    by: RegExp(
+      r'UPDATE\s+(tasks|retakes|\$\w+)\s+SET\b[^;]*?\bsubmitted_at\s*=',
+    ),
+    home: {},
+    // Counted exactly: a third writer in the store breaks the count.
+    owed: {
+      'src/services/catalogue_store.dart': (
+        3,
+        '_setOneStatus stamps the first hand-in and a retake take; '
+            '_setOneHandedIn corrects either (one UPDATE on its table)',
+      ),
+      'src/services/schema.dart': (
+        2,
+        'Migrations of old documents: done tasks given the submitted '
+            'status and a hand-in time once',
+      ),
+    },
+    planted: "db.execute('UPDATE tasks SET submitted_at = ? WHERE id = ?')",
+  ),
+  (
+    name:
+        'which days carry a number (and a weekday) is judged in one place '
+        '(DayLabels: one ladder, hung on each month\'s 1st)',
+    by: RegExp(
+      r'%\s*\w*[sS]tep\b'
+      r'|\b\w*([sS]teps|[lL]adder)\s*=\s*\[\s*1\s*,'
+      r'|\bstep\s*==\s*1\b',
+    ),
+    home: {'src/ui/views/chart_days.dart'},
+    owed: {},
+    planted: 'if (i % step == 0) label(i)',
+  ),
+  (
+    name:
         'a work\'s or a client\'s colour is read and drawn in one place '
         '(palette · ColorBand/ColorChip · ColorPickButton)',
     by: RegExp(
@@ -223,6 +259,34 @@ final rules = <Rule>[
     home: {'src/ui/name_lines.dart'},
     owed: {},
     planted: 'final _fields = <TextEditingController>[];',
+  ),
+  (
+    // 유저 2026-12-06: done work shows on both charts the same way.
+    name:
+        'what is drawn faded is judged in one place (PartGroup.faded): '
+        'the list line and both charts\' bars',
+    by: RegExp(
+      r'waiting\s*>\s*0\s*&&\s*\w+\.inHand\s*==\s*0'
+      r'|\bfaded:\s*[^,\n]*\b(isOpen|isHanded|archived|handedOff)\b',
+    ),
+    home: {'src/models/progress.dart'},
+    owed: {},
+    planted: 'ChartBar(faded: !g.status.isOpen)',
+  ),
+  (
+    name:
+        'the charts lay out the groups the shared filter shows (board): '
+        'no second read of the cards for the lanes',
+    by: RegExp(r'\b_(layout|laid)\(\s*[^,]*partGroups\('),
+    home: {},
+    owed: {
+      'src/services/catalogue_store.dart': (
+        1,
+        'calendarLayout: the default calendar for the reader\'s own '
+            'callers, the very groups board() reads with no flag',
+      ),
+    },
+    planted: '_layout(plain ? groups : partGroups(), basis)',
   ),
 ];
 

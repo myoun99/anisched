@@ -83,10 +83,19 @@ void main() {
       board.paces.map((u) => u.stageName),
       store.stagePaces().map((u) => u.stageName),
     );
-    // With finished work listed, the calendar still lays out open cards.
+    // With finished work listed, the calendar lays it out too, after the
+    // work in hand (trailing): the open cards keep their lanes.
     final all = await reader.board(includeDone: true);
     expect(describe(all.groups), describe(store.partGroups(includeDone: true)));
-    expect(all.layout.laneOf, store.calendarLayout().layout.laneOf);
+    for (final e in store.calendarLayout().layout.laneOf.entries) {
+      expect(all.layout.laneOf[e.key], e.value, reason: e.key);
+    }
+    expect(
+      all.layout.laneOf.keys.toSet().difference(
+        store.calendarLayout().layout.laneOf.keys.toSet(),
+      ),
+      all.layout.trailing,
+    );
     expect(await reader.works(), store.works());
     expect(await reader.episodes(1), store.episodes(1));
     expect(await reader.parts(ep), store.parts(ep));

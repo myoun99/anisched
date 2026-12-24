@@ -8,6 +8,9 @@ abstract final class Folds {
   /// The deadline's rounds under a unit's details (folded at first).
   static final dueRounds = ValueNotifier<bool>(false);
 
+  /// When each cut was handed in, under a unit's details (folded).
+  static final handedIn = ValueNotifier<bool>(false);
+
   /// The cut chips under an opened list line. Closed by default: the
   /// line's facts come first.
   static final cutsInDetails = ValueNotifier<bool>(false);
