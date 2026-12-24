@@ -16,6 +16,16 @@ class TaskSelection extends ChangeNotifier {
   int get count => _ids.length;
   bool get isEmpty => _ids.isEmpty;
 
+  /// Taps pick: something is picked, or picking was asked for ([start]).
+  bool get picking => _asked || _ids.isNotEmpty;
+  bool _asked = false;
+
+  /// Starts picking with nothing picked yet (the menu's 「여러 개 고르기」).
+  void start() {
+    _asked = true;
+    notifyListeners();
+  }
+
   Picked of(PartGroup g) {
     // Tasks, not [PartGroup.total] (a shared group counts once there).
     final n = g.tasks.where((t) => _ids.contains(t.id)).length;
@@ -53,7 +63,8 @@ class TaskSelection extends ChangeNotifier {
   }
 
   void clear() {
-    if (_ids.isEmpty) return;
+    if (!picking) return;
+    _asked = false;
     _ids.clear();
     notifyListeners();
   }

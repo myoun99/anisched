@@ -174,17 +174,50 @@ class _ChartViewportState extends State<ChartViewport>
   }
 }
 
-/// Back to today (the days in view kept).
+/// The head's 「오늘」: back to today (the days in view kept). Nothing in a
+/// banded view, which starts at this month.
 class TodayButton extends StatelessWidget {
   const TodayButton({super.key});
 
   @override
-  Widget build(BuildContext context) => ToolbarButton(
-    key: const Key('chart-today'),
-    label: S.today.t,
-    icon: Icons.today,
-    selected: false,
-    onTap: () => chartView.value = ChartView(days: chartView.value.days),
+  Widget build(BuildContext context) => ValueListenableBuilder<ChartPeriod>(
+    valueListenable: chartPeriod,
+    builder: (context, span, _) => span != ChartPeriod.running
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Material(
+              color: Colors.transparent,
+              shape: StadiumBorder(
+                side: BorderSide(color: AppColors.of(context).line),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const Key('chart-today'),
+                onTap: () =>
+                    chartView.value = ChartView(days: chartView.value.days),
+                child: SizedBox(
+                  height: 34,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 104),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Center(
+                        widthFactor: 1,
+                        child: FitText(
+                          S.today.t,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
   );
 }
 

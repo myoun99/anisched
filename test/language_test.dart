@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -46,7 +47,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(const AnischedApp());
-    await t.tap(find.text('설정'));
+    await goTo(t, AppView.settings);
     await t.pump();
     await t.tap(find.byKey(const Key('lang-en')));
     await t.pump();

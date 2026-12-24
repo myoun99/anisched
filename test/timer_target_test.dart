@@ -42,8 +42,10 @@ void main() {
   ) async {
     final store = sampleCatalogue(now);
     await pumpApp(t, store);
-    expect(cutOnBar(t), '—');
+    expect(cutOnBar(t), '컷 고르기');
     await t.tap(find.byKey(const Key('timer-cut')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('timer-browse')));
     await t.pumpAndSettle();
     // The catalogue, walked down by its first line at each level.
     while (find.byKey(const Key('browser')).evaluate().isNotEmpty) {
@@ -59,7 +61,7 @@ void main() {
       await t.pumpAndSettle();
     }
     final picked = cutOnBar(t);
-    expect(picked, isNot('—'));
+    expect(picked, isNot('컷 고르기'));
     final id = await SyncCatalogueReader(store).timerTarget();
     expect(id, isNotNull);
     // Not started by itself.

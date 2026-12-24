@@ -558,9 +558,9 @@ class PlanActions {
         ? null
         // A shared group's chip runs the timer on its first cut, and is
         // picked whole.
-        : (u) => data.selection.isEmpty
-              ? onPickCut(u.first.id)
-              : data.selection.toggleUnit(u),
+        : (u) => data.selection.picking
+              ? data.selection.toggleUnit(u)
+              : onPickCut(u.first.id),
   );
 
   /// A card's client (its work's), as a tag.

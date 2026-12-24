@@ -169,6 +169,9 @@ class PeriodStack extends StatelessWidget {
                   ),
                   sliver: band(context, bandWindow(span, _plus(from, i))),
                 ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: PillArea.room(context)),
+              ),
             ],
           ),
         ),

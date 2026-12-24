@@ -5,14 +5,12 @@ import 'package:flutter/material.dart';
 
 import '../models/document.dart';
 import '../platform/documents.dart';
-import '../services/device_settings.dart';
 import '../services/document_session.dart';
 import 'document_trouble.dart';
+import 'frame.dart';
 import 'pick_field.dart';
 import 'notice.dart';
 import 'theme.dart';
-import 'undo.dart';
-import 'widgets.dart';
 import 'text/strings.dart';
 
 /// Where the user picks a document to open, and where Save As puts it.
@@ -78,22 +76,15 @@ class PathPromptPicker implements DocumentPicker {
 /// extension): trimmed, a typed 「.anisched」 taken off.
 String saveAsName(String typed) => documentDisplayName(typed.trim()).trim();
 
-/// The document's name in the top bar (「무제」 before it is saved
-/// somewhere), a small save-state icon in a fixed slot, and the file
-/// menu (Anicel's): 새로 · 열기 · 저장 · 다른 이름으로 저장, then 「최근
-/// 파일」 opening its list one step in.
-class DocumentMenu extends StatelessWidget {
+/// What can be done with the document's file (Anicel's file menu): 새로 ·
+/// 열기 · 저장 · 다른 이름으로 저장 and the recent files — the one place each
+/// is done, for the head's save button, the main menu and the keys.
+class DocumentMenu {
   const DocumentMenu({
-    super.key,
     required this.session,
     required this.picker,
-    this.remote,
-    this.recheck,
     this.browser = kIsWeb,
   });
-
-  /// Checks the file again (a red state icon's 「다시 시도」).
-  final Future<void> Function()? recheck;
 
   /// In a browser the document lives in the page: saving is exporting a
   /// file, opening is bringing one in (the words say so).
@@ -101,9 +92,6 @@ class DocumentMenu extends StatelessWidget {
 
   final DocumentSessionBase session;
   final DocumentPicker picker;
-
-  /// The last [DocumentSession.resume] answer, for the state icon.
-  final RemoteCheck? remote;
 
   static String displayName(DocumentRef? ref) =>
       ref == null ? S.untitled.t : documentDisplayName(ref.name);
@@ -196,146 +184,50 @@ class DocumentMenu extends StatelessWidget {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final doc = session.document;
-    final recents = [
-      for (final r in session.recents)
-        if (r.ref.location != doc?.location) r,
-    ];
-    final keys = shortcutKeys.value;
-    Widget item(
-      String key,
-      IconData icon,
-      String label,
-      VoidCallback onPressed, {
-      String? action,
-      String? note,
-    }) => MenuItemButton(
-      key: Key(key),
-      onPressed: onPressed,
-      // The key shown on the right (the keys themselves: [AppKeys]).
-      shortcut: switch (keys[action]) {
-        [final k, ...] => parseKeys(k),
-        _ => null,
-      },
-      child: MenuLine(icon: icon, label: label, note: note),
-    );
-    return MenuAnchor(
-      // Each recent row asked afresh whether it can still be reached
-      // (a cheap look, no read); the session's change redraws the flag.
-      onOpen: () {
-        for (final r in recents) {
-          unawaited(session.needsReconnect(r.ref));
-        }
-      },
-      menuChildren: [
-        item(
-          'file-new',
-          Icons.note_add_outlined,
-          S.fileNew.t,
-          () => unawaited(newDocument(context)),
-          action: ShortcutAction.fileNew,
-        ),
-        item(
-          'file-open',
-          browser ? Icons.upload_file_outlined : Icons.folder_open_outlined,
-          browser ? S.fileImport.t : S.fileOpen.t,
-          () => unawaited(open(context)),
-          action: ShortcutAction.fileOpen,
-        ),
-        if (!browser)
-          item(
-            'file-save',
-            Icons.save_outlined,
-            S.fileSave.t,
-            () => unawaited(saveNow(context)),
-            action: ShortcutAction.fileSave,
-          ),
-        item(
-          'file-save-as',
-          browser ? Icons.download_outlined : Icons.save_as_outlined,
-          browser ? S.fileExport.t : S.fileSaveAs.t,
-          () => unawaited(saveAs(context)),
-          action: ShortcutAction.fileSaveAs,
-        ),
-        // The recent files, one step in; no line at all with none.
-        if (recents.isNotEmpty) ...[
-          const Divider(height: 1),
-          SubmenuButton(
-            key: const Key('file-recent'),
-            menuChildren: [
-              for (final (i, r) in recents.indexed)
-                item(
-                  'file-recent-$i',
-                  r.needsReconnect
-                      ? Icons.link_off
-                      : Icons.description_outlined,
-                  displayName(r.ref),
-                  () => unawaited(openRecent(context, r)),
-                  note: r.needsReconnect ? S.reconnect.t : null,
-                ),
-            ],
-            child: MenuLine(
-              icon: Icons.history_outlined,
-              label: S.recentFiles.t,
-            ),
-          ),
-        ],
-      ],
-      builder: (context, menu, child) => InkWell(
-        key: const Key('file-menu'),
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => menu.isOpen ? menu.close() : menu.open(),
-        child: child,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            // Up to 180 wide, less where the bar has less (a phone with
-            // the other devices' mark beside it): cut, never overflowing.
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(
-                  displayName(doc),
-                  key: const Key('file-name'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: doc == null ? c.muted : null),
-                ),
-              ),
-            ),
-            SizedBox(width: 18, child: _stateIcon(context)),
-          ],
-        ),
-      ),
-    );
-  }
+  /// The save button and its key: 저장, or in a browser the export.
+  Future<void> save(BuildContext context) =>
+      browser ? saveAs(context) : saveNow(context);
 
-  /// One icon in a reserved slot: saved, waiting to save, not saved
-  /// anywhere yet, or a problem (red).
-  Widget _stateIcon(BuildContext context) {
-    final st = SaveState.of(context, session, remote);
-    final i = Icon(
-      st.icon,
-      key: const Key('file-state'),
-      size: 16,
-      color: st.color,
-    );
-    final tip = Tooltip(message: st.detail ?? st.word, child: i);
-    if (st.error == null) return tip;
-    return GestureDetector(
-      key: const Key('file-trouble'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () => st.show(context, session, recheck),
-      child: tip,
-    );
-  }
+  /// The recent files but the open one.
+  List<RecentDocument> get recents => [
+    for (final r in session.recents)
+      if (r.ref.location != session.document?.location) r,
+  ];
+}
+
+/// The head's 저장 (유저 2026-12-24: 「저장버튼이 보여야 직관적」): a press
+/// saves now. A dot while something waits to be saved, or the file has no
+/// place yet; the state's own icon in red when it could not be ([SaveState])
+/// — pressed then, the error's window, which tries again.
+class SaveButton extends StatelessWidget {
+  const SaveButton({super.key, required this.menu, this.remote});
+
+  final DocumentMenu menu;
+
+  /// The last resume check; set again by the error window's 「다시 시도」.
+  final ValueListenable<RemoteCheck?>? remote;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<RemoteCheck?>(
+    valueListenable: remote ?? const AlwaysStoppedAnimation(null),
+    builder: (context, check, _) {
+      final session = menu.session;
+      final st = SaveState.of(context, session, check);
+      final waits = session.dirty || session.document == null;
+      return HeadButton(
+        key: const Key('save'),
+        icon: st.trouble ? st.icon : Icons.save_outlined,
+        color: st.trouble ? st.color : null,
+        word: '${S.fileSave.t} · ${st.detail ?? st.word}',
+        dot: waits && !st.trouble,
+        onTap: () => st.error == null
+            ? unawaited(menu.save(context))
+            : unawaited(
+                st.show(context, session, SaveState.recheckOf(session, remote)),
+              ),
+      );
+    },
+  );
 }
 
 /// Where the document stands, as one icon and one word (and the error,
@@ -348,7 +240,11 @@ class SaveState {
     this.word, [
     this.error,
     this.fromSave = false,
+    this.trouble = false,
   ]);
+
+  /// Not merely unsaved: the file could not be written or read.
+  final bool trouble;
 
   final IconData icon;
   final Color color;
@@ -406,13 +302,23 @@ class SaveState {
         S.notSaved.t,
         err,
         true,
+        true,
       ),
-      RemoteMissing() => SaveState(Icons.error_outline, red, S.fileMissing.t),
+      RemoteMissing() => SaveState(
+        Icons.error_outline,
+        red,
+        S.fileMissing.t,
+        null,
+        false,
+        true,
+      ),
       RemoteUnreachable(:final error) => SaveState(
         Icons.cloud_off,
         red,
         S.notSaved.t,
         error,
+        false,
+        true,
       ),
       _ when session.document == null => SaveState(
         Icons.cloud_off,

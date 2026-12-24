@@ -227,15 +227,17 @@ void main() {
         ],
       ),
     );
-    final panel = find.byKey(const Key('work-open-panel'));
-    expect(panel, findsNothing);
+    // The work chart marks it (its panel is the frame's): a tap off every
+    // bar then closes it.
+    final marked = find.byKey(const Key('work-blank'));
+    expect(marked, findsNothing);
     open.toggle(g.key);
     await t.pump();
-    expect(panel, findsOneWidget);
+    expect(marked, findsOneWidget);
     expect(find.text('details ${g.key}'), findsOneWidget);
     open.toggle(g.key);
     await t.pump();
-    expect(panel, findsNothing);
+    expect(marked, findsNothing);
     expect(find.text('details ${g.key}'), findsNothing);
   });
 

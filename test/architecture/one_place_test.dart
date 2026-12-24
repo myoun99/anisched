@@ -113,11 +113,6 @@ final rules = <Rule>[
     ),
     home: {'src/ui/instant.dart'},
     owed: {
-      'src/ui/document_menu.dart': (
-        1,
-        'The file menu is a MenuAnchor: lines with their keys, and recents '
-            'asked afresh when it opens',
-      ),
       'src/ui/views/chart_month.dart': (
         1,
         'The ruler rows menu is a MenuAnchor: check lines that stay open '
@@ -196,11 +191,47 @@ final rules = <Rule>[
   ),
   (
     name:
+        'the timer is run and its cut chosen in one place (TimerCut: the '
+        'pill, its window and the cut chips call it)',
+    by: RegExp(
+      r'\b_?timer\s*[!?]?\s*\.\s*(toggle|start|stop|selectionChanged)\('
+      r'|\bsetTimerTarget\(',
+    ),
+    home: {
+      'src/controllers/timer_cut.dart',
+      'src/services/catalogue_store.dart',
+    },
+    owed: {},
+    planted: 'timer.toggle(taskId: 1)',
+  ),
+  (
+    name:
+        'the document is saved, opened and made anew in one place '
+        '(DocumentMenu: the save button, the menu and the keys call it)',
+    by: RegExp(
+      r'\bsession\s*[!?]?\s*\.\s*'
+      r'(save|saveAs|saveAsPlaced|openDocument|startUntitled)\b',
+    ),
+    home: {'src/ui/document_menu.dart'},
+    owed: {},
+    planted: 'await session.save(force: true)',
+  ),
+  (
+    name:
+        'the screen is framed in one place (AppFrame: tabs, head, what '
+        'opens beside them); a window is AppWindow',
+    by: RegExp(r'\bScaffold\(|\bbottomNavigationBar:'),
+    home: {'src/ui/frame.dart'},
+    owed: {},
+    planted: 'Scaffold(body: x)',
+  ),
+  (
+    name:
         'the charts\' days, span, ruler and shared tools are set up in one '
         'place (ChartFrame)',
     by: RegExp(
       r'\b(RunningWindow|FixedWindow|PeriodStack|PeriodRuler|PeriodCorner'
-      '|ChartViewport|TodayButton|ZoomDrag|ChartPeriodPicker'
+      '|ChartViewport|ZoomDrag|ChartPeriodPicker'
       r'|RulerRowsButton)\((?!\{|this\.)',
     ),
     home: {'src/ui/views/chart_frame.dart'},

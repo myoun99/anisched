@@ -2,12 +2,14 @@ import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/fold.dart';
+import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -194,7 +196,7 @@ void main() {
     t,
   ) async {
     final store = await pumpShell(t);
-    await t.tap(find.byKey(const Key('view-tab-timeline')));
+    await goTo(t, AppView.timeline);
     await t.pump();
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
     await t.tap(find.byKey(Key('tl-label-${g.key}')));
@@ -202,7 +204,10 @@ void main() {
     final details = find.byKey(Key('details-${g.key}'));
     expect(details, findsOneWidget);
     // Across the whole board, label column and dates.
-    expect(t.getRect(details).width, greaterThan(1280 * 0.9));
+    expect(
+      t.getRect(details).width,
+      greaterThan((1280 - AppFrame.tabRail) * 0.9),
+    );
     await t.tap(find.byKey(Key('details-kickoff-${g.key}')));
     await t.pump();
     expect(find.text('착수일'), findsOneWidget, reason: 'the same details');

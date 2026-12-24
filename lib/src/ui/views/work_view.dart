@@ -108,8 +108,6 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
   /// The card tray shows (its tool toggles it).
   bool _tray = false;
 
-  PartGroup? get _openGroup => widget.parts[opened.value];
-
   double get _labelWidth => switch (widget.layout.size) {
     SizeClass.wide => 100,
     SizeClass.medium => 90,
@@ -124,7 +122,6 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
         : (lanes.usedLanes > lanes.lanes ? lanes.usedLanes : lanes.lanes);
     return ChartFrame(
       tab: RulerTab.work,
-      basis: _basis,
       tools: _tools(lanes),
       now: widget.now,
       size: widget.layout.size,
@@ -132,7 +129,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       ends: () => [for (final s in lanes?.spans ?? const <Span>[]) s.end],
       // The card tray opens right under the tools.
       under: _trayShown ? _trayBar() : null,
-      around: (chart) => _withSide(context, chart),
+      around: _closing,
       board: lanes == null
           ? null
           : (context, place) => _board(context, place, lanes, [
@@ -287,83 +284,16 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
   static bool _laneIn(LaneLayout lanes, int r, ChartWindow w) => lanes.spans
       .any((s) => lanes.laneOf[s.key] == r && w.meets(s.start, s.end));
 
-  /// The opened work's head (its list line, a tap closes) and details.
-  Widget _openPanel(BuildContext context, PartGroup g) {
-    final w = widget.wiring!;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PartLine(
-          group: g,
-          now: widget.now,
-          dayStartMinutes: 0,
-          expanded: true,
-          selected: false,
-          signals: w.signals[g.key],
-          onDue: w.onDue == null ? null : (d) => w.onDue!(g, d),
+  /// With a card open (its panel is the frame's: [CardPanel]), a tap off
+  /// every bar closes it (bars take their own taps first).
+  Widget _closing(Widget board) => opened.value == null
+      ? board
+      : GestureDetector(
+          key: const Key('work-blank'),
+          behavior: HitTestBehavior.opaque,
           onTap: opened.close,
-        ),
-        Flexible(
-          child: SingleChildScrollView(child: w.details(g, client: true)),
-        ),
-      ],
-    );
-  }
-
-  /// The board, with the opened work's panel beside it (landscape) or
-  /// under it (portrait), so the chart stays in view.
-  Widget _withSide(BuildContext context, Widget board) {
-    final g = _openGroup;
-    if (g == null || widget.wiring == null) {
-      return board;
-    }
-    // A tap on the board off every bar (bars take their own taps first:
-    // the deepest tap wins) closes the details.
-    board = GestureDetector(
-      key: const Key('work-blank'),
-      behavior: HitTestBehavior.opaque,
-      onTap: opened.close,
-      child: board,
-    );
-    final c = AppColors.of(context);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final beside = box.maxWidth > box.maxHeight;
-        final panel = DecoratedBox(
-          key: const Key('work-open-panel'),
-          decoration: BoxDecoration(
-            color: c.panel,
-            border: beside
-                ? Border(left: BorderSide(color: c.line))
-                : Border(top: BorderSide(color: c.line)),
-          ),
-          child: _openPanel(context, g),
+          child: board,
         );
-        return beside
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: board),
-                  SizedBox(
-                    width: (box.maxWidth * 0.42).clamp(280.0, 420.0),
-                    child: panel,
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: board),
-                  SizedBox(height: box.maxHeight * 0.5, child: panel),
-                ],
-              );
-      },
-    );
-  }
-
-  /// 「라인」 over the lane labels, with + to add one.
-  ToolbarBasis get _basis => ToolbarBasis(Icons.person_outline, S.myPlan.t);
 
   /// The chart's own tools: the tray, the shell's (the filter), a new
   /// lane, the lanes' auto placing (while some are pinned).

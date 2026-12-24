@@ -62,7 +62,7 @@ void main() {
     expect(find.text('00:07:00'), findsOneWidget);
   });
 
-  group('the bar', () {
+  group('the window', () {
     Future<(CatalogueStore, WorkTimerStore, int)> pick(WidgetTester t) async {
       t.view.physicalSize = const Size(1280, 800);
       t.view.devicePixelRatio = 1;
@@ -93,42 +93,6 @@ void main() {
       return (store, timer, task.id);
     }
 
-    testWidgets('the cut name opens its episode with this cut in the middle', (
-      t,
-    ) async {
-      final (store, _, id) = await pick(t);
-      await t.tap(find.byKey(const Key('timer-cut')));
-      await t.pump();
-      await t.pump();
-      expect(find.byKey(const Key('pick-current')), findsOneWidget);
-      // The next row is the next cut: one tap moves the bar on.
-      final now = t.getRect(find.byKey(const Key('pick-current')));
-      final below = find.byWidgetPredicate(
-        (w) =>
-            w is ListTile &&
-            w.key != const Key('pick-current') &&
-            w.key is ValueKey<String>,
-      );
-      final next = below
-          .evaluate()
-          .map((e) => t.getRect(find.byWidget(e.widget)))
-          .firstWhere((r) => r.top >= now.bottom - 1);
-      await t.tapAt(next.center);
-      await t.pump();
-      expect(find.byKey(const Key('timer-cut')), findsOneWidget);
-      final shown = t.widget<Text>(
-        find.descendant(
-          of: find.byKey(const Key('timer-cut')),
-          matching: find.byType(Text),
-        ),
-      );
-      final first = store.taskRows().firstWhere((x) => x.id == id);
-      expect(
-        shown.data ?? shown.textSpan?.toPlainText(),
-        isNot(first.cutNumber),
-      );
-    });
-
     testWidgets('완료 pauses, the cut stays (유저 2026-11-28/29: one state, 완료)', (
       t,
     ) async {
@@ -136,15 +100,15 @@ void main() {
       await t.tap(find.byKey(const Key('timer-toggle')));
       await t.pump();
       expect(timer.running()?.taskId, id);
+      await t.tap(find.byKey(const Key('timer-cut')));
+      await t.pump();
       await t.tap(find.byKey(const Key('timer-finish')));
       await t.pump();
       await t.pump();
       expect(timer.running(), isNull, reason: 'submitting pauses');
-      expect(find.byKey(const Key('timer-cut')), findsOneWidget);
-      // A long press steps back to work.
-      await t.longPress(find.byKey(const Key('timer-finish')));
-      await t.pump();
-      await t.tap(find.byKey(const Key('timer-back-in_progress')));
+      expect(find.byKey(const Key('timer-window-cut')), findsOneWidget);
+      // The same place takes it back.
+      await t.tap(find.byKey(const Key('timer-back')));
       await t.pump();
       await t.pump();
       final row = store
@@ -153,27 +117,32 @@ void main() {
       expect(row.status, TaskStatus.inProgress);
     });
 
-    testWidgets('a tap on the time fixes it by hand', (t) async {
-      final (_, timer, id) = await pick(t);
-      timer.addInterval(
-        taskId: id,
-        start: DateTime(2026, 11, 27, 9),
-        stop: DateTime(2026, 11, 27, 13),
-      );
-      await t.tap(find.byKey(const Key('timer-time')));
-      await t.pump();
-      await t.pump();
-      final stretch = find.byWidgetPredicate(
-        (w) =>
-            w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith('stretch-delete-'),
-      );
-      expect(stretch, findsOneWidget);
-      await t.tap(stretch);
-      await t.pump();
-      await t.pump();
-      expect(stretch, findsNothing);
-      expect(timer.workedOn(id), Duration.zero);
-    });
+    testWidgets(
+      'a tap on the time opens the window; its record is fixed by hand',
+      (t) async {
+        final (_, timer, id) = await pick(t);
+        timer.addInterval(
+          taskId: id,
+          start: DateTime(2026, 11, 27, 9),
+          stop: DateTime(2026, 11, 27, 13),
+        );
+        await t.tap(find.byKey(const Key('timer-time')));
+        await t.pump();
+        await t.tap(find.byKey(const Key('timer-record')));
+        await t.pump();
+        await t.pump();
+        final stretch = find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith('stretch-delete-'),
+        );
+        expect(stretch, findsOneWidget);
+        await t.tap(stretch);
+        await t.pump();
+        await t.pump();
+        expect(stretch, findsNothing);
+        expect(timer.workedOn(id), Duration.zero);
+      },
+    );
   });
 }

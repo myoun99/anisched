@@ -11,7 +11,6 @@ import '../hold.dart';
 import '../format.dart';
 import '../../controllers/selection.dart';
 import '../theme.dart';
-import '../widgets.dart';
 import '../client_chip.dart';
 import '../kept.dart';
 import 'chart.dart';
@@ -147,13 +146,9 @@ class _TimelineViewState extends State<TimelineView>
     SizeClass.narrow => 150,
   };
 
-  ToolbarBasis get _basis =>
-      ToolbarBasis(Icons.factory_outlined, S.plannedDates.t);
-
   @override
   Widget build(BuildContext context) => ChartFrame(
     tab: RulerTab.timeline,
-    basis: _basis,
     // The shell's: sort, filter.
     tools: [...?widget.toolbar],
     now: widget.now,
@@ -606,7 +601,7 @@ class _TimelineLabel extends StatelessWidget {
           key: Key('tl-label-${bundle?.key ?? g.key}'),
           onLongPress: sel == null ? null : () => sel.toggleGroup(whole),
           // A tap picks while picking; otherwise it opens the details.
-          onTap: sel != null && !sel.isEmpty
+          onTap: sel != null && sel.picking
               ? () => sel.toggleGroup(whole)
               : onOpen,
           child: child,

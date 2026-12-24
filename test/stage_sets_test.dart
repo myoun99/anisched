@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/navigate.dart';
 
 /// Settings > 공정 (유저 2026-12-01): the roles (담당 — the stages I
 /// take on) are made, renamed, deleted, and their stages edited a line
@@ -300,9 +301,9 @@ void main() {
     );
     await t.pump();
     await t.pump();
-    await t.tap(find.byKey(const Key('view-tab-settings')));
+    await goTo(t, AppView.settings);
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('view-tab-dashboard')));
+    await goTo(t, AppView.dashboard);
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
   });
