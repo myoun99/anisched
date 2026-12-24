@@ -5,7 +5,9 @@ import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter/services.dart';
 
 import '../controllers/registration.dart';
+import '../controllers/selection.dart';
 import '../controllers/unit_actions.dart';
+import '../controllers/view_filter.dart';
 import '../core/clock.dart';
 import '../core/size_class.dart';
 import '../models/dashboard.dart';
@@ -37,7 +39,6 @@ import 'palette.dart';
 import 'part_line.dart';
 import 'pick_field.dart';
 import 'time_editor.dart';
-import 'selection.dart';
 import 'selection_bar.dart';
 import 'theme.dart';
 import 'timer_bar.dart';

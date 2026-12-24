@@ -22,14 +22,6 @@ extension ChartPeriodLook on ChartPeriod {
   String get noun => this == ChartPeriod.year ? S.yearNoun.t : S.monthNoun.t;
 }
 
-/// The charts' span. The month and year views are bands ([PeriodStack]).
-final chartPeriod = ValueNotifier<ChartPeriod>(ChartPeriod.running);
-
-/// The banded views' past bands (before this month or year) shown: shut
-/// at first, under one 「지난 달 n」 / 「지난 해 n」 line (유저 2026-11-29);
-/// one choice for both. A device choice; main keeps it.
-final chartPastOpen = ValueNotifier<bool>(false);
-
 /// The toolbar's pick of the span: three icons, the picked one filled,
 /// the words their tooltips.
 class ChartPeriodPicker extends StatelessWidget {

@@ -10,7 +10,7 @@ import '../../core/size_class.dart';
 import '../../models/progress.dart';
 import '../theme.dart';
 import '../part_line.dart';
-import '../selection.dart';
+import '../../controllers/selection.dart';
 import '../widgets.dart';
 import '../text/strings.dart';
 

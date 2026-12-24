@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// The dependency direction of CLAUDE.md, checked on every file:
 /// core < models < services < controllers, each importing only inward;
 /// platform/ sits above services and below ui/ and may reach
-/// `flutter/services` (and `flutter/foundation` beneath it), no further.
+/// `flutter/services` (and `flutter/foundation` beneath it), no further;
+/// controllers/ may use `flutter/foundation` (its listenables) alone.
 /// None of these layers imports ui/ or the widget framework.
 void main() {
   test('every layer imports only inward', () {
@@ -13,7 +14,7 @@ void main() {
   });
 
   test('a wrong import is caught', () {
-    // Passing proves nothing unless the check can fail: plant three
+    // Passing proves nothing unless the check can fail: plant the
     // offences and expect each.
     final root = Directory.systemTemp.createTempSync('arch');
     addTearDown(() => root.deleteSync(recursive: true));
@@ -25,6 +26,14 @@ import 'package:anisched/src/ui/c.dart';
 import 'package:flutter/widgets.dart';
 import '../core/ok.dart';
 ''');
+    File('${root.path}/controllers/c.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('''
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../ui/theme.dart';
+''');
     File('${root.path}/platform/p.dart')
       ..createSync(recursive: true)
       ..writeAsStringSync("import 'package:flutter/services.dart';\n");
@@ -32,6 +41,9 @@ import '../core/ok.dart';
       'models/a.dart: ../services/b.dart',
       'models/a.dart: package:anisched/src/ui/c.dart',
       'models/a.dart: package:flutter/widgets.dart',
+      'controllers/c.dart: package:flutter/material.dart',
+      'controllers/c.dart: package:flutter/services.dart',
+      'controllers/c.dart: ../ui/theme.dart',
     ]);
   });
 }
@@ -50,10 +62,15 @@ const _allowed = {
 /// `file: import` pairs allowed against the rules. Keep it empty.
 const _ledger = <String>{};
 
-bool _flutterAllowed(String layer, String uri) =>
-    layer == 'platform' &&
-    (uri == 'package:flutter/services.dart' ||
-        uri == 'package:flutter/foundation.dart');
+/// Listenables only for the controllers ([ChangeNotifier]), channels too
+/// for platform/; the widget framework for neither.
+bool _flutterAllowed(String layer, String uri) => switch (layer) {
+  'controllers' => uri == 'package:flutter/foundation.dart',
+  'platform' =>
+    uri == 'package:flutter/services.dart' ||
+        uri == 'package:flutter/foundation.dart',
+  _ => false,
+};
 
 final _import = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''');
 
