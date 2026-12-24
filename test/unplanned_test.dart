@@ -137,8 +137,8 @@ void main() {
         expect(g.planSpans, isEmpty);
         final chip = find.byKey(Key('unplanned-${g.key}'));
         expect(chip, findsOneWidget);
-      await t.ensureVisible(chip);
-      await t.pump();
+        await t.ensureVisible(chip);
+        await t.pump();
         // The first day column with a lane free that day.
         final ruler = t.getRect(find.byType(ChartHeader).first);
         final window = t
