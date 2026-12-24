@@ -46,7 +46,11 @@ void main() {
       off: weekend,
       bars: [
         for (final lane in bars)
-          [for (final (a, b) in lane) Span('$a', d(a), d(b))],
+          [
+            // Bars are made of instants: these days here, wherever that is.
+            for (final (a, b) in lane)
+              Span('$a', DateTime(2026, 12, a), DateTime(2026, 12, b)),
+          ],
       ],
     );
     AutoPlan at(int start, int end, int? lane) =>
