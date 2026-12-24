@@ -26,12 +26,13 @@ mixin BoardReads on TaskReads, PaceReads {
       includeArchived: includeArchived,
     );
     final lanes = layoutOf(groups, basis);
+    final paces = pacesNow();
     return ScheduleBoard(
       groups: groups,
-      signals: signalsOf(groups, clock()),
+      signals: signalsOf(groups, clock(), paces),
       layout: lanes.layout,
       unplaced: lanes.unplaced,
-      paces: stagePaces(),
+      paces: paces.values.toList(),
     );
   }
 

@@ -99,7 +99,7 @@ mixin DashboardReads
     DateTime plus(int days) => DateTime(day.year, day.month, day.day + days);
 
     final groups = partGroups();
-    final signals = signalsOf(groups, now);
+    final signals = signalsOf(groups, now, pacesNow());
     final today = _todayOf(groups, signals, now, horizonDays);
 
     final dueSoon = <DashboardDue>[];
