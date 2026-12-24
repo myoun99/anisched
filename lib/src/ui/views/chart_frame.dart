@@ -19,7 +19,7 @@ class ChartPlace {
   final ValueListenable<RulerRows>? ruler;
 
   /// The part of a day the running view is scrolled past its window's
-  /// start; null in a band.
+  /// start; in a band only while a card is open over its end.
   final ValueListenable<double>? slide;
 
   /// The month or year view's span; null in the running view.
@@ -66,16 +66,85 @@ class _ChartFrameState extends State<ChartFrame> {
   /// The running view's days; only the board's date parts follow it.
   late final _window = RunningWindow(widget.now, widget.size);
 
+  /// The room a card beside the chart takes, or would ([CardSide]).
+  CardSide? _side;
+
+  /// How much of the days is in sight.
+  double _share = 1;
+
+  /// A band's days scrolled past its start while a card is open over its
+  /// end.
+  final _bandSlide = ValueNotifier<double>(0);
+
+  /// Where a press is, while it is told to what is under it.
+  double? _press;
+
+  void _measure() {
+    final was = _share;
+    _share = switch (_side) {
+      final s? when s.open => s.leaves(widget.labelWidth),
+      _ => 1,
+    };
+    if (_share == 1 && was != 1) _bandSlide.value = 0;
+    _window.update(widget.now, widget.size, share: _share);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.opened.addListener(_cardOpens);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _side = CardSide.maybeOf(context);
+    _measure();
+  }
+
   @override
   void didUpdateWidget(ChartFrame old) {
     super.didUpdateWidget(old);
-    _window.update(widget.now, widget.size);
+    if (old.opened != widget.opened) {
+      old.opened.removeListener(_cardOpens);
+      widget.opened.addListener(_cardOpens);
+    }
+    _measure();
   }
 
   @override
   void dispose() {
+    widget.opened.removeListener(_cardOpens);
     _window.dispose();
+    _bandSlide.dispose();
     super.dispose();
+  }
+
+  /// What stays in sight right of a bar pressed under the card's place.
+  static const _clear = 56.0;
+
+  /// The bar pressed opened its card. Its day stays under the finger,
+  /// unless the card would lie over it: then the days move only so far
+  /// that it does not.
+  void _cardOpens() {
+    final (press, side) = (_press, _side);
+    if (press == null || side == null || widget.opened.value == null) return;
+    final over = press - (side.full - side.side - _clear);
+    if (over <= 0) return;
+    final days = side.full - widget.labelWidth;
+    if (chartPeriod.value == ChartPeriod.running) {
+      chartView.value = chartView.value.scrolled(
+        over * _window.shown.value / days,
+      );
+    } else {
+      _slideBand(over / days, side.leaves(widget.labelWidth));
+    }
+  }
+
+  /// Slides the bands by [by] of their width, [share] of it in sight.
+  void _slideBand(double by, double share) {
+    final n = chartPeriod.value == ChartPeriod.year ? 365 : 31;
+    _bandSlide.value = (_bandSlide.value + by * n).clamp(0, n * (1 - share));
   }
 
   /// The banded views run from last month (last year) to the last end's
@@ -98,7 +167,8 @@ class _ChartFrameState extends State<ChartFrame> {
     if (board == null) return const SizedBox.shrink();
     final rows = rulerRows;
     if (span != ChartPeriod.running) {
-      return PeriodStack(
+      final slide = _share == 1 ? null : _bandSlide;
+      final stack = PeriodStack(
         labelWidth: widget.labelWidth,
         span: span,
         current: widget.now,
@@ -107,12 +177,22 @@ class _ChartFrameState extends State<ChartFrame> {
         band: (context, w) => board(
           context,
           ChartPlace._(
-            window: FixedWindow(w),
+            window: FixedWindow(w.seen(_share), slide: slide),
+            slide: slide,
             ruler: PeriodRuler(rows, span),
             band: span,
             corner: PeriodCorner(start: w.start, span: span, rows: rows),
           ),
         ),
+      );
+      if (slide == null) return stack;
+      // The rest of the band is a sideways drag away.
+      return quickHorizontalDrag(
+        behavior: HitTestBehavior.translucent,
+        calmBefore: widget.labelWidth,
+        onUpdate: (d) =>
+            _slideBand(-d.delta.dx / (_side!.full - widget.labelWidth), _share),
+        child: stack,
       );
     }
     return ValueListenableBuilder<int>(
@@ -121,6 +201,7 @@ class _ChartFrameState extends State<ChartFrame> {
       builder: (context, shown, child) => ChartViewport(
         days: shown,
         labelWidth: widget.labelWidth,
+        share: _share,
         child: child!,
       ),
       child: board(
@@ -146,7 +227,15 @@ class _ChartFrameState extends State<ChartFrame> {
           onTap: key == null ? null : widget.opened.close,
           child: child,
         ),
-        child: chart,
+        // The tap is told right after the finger is up: the press is known
+        // for that long, and no longer.
+        child: Listener(
+          onPointerUp: (e) {
+            _press = e.localPosition.dx;
+            scheduleMicrotask(() => _press = null);
+          },
+          child: chart,
+        ),
       ),
     );
   }

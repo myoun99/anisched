@@ -316,9 +316,10 @@ final _defaultRows = ValueNotifier<RulerRows>(defaultRulerRows);
 
 class _ChartBoardState extends State<ChartBoard> {
   /// A running window's part day ([RunningWindow.slide]): the date areas
-  /// slide by it, painted only. None for a month's fixed window.
+  /// slide by it, painted only. None for a month all in sight.
   ValueListenable<double>? get _slide => switch (widget.window) {
     final RunningWindow w => w.slide,
+    final FixedWindow w => w.slide,
     _ => null,
   };
 

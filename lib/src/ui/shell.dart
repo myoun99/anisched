@@ -400,11 +400,11 @@ class _AppShellState extends State<AppShell> {
         UnplannedStrip(
           groups: _data.unplanned(now),
           now: now,
-          onPlace: _do.when((g) => _place([g.key], layout)),
+          onPlace: _do.when((g) => _place([g.key])),
           onPlaceAll: _do.when(
             () => _place([
               for (final g in _data.unplanned(widget.clock())) g.key,
-            ], layout),
+            ]),
           ),
           onUnfold: _data.opened.value == null || layout.landscape
               ? null
@@ -414,15 +414,10 @@ class _AppShellState extends State<AppShell> {
   );
 
   /// Cards of the strip pressed: planned, the first brought into sight.
-  void _place(List<String> keys, ScreenLayout layout) {
+  void _place(List<String> keys) {
     final p = _do.placeInPlan(keys);
     if (p == null) return;
-    chartView.value = chartView.value.bringing(
-      p.start,
-      p.end,
-      now: widget.clock(),
-      size: layout.size,
-    );
+    chartSight.bring(p.start, p.end);
   }
 
   Widget _viewFor(AppView v, ScreenLayout layout) {

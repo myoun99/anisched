@@ -4,7 +4,7 @@ part of 'chart.dart';
 
 /// A date area of [window] slid left by [slide] (part of a day, 0..1):
 /// the child is laid out [ChartWindow.days] columns wide at the scale of
-/// [ChartWindow.shown] across this box, then painted and hit-tested
+/// [ChartWindow.across] across this box, then painted and hit-tested
 /// shifted and clipped. A change of [slide] repaints this box alone (its
 /// own layer); nothing rebuilds and nothing is laid out again.
 class DaySlide extends SingleChildRenderObjectWidget {
@@ -19,7 +19,7 @@ class DaySlide extends SingleChildRenderObjectWidget {
   /// this box alone.
   final ValueListenable<ChartWindow> window;
 
-  /// Null: no slide (a month's fixed window).
+  /// Null: no slide (a month all in sight).
   final ValueListenable<double>? slide;
 
   @override
@@ -34,18 +34,18 @@ class DaySlide extends SingleChildRenderObjectWidget {
 class _RenderDaySlide extends RenderProxyBox {
   _RenderDaySlide(this._window, this._slide)
     : _days = _window.value.days,
-      _shown = _window.value.shown;
+      _across = _window.value.across;
 
   ValueListenable<ChartWindow> _window;
   int _days;
-  int _shown;
+  double _across;
   ValueListenable<double>? _slide;
 
   void _windowMoved() {
     final w = _window.value;
-    if (w.days == _days && w.shown == _shown) return;
+    if (w.days == _days && w.across == _across) return;
     _days = w.days;
-    _shown = w.shown;
+    _across = w.across;
     markNeedsLayout();
   }
 
@@ -75,7 +75,7 @@ class _RenderDaySlide extends RenderProxyBox {
   @override
   bool get isRepaintBoundary => true;
 
-  double get _dx => -(_slide?.value ?? 0) * size.width / _shown;
+  double get _dx => -(_slide?.value ?? 0) * size.width / _across;
 
   @override
   void attach(PipelineOwner owner) {
@@ -106,7 +106,7 @@ class _RenderDaySlide extends RenderProxyBox {
       super.performLayout();
       return;
     }
-    final inner = width * _days / _shown;
+    final inner = width * _days / _across;
     c.layout(
       constraints.copyWith(minWidth: inner, maxWidth: inner),
       parentUsesSize: true,

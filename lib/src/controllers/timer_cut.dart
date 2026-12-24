@@ -16,7 +16,8 @@ final pillPlace = ValueNotifier<PillPlace>(defaultPillPlace);
 class TimerCut extends ChangeNotifier {
   TimerCut(this.data, this.timer) {
     _task = timer?.running()?.taskId;
-    if (_task == null) unawaited(_restore());
+    _known = _task != null;
+    if (!_known) unawaited(_restore());
   }
 
   final CatalogueController data;
@@ -29,8 +30,37 @@ class TimerCut extends ChangeNotifier {
   /// The task the timer last ran on, for resume.
   int? _task;
 
-  /// The bar's task: the running one, else the last.
-  int? get taskId => timer?.running()?.taskId ?? _task;
+  /// The document was asked which it was.
+  late bool _known;
+
+  /// The bar's task: the running one, else the last; before any was ever
+  /// chosen, the one to go on with ([_first], written nowhere).
+  int? get taskId => timer?.running()?.taskId ?? _task ?? _first;
+
+  (List<PartGroup>, DateTime, int?)? _firstOf;
+
+  /// The first cut left of what is planned today, else of the nearest
+  /// deadline.
+  int? get _first {
+    if (!_known) return null;
+    final today = startOfDay(data.clock());
+    final at = _firstOf;
+    if (at != null && identical(at.$1, data.groups) && at.$2 == today) {
+      return at.$3;
+    }
+    final cards = cutsToGoOn(data.groups).where((x) => x.group.inHand > 0);
+    final planned = cards.where(
+      (x) => x.group.planSpans.any(
+        (s) =>
+            !startOfDay(s.start).isAfter(today) &&
+            !startOfDay(s.end).isBefore(today),
+      ),
+    );
+    final card = planned.firstOrNull ?? cards.firstOrNull;
+    final id = card?.units.expand((u) => u).firstWhere((t) => t.inHand).id;
+    _firstOf = (data.groups, today, id);
+    return id;
+  }
 
   bool get running => timer?.running() != null;
 
@@ -42,10 +72,10 @@ class TimerCut extends ChangeNotifier {
 
   Future<void> _restore() async {
     final id = await data.reader?.timerTarget();
-    if (id != null && !_disposed && _task == null) {
-      _task = id;
-      notifyListeners();
-    }
+    if (_disposed) return;
+    _known = true;
+    _task ??= id;
+    notifyListeners();
   }
 
   /// The bar's cut and its card, also when the filter hides it.
@@ -63,7 +93,7 @@ class TimerCut extends ChangeNotifier {
   /// Puts [taskId] on the bar and starts recording it.
   void start(int taskId) {
     if (timer == null) return;
-    if (this.taskId != taskId) pick(taskId);
+    if (_task != taskId) pick(taskId);
     if (timer!.running()?.taskId != taskId) toggle();
   }
 
@@ -77,6 +107,7 @@ class TimerCut extends ChangeNotifier {
     final id = taskId;
     if (timer == null || id == null) return;
     timer!.toggle(taskId: id);
+    if (_task != id) data.store?.setTimerTarget(id);
     _task = id;
     notifyListeners();
   }
