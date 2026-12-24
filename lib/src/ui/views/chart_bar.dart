@@ -1,4 +1,5 @@
-// A bar: its face, grips, cut ends; things placed on a day of a row.
+// A bar: its face, its ends' circles, cut ends; things placed on a row's
+// days.
 part of 'chart.dart';
 
 /// Which end of a bar a drag moves.
@@ -10,74 +11,39 @@ enum BarEdge {
   whole,
 }
 
-/// A bar's grip: a small square of another colour in a corner of the bar,
-/// rounded on that corner only, the whole of it the place to drag. The
-/// bar's height is three rows — top, label, bottom — and grips sit only
-/// in the top and bottom rows: the start 〈 at the bottom left, the end 〉
-/// at the top right, the move ⋮⋮ (the row grip's mark) at the top left. Only bars whose dates can be dragged
-/// have them ([ChartBar.onDates]).
-class BarGrip extends StatelessWidget {
-  const BarGrip({
-    super.key,
-    required this.edge,
-    required this.ink,
-    this.width = maxWidth,
-  });
+/// The circle on a bar's end, half out of it: dragged — at once, any
+/// pointer — it moves that end. Only a picked bar has them, or one a
+/// mouse rests on, so a swipe over the chart never catches one.
+class BarEnd extends StatelessWidget {
+  const BarEnd({super.key});
 
-  final BarEdge edge;
+  static const size = 16.0;
 
-  /// The bar's ink: the grip's border and arrow.
-  final Color ink;
-
-  /// The grip's width, which is also its drag area.
-  final double width;
-
-  /// A grip's width, whatever the zoom (a bar narrower than this gives
-  /// it all its width): its height is a third of the bar's.
-  static const maxWidth = 16.0;
-
-  /// The least width a bar needs to show its label.
-  static const minLabel = 8.0;
-
-  /// A grip's height: the bar's top or bottom row.
-  static const height = ChartBoard.barHeight / 3;
+  /// How far past the bar's end the place to drag reaches, and how far
+  /// into the bar at most.
+  static const out = 16.0;
+  static const into = 12.0;
 
   @override
-  Widget build(BuildContext context) {
-    const r = Radius.circular(4);
-    return SizedBox(
-      width: width,
-      child: DecoratedBox(
-        // Bars are light in both themes: a near-white face reads on them.
-        decoration: BoxDecoration(
-          color: const Color(0xF2FFFFFF),
-          border: Border.all(color: ink.withValues(alpha: 0.55)),
-          borderRadius: switch (edge) {
-            BarEdge.start => const BorderRadius.only(bottomLeft: r),
-            BarEdge.end => const BorderRadius.only(topRight: r),
-            BarEdge.whole => const BorderRadius.only(topLeft: r),
-          },
-        ),
-        child: Center(
-          child: Icon(
-            switch (edge) {
-              BarEdge.start => Icons.chevron_left,
-              BarEdge.end => Icons.chevron_right,
-              BarEdge.whole => Icons.drag_indicator,
-            },
-            size: 12,
-            color: ink,
-          ),
-        ),
+  Widget build(BuildContext context) => Center(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        // Bars are light in both themes: white, ringed in their ink.
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: barInk, width: 2.5),
+        boxShadow: const [BoxShadow(blurRadius: 3, color: Color(0x40000000))],
       ),
-    );
-  }
+      child: const SizedBox.square(dimension: size),
+    ),
+  );
 }
 
-/// A date bar inside a [ChartBoard] row: [start]..[end] (days, both
-/// included), on the same day cells as the background. Its two ends can
-/// be dragged; while dragging, only the board's preview layer redraws,
-/// and the new dates are reported once on release through [onDates].
+/// A date bar inside a [ChartBoard] row: [start]..[end] (dates, both
+/// included), on the same day cells as the background. Held and dragged
+/// (a mouse just drags) it moves ([onMoved]); its two ends move alone by
+/// their circles ([onDates]). While dragging, only the board's preview
+/// layer redraws, and the new dates are told once, on release.
 class ChartBar extends StatefulWidget {
   const ChartBar({
     super.key,
@@ -92,20 +58,20 @@ class ChartBar extends StatefulWidget {
     this.tracks = 1,
     this.textColor,
     this.onDates,
+    this.onMoved,
+    this.movesRows = false,
+    this.clashes,
+    this.picked = false,
     this.faded = false,
-    this.wrapBody,
     this.outline,
     this.onTap,
-    this.onLongPressDay,
   });
 
-  /// A long press on the bar, with the day under the finger (an event
-  /// for this bar's card there); null: none.
-  final ValueChanged<DateTime>? onLongPressDay;
-
-  /// A tap anywhere on the drawn bar — face, label, grips — (grips keep
-  /// only their drag); null: taps pass through.
+  /// A tap anywhere on the bar; null: taps pass through.
   final VoidCallback? onTap;
+
+  /// Its card is open, or picked: ringed, its ends' circles out.
+  final bool picked;
 
   /// A border round the bar (e.g. red for work past the lanes).
   final Color? outline;
@@ -127,7 +93,7 @@ class ChartBar extends StatefulWidget {
 
   /// The bar's whole words (stage, card, count, dates, length), shown
   /// whenever a mouse rests on it — cut or not (유저 2026-11-30). Hover
-  /// only: a touch's long press stays the bar's own.
+  /// only: a touch's hold carries the bar.
   final String? hint;
 
   /// Its track of [tracks] when bars sharing the row overlap ([rowTracks]):
@@ -145,12 +111,19 @@ class ChartBar extends StatefulWidget {
   final Color? textColor;
   final bool faded;
 
-  /// Wraps the bar's face (between its edge handles), e.g. to make it a
-  /// drag source.
-  final Widget Function(Widget face)? wrapBody;
-
-  /// New (start, end) after an edge drag; null makes the ends fixed.
+  /// New (start, end) after an end's drag; null makes the ends fixed.
   final void Function(DateTime start, DateTime end)? onDates;
+
+  /// New (start, end) after the bar was carried, and the row
+  /// ([ChartBoard.rowTag]) it was let go over; null keeps it in place.
+  final void Function(DateTime start, DateTime end, int? row)? onMoved;
+
+  /// Carried, it can go to another row.
+  final bool movesRows;
+
+  /// Whether it could not lie on [row] with those dates: its landing is
+  /// then ringed red, before it is let go.
+  final bool Function(DateTime start, DateTime end, int row)? clashes;
 
   @override
   State<ChartBar> createState() => _ChartBarState();
@@ -161,6 +134,12 @@ class _ChartBarState extends State<ChartBar> {
   double _dx = 0;
   double _from = 0;
   double _dayWidth = 1;
+
+  /// The row under the bar while it is carried.
+  ({int row, Rect rect})? _over;
+
+  /// A mouse rests on it.
+  bool _hover = false;
 
   /// The row's width at the last layout ([_BarPlace]).
   double _rowWidth = 0;
@@ -207,8 +186,8 @@ class _ChartBarState extends State<ChartBar> {
     final window = widget.window.value;
     final row = rowWidth ?? _rowWidth;
     final dw = row / window.days;
-    final s = chartDay(_start);
-    final e = chartDay(_end);
+    final s = dateOf(_start);
+    final e = dateOf(_end);
     final left = window.indexOf(s) * dw;
     final width = (e.difference(s).inDays + 1) * dw;
     // The edges in sight move with the part-day slide.
@@ -227,8 +206,8 @@ class _ChartBarState extends State<ChartBar> {
   }
 
   (DateTime, DateTime) _dates() {
-    final s = chartDay(widget.start);
-    final e = chartDay(widget.end);
+    final s = dateOf(widget.start);
+    final e = dateOf(widget.end);
     if (_edge == null) return (s, e);
     final d = Duration(days: (_dx / _dayWidth).round());
     return switch (_edge!) {
@@ -240,166 +219,127 @@ class _ChartBarState extends State<ChartBar> {
 
   /// Publishes where the bar would land to the board's preview layer.
   void _preview() {
-    final scope = context.getInheritedWidgetOfExactType<_DragScope>();
-    final box = context.findRenderObject() as RenderBox?;
-    if (scope == null || box == null) return;
+    final box =
+        context
+            .findAncestorRenderObjectOfType<
+              RenderCustomSingleChildLayoutBox
+            >() ??
+        context.findRenderObject() as RenderBox?;
+    if (box is! RenderBox) return;
     final (s, e) = _dates();
     final left = widget.window.value.indexOf(s) * _dayWidth;
     final width = (e.difference(s).inDays + 1) * _dayWidth;
     final origin = box.localToGlobal(Offset.zero);
-    scope.drag.value = ChartDrag(
+    final over = _over;
+    _DragScope.of(context)?.value = ChartDrag(
       Rect.fromLTWH(
         origin.dx + left,
-        origin.dy + ChartBoard.barTop,
+        (over?.rect.top ?? origin.dy) + ChartBoard.barTop,
         width,
         ChartBoard.barHeight,
       ),
       widget.color,
+      text: chartDaysText(s, e),
+      clash: over != null && (widget.clashes?.call(s, e, over.row) ?? false),
     );
   }
 
-  void _endPreview() {
-    context.getInheritedWidgetOfExactType<_DragScope>()?.drag.value = null;
+  void _endPreview() => _DragScope.of(context)?.value = null;
+
+  void _take(BarEdge edge, double x) {
+    setState(() => _edge = edge);
+    _from = x;
+    _dx = 0;
+    _over = null;
+    _preview();
   }
 
-  Color _ink(BuildContext context) =>
-      widget.textColor ?? Theme.of(context).colorScheme.onSurface;
+  // No rebuild: only the preview layer redraws.
+  void _carry(double x) {
+    _dx = x - _from;
+    _preview();
+  }
 
-  // The date area's own quick drag, so the grip (deeper, so first to see
-  // each move) wins the gesture over it; measured from where the finger
-  // went down.
-  Widget _handle(BarEdge edge, double width) => quickHorizontalDrag(
-    key: Key(edge == BarEdge.whole ? 'bar-move' : 'bar-${edge.name}'),
-    behavior: HitTestBehavior.opaque,
-    onStart: (d) {
-      setState(() => _edge = edge);
-      _from = d.globalPosition.dx;
-      _dx = 0;
-      _preview();
-    },
-    onUpdate: (d) {
-      // No rebuild: only the preview layer redraws.
-      _dx = d.globalPosition.dx - _from;
-      _preview();
-    },
-    onEnd: (_) {
-      final (s, e) = _dates();
-      _endPreview();
-      setState(() {
-        _edge = null;
-        _forget();
-        _land(s, e);
-      });
+  void _drop() {
+    final (s, e) = _dates();
+    final edge = _edge;
+    final row = _over?.row;
+    final moved = s != dateOf(widget.start) || e != dateOf(widget.end);
+    _endPreview();
+    setState(() {
+      _edge = null;
+      _over = null;
+      _forget();
+      if (moved) _land(s, e);
+    });
+    if (edge == BarEdge.whole) {
+      if (moved || row != null) widget.onMoved?.call(s, e, row);
+    } else if (moved) {
       widget.onDates?.call(s, e);
-    },
+    }
+  }
+
+  void _letGo() {
+    _endPreview();
+    setState(() {
+      _edge = null;
+      _over = null;
+    });
+  }
+
+  // The date area's own quick drag, so the circle (deeper, so first to
+  // see each move) wins the gesture over it; measured from where the
+  // finger went down.
+  Widget _handle(BarEdge edge) => quickHorizontalDrag(
+    key: Key('bar-${edge.name}'),
+    behavior: HitTestBehavior.opaque,
+    onStart: (d) => _take(edge, d.globalPosition.dx),
+    onUpdate: (d) => _carry(d.globalPosition.dx),
+    onEnd: (_) => _drop(),
     onCancel: () {
-      _endPreview();
-      setState(() => _edge = null);
+      if (_edge != null) _letGo();
     },
-    child: MouseRegion(
-      cursor: edge == BarEdge.whole
-          ? SystemMouseCursors.move
-          : SystemMouseCursors.resizeLeftRight,
-      child: BarGrip(edge: edge, width: width, ink: _ink(context)),
+    child: const MouseRegion(
+      cursor: SystemMouseCursors.resizeLeftRight,
+      child: BarEnd(),
     ),
   );
-
-  Widget _face({required bool label}) {
-    // The label uses all the room it is given, no padding; on a tight
-    // bar it is cut from the right, never squeezed (관제 2026-12-02) —
-    // the stage name first, so it stays; the whole words are the bar's
-    // hint. A bar that is a drag source keeps its long press, so no
-    // tooltip there.
-    final face = SizedBox.expand(
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: !label || (widget.stage == null && widget.label == null)
-            ? null
-            : FitText.rich(
-                TextSpan(
-                  children: [
-                    if (widget.stage case final st?)
-                      TextSpan(
-                        text: st,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    if (widget.label case final l?)
-                      TextSpan(text: widget.stage == null ? l : '  $l'),
-                  ],
-                ),
-                tooltip: widget.wrapBody == null && widget.hint == null,
-                condense: false,
-                // A thin track's words a little smaller, still there.
-                style: TextStyle(
-                  fontSize: widget.tracks > 1 ? 9.5 : 11,
-                  height: widget.tracks > 1 ? 1.0 : null,
-                  color: widget.textColor,
-                ),
-              ),
-      ),
-    );
-    return widget.wrapBody?.call(face) ?? face;
-  }
 
   /// The bar's part in sight, [span] wide, an end past the days in
   /// sight cut.
   Widget _inner(double span, bool cutStart, bool cutEnd) {
     if (span <= 0) return const SizedBox.shrink();
-    final grips = widget.onDates != null;
-    // A grip is a corner of the bar, inside it whatever its length
-    // (Anicel's run edges), in its top or bottom third: the start at
-    // the bottom left, the end at the top right, the move at the top
-    // left. The label has the middle third, end to end, so no grip
-    // ever covers it.
-    final grip = span < BarGrip.maxWidth ? span : BarGrip.maxWidth;
-    // The move grip: only with both ends in sight (a cut bar moves
-    // from the window where it starts).
-    final moves = grips && !cutStart && !cutEnd && span >= 2 * grip;
     // Its length (「2주 2일」; none for one day) always shows (유저
-    // 2026-11-30: after the stage, before the other words): in the
-    // bottom right corner of a whole-row bar, at the right end of a thin
-    // track, and beside the bar on its right when the bar is shorter
-    // than the words.
-    final length = spanLengthText(_start, _end);
-    const lengthStyle = TextStyle(fontSize: 9, height: 1);
+    // 2026-11-30: after the stage, before the other words): at the bar's
+    // right end, or beside it when the bar is too short for both.
+    final length = chartLengthText(_start, _end);
+    const lengthStyle = TextStyle(fontSize: 10, height: 1);
     final lengthWidth = length == null
         ? 0.0
-        : _lengthWidth ??= widestText(context, [length], lengthStyle) + 6;
-    final thin = widget.tracks > 1;
-    final lengthIn =
-        length != null &&
-        lengthWidth <=
-            span - (thin ? 2 * grip : (cutStart || grips ? grip : 0));
+        : _lengthWidth ??= widestText(context, [length], lengthStyle);
+    final pad = span >= 36 ? 7.0 : (span >= 14 ? 2.0 : 0.0);
+    final lengthIn = length != null && span >= lengthWidth + 2 * pad + 26;
     final lengthOut = length != null && !lengthIn && !cutEnd;
-    final labelled = span >= BarGrip.minLabel;
+    final labelled = span >= minLabel;
+    final ends = widget.onDates != null && (widget.picked || _hover);
     // The face is built once a shape: a scroll that only widens or
     // narrows the part in sight lays the same widgets out again.
     final shape = (
-      grip,
+      pad,
       cutStart,
       cutEnd,
-      moves,
       labelled,
       lengthIn,
       lengthOut,
+      ends,
+      span < BarEnd.into * 3 ? span : 0,
       _edge,
     );
     if (_built case (final Object of, final Widget face) when of == shape) {
       return face;
     }
-    Widget? endOf(BarEdge edge, bool cut) => cut
-        ? CutMark(edge: edge, width: grip, ink: _ink(context))
-        : grips
-        ? _handle(edge, grip)
-        : null;
-    final startEnd = endOf(BarEdge.start, cutStart);
-    final endEnd = endOf(BarEdge.end, cutEnd);
-    final move = moves ? _handle(BarEdge.whole, grip) : null;
-    // A thin track's grips take its top and bottom halves (a third
-    // would be too small to catch); its words start after them.
-    final h = widget.height;
-    final third = widget.tracks > 1 ? h / 2 : BarGrip.height;
-    const r = Radius.circular(4);
+    final ink = widget.textColor ?? Theme.of(context).colorScheme.onSurface;
+    const r = Radius.circular(7);
     final coloured = DecoratedBox(
       key: const Key('bar-face'),
       decoration: BoxDecoration(
@@ -410,133 +350,182 @@ class _ChartBarState extends State<ChartBar> {
           right: cutEnd ? Radius.zero : r,
         ),
         // A faint edge keeps near-white bars (LO) visible.
-        border: widget.outline == null
+        border: widget.picked
+            ? Border.all(color: barInk, width: 2)
+            : widget.outline == null
             ? Border.all(color: barInk.withValues(alpha: 0.18))
             : Border.all(color: widget.outline!, width: 1.5),
       ),
-      child: Stack(
-        fit: StackFit.expand,
+      child: Row(
         children: [
-          Padding(
-            padding: EdgeInsets.only(
-              left: thin && (startEnd != null || move != null) ? grip : 0,
-              // A thin track's length sits at its right end: the words
-              // stop before it.
-              right: thin && lengthIn ? lengthWidth : 0,
+          if (cutStart) CutMark(edge: BarEdge.start, ink: ink),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: cutStart ? 0 : pad,
+                right: lengthIn || cutEnd ? 0 : pad,
+              ),
+              child: labelled ? _words() : null,
             ),
-            child: _face(label: labelled),
           ),
           if (lengthIn)
-            Positioned(
-              right: thin && endEnd != null ? grip + 1 : 3,
-              bottom: thin ? 0 : 1,
-              height: thin ? h : third,
+            Padding(
+              padding: EdgeInsets.only(left: 4, right: cutEnd ? 0 : pad),
+              child: Text(
+                length,
+                key: const Key('bar-length'),
+                maxLines: 1,
+                softWrap: false,
+                style: lengthStyle.copyWith(color: ink),
+              ),
+            ),
+          if (cutEnd) CutMark(edge: BarEdge.end, ink: ink),
+        ],
+      ),
+    );
+    Widget bar = Opacity(
+      opacity: _edge != null ? 0.4 : (widget.faded ? 0.35 : 1),
+      child: coloured,
+    );
+    if (widget.hint case final h?) {
+      bar = Tooltip(
+        key: const Key('bar-hint'),
+        message: h,
+        triggerMode: TooltipTriggerMode.manual,
+        waitDuration: const Duration(milliseconds: 350),
+        child: bar,
+      );
+    }
+    if (widget.onTap case final tap?) {
+      bar = GestureDetector(
+        key: const Key('bar-tap'),
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: bar,
+      );
+    }
+    if (widget.onMoved != null) {
+      bar = HoldDragArea(
+        key: const Key('bar-move'),
+        behavior: HitTestBehavior.opaque,
+        onStart: (at) => _take(BarEdge.whole, at.dx),
+        onMove: (at) {
+          if (widget.movesRows) {
+            _over = ChartBoard.rowAt(context, at) ?? _over;
+          }
+          _carry(at.dx);
+        },
+        onDrop: _drop,
+        onCancel: _letGo,
+        child: bar,
+      );
+    }
+    const out = BarEnd.out;
+    // Into the bar no more than leaves its middle to be held.
+    final into = span / 3 < BarEnd.into ? span / 3 : BarEnd.into;
+    final built = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(left: out, right: out, top: 0, bottom: 0, child: bar),
+        if (lengthOut)
+          // Just past the bar's right end, whatever its width, as wide
+          // as its own words.
+          Positioned(
+            right: 0,
+            width: ends ? 0 : out - 3,
+            top: 0,
+            bottom: 0,
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: 0,
+              maxWidth: double.infinity,
               child: Align(
-                alignment: thin ? Alignment.centerRight : Alignment.bottomRight,
+                widthFactor: 1,
+                alignment: Alignment.centerLeft,
                 child: Text(
                   length,
                   key: const Key('bar-length'),
                   maxLines: 1,
                   softWrap: false,
-                  style: lengthStyle.copyWith(color: _ink(context)),
-                ),
-              ),
-            ),
-          if (startEnd != null)
-            Positioned(
-              left: 0,
-              bottom: 0,
-              width: grip,
-              height: third,
-              child: startEnd,
-            ),
-          if (move != null)
-            Positioned(
-              left: 0,
-              top: 0,
-              width: grip,
-              height: third,
-              child: move,
-            ),
-          if (endEnd != null)
-            Positioned(
-              right: 0,
-              top: 0,
-              width: grip,
-              height: third,
-              child: endEnd,
-            ),
-        ],
-      ),
-    );
-    final face = Opacity(
-      opacity: _edge != null ? 0.4 : (widget.faded ? 0.35 : 1),
-      child: coloured,
-    );
-    final bar = widget.hint == null
-        ? face
-        : Tooltip(
-            key: const Key('bar-hint'),
-            message: widget.hint,
-            triggerMode: TooltipTriggerMode.manual,
-            waitDuration: const Duration(milliseconds: 350),
-            child: face,
-          );
-    final press = widget.onLongPressDay;
-    final built = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: widget.onTap == null && press == null
-              ? bar
-              : GestureDetector(
-                  key: const Key('bar-tap'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onTap,
-                  onLongPressStart: press == null
-                      ? null
-                      : (d) {
-                          final lie = _lie();
-                          press(
-                            widget.window.value.dayAt(
-                              ((lie.from + d.localPosition.dx) / lie.dw)
-                                  .floor(),
-                            ),
-                          );
-                        },
-                  child: bar,
-                ),
-        ),
-        if (lengthOut)
-          // Just past the bar's right end, whatever its width, as wide
-          // as its own words.
-          Positioned.fill(
-            child: FractionalTranslation(
-              translation: const Offset(1, 0),
-              child: OverflowBox(
-                alignment: Alignment.centerLeft,
-                minWidth: 0,
-                maxWidth: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 3),
-                  child: Text(
-                    length,
-                    key: const Key('bar-length'),
-                    maxLines: 1,
-                    softWrap: false,
-                    style: lengthStyle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
+                  style: lengthStyle.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
             ),
           ),
+        if (ends && !cutStart)
+          Positioned(
+            left: 0,
+            width: out + into,
+            top: 0,
+            bottom: 0,
+            child: Transform.translate(
+              offset: Offset((out - into) / 2, 0),
+              transformHitTests: false,
+              child: _handle(BarEdge.start),
+            ),
+          ),
+        if (ends && !cutEnd)
+          Positioned(
+            right: 0,
+            width: out + into,
+            top: 0,
+            bottom: 0,
+            child: Transform.translate(
+              offset: Offset(-(out - into) / 2, 0),
+              transformHitTests: false,
+              child: _handle(BarEdge.end),
+            ),
+          ),
       ],
     );
-    _built = (shape, built);
-    return built;
+    final face = widget.onDates == null
+        ? built
+        : MouseRegion(
+            opaque: false,
+            hitTestBehavior: HitTestBehavior.deferToChild,
+            onEnter: (e) => _hovered(true),
+            onExit: (e) => _hovered(false),
+            child: built,
+          );
+    _built = (shape, face);
+    return face;
   }
+
+  void _hovered(bool on) {
+    if (on != _hover && mounted) setState(() => _hover = on);
+  }
+
+  /// On a tight bar the words are cut from the right, never squeezed
+  /// (관제 2026-12-02) — the stage name first, so it stays; the whole
+  /// words are the bar's hint.
+  Widget? _words() => widget.stage == null && widget.label == null
+      ? null
+      : FitText.rich(
+          TextSpan(
+            children: [
+              if (widget.stage case final st?)
+                TextSpan(
+                  text: st,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              if (widget.label case final l?)
+                TextSpan(text: widget.stage == null ? l : '  $l'),
+            ],
+          ),
+          tooltip: false,
+          condense: false,
+          // A thin track's words a little smaller, still there.
+          style: TextStyle(
+            fontSize: widget.tracks > 1 ? 9.5 : 12,
+            height: widget.tracks > 1 ? 1.0 : null,
+            color: widget.textColor,
+          ),
+        );
+
+  /// The least width a bar needs to show its label.
+  static const minLabel = 8.0;
 
   /// The last face built and the shape it was built for; the length's
   /// measured width. Dropped when the bar or its surroundings change.
@@ -582,7 +571,11 @@ class _ChartBarState extends State<ChartBar> {
       child: LayoutBuilder(
         builder: (context, box) {
           final lie = _lie();
-          return _inner(box.maxWidth, lie.cutStart, lie.cutEnd);
+          return _inner(
+            box.maxWidth - 2 * BarEnd.out,
+            lie.cutStart,
+            lie.cutEnd,
+          );
         },
       ),
     );
@@ -614,15 +607,16 @@ class _BarPlace extends SingleChildLayoutDelegate {
       .._dayWidth = constraints.maxWidth / bar.widget.window.value.days;
     final lie = bar._lie();
     final span = lie.to - lie.from;
+    // Room past its ends for their circles.
     return BoxConstraints.tightFor(
-      width: span > 0 ? span : 0,
+      width: span > 0 ? span + 2 * BarEnd.out : 0,
       height: bar.widget.height,
     );
   }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
-    bar._lie(size.width).from,
+    bar._lie(size.width).from - BarEnd.out,
     ChartBoard.barTop + track * (bar.widget.height + ChartBar.trackGap),
   );
 
@@ -635,31 +629,86 @@ class _BarPlace extends SingleChildLayoutDelegate {
 }
 
 /// Where a bar is cut by its window's edge (it goes on in the next
-/// window or month): a faint ⋯ in place of that end's grip.
+/// window or month): a faint arrow that way.
 class CutMark extends StatelessWidget {
-  const CutMark({
-    super.key,
-    required this.edge,
-    required this.width,
-    required this.ink,
-  });
+  const CutMark({super.key, required this.edge, required this.ink});
 
   final BarEdge edge;
-  final double width;
   final Color ink;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    key: Key('bar-cut-${edge.name}'),
-    width: width,
-    child: Center(
+  Widget build(BuildContext context) => Flexible(
+    child: ClipRect(
       child: Icon(
-        Icons.more_horiz,
-        size: 12,
+        key: Key('bar-cut-${edge.name}'),
+        edge == BarEdge.start ? Icons.chevron_left : Icons.chevron_right,
+        size: 13,
         color: ink.withValues(alpha: 0.55),
       ),
     ),
   );
+}
+
+/// A thin line under a row's bar from [start] to [end]: the user's own
+/// plan beneath the production's dates.
+class ChartPlanLine extends StatelessWidget {
+  const ChartPlanLine({
+    super.key,
+    required this.window,
+    required this.start,
+    required this.end,
+  });
+
+  final ValueListenable<ChartWindow> window;
+  final DateTime start;
+  final DateTime end;
+
+  static const height = 3.0;
+
+  @override
+  Widget build(BuildContext context) => CustomSingleChildLayout(
+    delegate: _LinePlace(window, start, end),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.onSurface,
+        borderRadius: BorderRadius.circular(height / 2),
+      ),
+    ),
+  );
+}
+
+class _LinePlace extends SingleChildLayoutDelegate {
+  _LinePlace(this.window, this.start, this.end) : super(relayout: window);
+
+  final ValueListenable<ChartWindow> window;
+  final DateTime start;
+  final DateTime end;
+
+  (double, double) _lie(double width) {
+    final w = window.value;
+    final dw = width / w.days;
+    double at(int i) => (i * dw).clamp(0.0, width);
+    return (at(w.indexOf(start)), at(w.indexOf(end) + 1));
+  }
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final (a, b) = _lie(constraints.maxWidth);
+    return BoxConstraints.tightFor(
+      width: b > a ? b - a : 0,
+      height: ChartPlanLine.height,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    _lie(size.width).$1,
+    ChartBoard.barTop + ChartBoard.barHeight + 1.5,
+  );
+
+  @override
+  bool shouldRelayout(_LinePlace old) =>
+      old.window != window || old.start != start || old.end != end;
 }
 
 /// Something placed in one day's cell of a row, at bar height (an
@@ -671,7 +720,6 @@ class ChartDayBox extends StatelessWidget {
     required this.day,
     required this.child,
     this.minWidth = 0,
-    this.onLongPressDay,
   });
 
   /// The row's days, followed by layout alone (as [ChartBar]).
@@ -679,36 +727,13 @@ class ChartDayBox extends StatelessWidget {
   final DateTime day;
   final Widget child;
 
-  /// A long press on the box, with the day under the finger (the box can
-  /// run over several): it lies over a bar, so the bar's own long press
-  /// goes on through it.
-  final ValueChanged<DateTime>? onLongPressDay;
-
   /// At least this wide, running on over the next days (a title to read).
   final double minWidth;
 
   @override
   Widget build(BuildContext context) => CustomSingleChildLayout(
     delegate: _DayPlace(window, day, minWidth),
-    child: switch (onLongPressDay) {
-      null => child,
-      final press => Builder(
-        builder: (context) => GestureDetector(
-          onLongPressStart: (d) {
-            // The row's own box: its width over the days is a day's.
-            final row = context
-                .findAncestorRenderObjectOfType<
-                  RenderCustomSingleChildLayoutBox
-                >();
-            if (row == null) return;
-            final w = window.value;
-            final dw = row.size.width / w.days;
-            press(w.dayAt(w.indexOf(day) + (d.localPosition.dx / dw).floor()));
-          },
-          child: child,
-        ),
-      ),
-    },
+    child: child,
   );
 }
 

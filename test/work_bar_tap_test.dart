@@ -12,8 +12,12 @@ import 'support/store_reads.dart';
 final now = DateTime(2026, 11, 27, 14);
 late CatalogueStore _store;
 
-Future<void> pumpWork(WidgetTester t, {AppView view = AppView.work}) async {
-  t.view.physicalSize = const Size(1280, 900);
+Future<void> pumpWork(
+  WidgetTester t, {
+  AppView view = AppView.work,
+  Size size = const Size(1280, 900),
+}) async {
+  t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
@@ -64,7 +68,7 @@ Finder details(String key) => find.byKey(Key('details-due-$key'));
 
 /// A tap on the board off every bar: under the last lane.
 Future<void> tapBlank(WidgetTester t) async {
-  final board = t.getRect(find.byKey(const Key('work-blank')));
+  final board = t.getRect(find.byKey(const Key('chart-blank')));
   await t.tapAt(Offset(board.center.dx, board.bottom - 12));
   await t.pump();
 }
@@ -77,11 +81,11 @@ void main() {
     final (key, r) = bars(t).first;
     expect(r.width, greaterThan(60), reason: 'room for the five spots');
     for (final (name, x) in [
-      ('left grip', r.left + 3),
+      ('left edge', r.left + 3),
       ('left end', r.left + 18),
       ('middle', r.center.dx),
       ('right end', r.right - 18),
-      ('right grip', r.right - 3),
+      ('right edge', r.right - 3),
     ]) {
       await t.tapAt(Offset(x, r.center.dy));
       await t.pump();
@@ -135,5 +139,40 @@ void main() {
     await t.tapAt(t.getRect(tap).centerRight - const Offset(3, 0));
     await t.pump();
     expect(details(key), findsOneWidget);
+  });
+
+  testWidgets('the pressed row stays in sight when its card takes the lower '
+      'half', (t) async {
+    await pumpWork(t, view: AppView.timeline, size: const Size(390, 844));
+    final rows = find.byWidgetPredicate(
+      (w) => '${w.key}'.contains("'tl-label-"),
+    );
+    final low = rows.hitTestable().last;
+    final key = t.widget(low).key!;
+    final pill = find.byKey(const Key('timer-pill'));
+    await t.tapAt(t.getRect(low).topLeft + const Offset(30, 12));
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const Key('card-panel')), findsOneWidget);
+    expect(find.byKey(key).hitTestable(), findsOneWidget);
+    expect(
+      t.getRect(find.byKey(key)).bottom,
+      lessThanOrEqualTo(t.getRect(pill).top + 0.5),
+    );
+  });
+
+  testWidgets('a pinch over a bar carries nothing', (t) async {
+    await pumpWork(t);
+    final (_, r) = bars(t).first;
+    final before = _store.calendarLayout().layout;
+    final a = await t.startGesture(r.center);
+    final b = await t.startGesture(r.center + const Offset(80, 60), pointer: 2);
+    await t.pump(const Duration(milliseconds: 500));
+    await a.moveBy(const Offset(-60, 0));
+    await b.moveBy(const Offset(60, 0));
+    await a.up();
+    await b.up();
+    await t.pump();
+    expect(_store.calendarLayout().layout.sameAs(before), isTrue);
   });
 }

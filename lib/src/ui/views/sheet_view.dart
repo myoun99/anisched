@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/unit_bundles.dart';
 import '../frame.dart';
+import '../hold_drag.dart';
 import '../kept.dart';
 import '../palette.dart';
 import '../../core/size_class.dart';
@@ -36,7 +37,7 @@ class SheetView extends StatefulWidget {
   /// Units to list, as given: filtered, in the user's order.
   final List<PartGroup> parts;
 
-  /// Turns on the rows' drag grips; gets the shown keys in their new order.
+  /// Rows held and dragged take another place; gets the shown keys in their new order.
   final ValueChanged<List<String>>? onReorder;
 
   /// The instant deadlines count from.
@@ -117,7 +118,9 @@ class _SheetViewState extends State<SheetView> {
   }
 
   /// One unit's line, and its details when open.
-  Widget _unit(PartGroup p, {UnitBundle? bundle}) {
+  /// [row]: the list's item, carried by its line to another place; null
+  /// for a bundle's stage.
+  Widget _unit(PartGroup p, {UnitBundle? bundle, int? row}) {
     final sel = widget.wiring.selection;
     final key = bundle?.key ?? p.key;
     final open = _lines.expanded.contains(key);
@@ -125,23 +128,25 @@ class _SheetViewState extends State<SheetView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PartLine(
-          group: p,
-          bundle: bundle,
-          client: widget.wiring.clientOf?.call(p),
-          now: widget.now,
-          dayStartMinutes: widget.dayStartMinutes,
-          expanded: open,
-          selected: _lines.selected == key,
-          signals: widget.wiring.signals[p.key],
-          picked: sel?.of(whole) ?? Picked.none,
-          onDue: widget.wiring.onDue == null
-              ? null
-              : (d) => widget.wiring.onDue!(p, d),
-          onLongPress: sel == null ? null : () => sel.toggleGroup(whole),
-          onTap: () => sel != null && sel.picking
-              ? sel.toggleGroup(whole)
-              : _toggle(key),
+        _carried(
+          row,
+          PartLine(
+            group: p,
+            bundle: bundle,
+            client: widget.wiring.clientOf?.call(p),
+            now: widget.now,
+            dayStartMinutes: widget.dayStartMinutes,
+            expanded: open,
+            selected: _lines.selected == key,
+            signals: widget.wiring.signals[p.key],
+            picked: sel?.of(whole) ?? Picked.none,
+            onDue: widget.wiring.onDue == null
+                ? null
+                : (d) => widget.wiring.onDue!(p, d),
+            onTap: () => sel != null && (sel.picking || pickKeyHeld)
+                ? sel.toggleGroup(whole)
+                : _toggle(key),
+          ),
         ),
         if (open && bundle == null) widget.wiring.details(p),
         // An open bundle lists its stages, each opening on its own.
@@ -151,6 +156,11 @@ class _SheetViewState extends State<SheetView> {
       ],
     );
   }
+
+  Widget _carried(int? row, Widget line) =>
+      row == null || widget.onReorder == null
+      ? line
+      : HoldDragRow(index: row, child: line);
 
   @override
   Widget build(BuildContext context) {
@@ -172,35 +182,13 @@ class _SheetViewState extends State<SheetView> {
                   lines: _lines,
                   keys: {b.key, for (final g in b.stages) g.key},
                   build: () => Kept(
-                    of: _madeOf(b),
-                    builder: (_) =>
-                        b.single ? _unit(b.lead) : _unit(b.lead, bundle: b),
+                    of: [..._madeOf(b), i],
+                    builder: (_) => b.single
+                        ? _unit(b.lead, row: i)
+                        : _unit(b.lead, bundle: b, row: i),
                   ),
                 );
-                if (widget.onReorder == null) return body;
-                return Row(
-                  key: ValueKey(b.key),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.grab,
-                        child: SizedBox(
-                          key: Key('grip-${b.key}'),
-                          width: 22,
-                          height: 52,
-                          child: Icon(
-                            Icons.drag_indicator,
-                            size: 16,
-                            color: c.faint,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(child: body),
-                  ],
-                );
+                return body;
               }),
             ),
           ),

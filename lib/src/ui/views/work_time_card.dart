@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/work_time.dart';
+import '../../models/work_day.dart';
 import '../../services/catalogue_reader.dart';
 
 import '../format.dart';
@@ -180,13 +181,13 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
   /// [workTimeDay] named a day: its week, that day opened, the card in
   /// sight.
   void _openDay() {
-    final day = workTimeDay.value;
-    if (day == null) return;
+    final asked = workTimeDay.value;
+    if (asked == null) return;
     workTimeDay.value = null;
     _set(() {
       _span = WorkSpan.week;
-      _at = day;
-      _picked = chartDay(day);
+      _at = asked;
+      _picked = chartDay(asked);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(Scrollable.ensureVisible(context, alignment: 0.1));
@@ -236,7 +237,7 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
     if (time == null) return const [];
     return [
       for (final d in time.days)
-        _Day(chartDay(d.day), DayKind.values.byName(d.kind.name), [
+        _Day(dateOf(d.day), DayKind.values.byName(d.kind.name), [
           for (final p in time.parts(d, _split))
             (
               key: p.key.id,
@@ -435,7 +436,7 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
             height: 16,
             child: switch (days.where((d) => d.day == _hovered).firstOrNull) {
               final d? => Text(
-                '${formatDate(d.day)}  ${formatWorked(_sum(d.shares))}',
+                '${formatDate(startOfDay(d.day))}  ${formatWorked(_sum(d.shares))}',
                 key: const Key('wt-hover'),
                 style: TextStyle(fontSize: 11, color: c.muted),
               ),
@@ -605,8 +606,8 @@ class _Bars extends StatelessWidget {
       final by = {for (final d in days) d.day: d};
       return [
         for (
-          var d = chartDay(from);
-          d.isBefore(chartDay(to));
+          var d = dateOf(from);
+          d.isBefore(dateOf(to));
           d = d.add(const Duration(days: 1))
         )
           _Column(
@@ -626,7 +627,7 @@ class _Bars extends StatelessWidget {
     return [
       for (var m = 1; m <= 12; m++)
         _Column(
-          day: chartDay(DateTime(from.year, m)),
+          day: dateOf(DateTime(from.year, m)),
           top: '$m',
           shares: [
             for (final d in days)
@@ -909,8 +910,8 @@ class _Calendar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final first = chartDay(from);
-    final count = chartDay(to).difference(first).inDays;
+    final first = dateOf(from);
+    final count = dateOf(to).difference(first).inDays;
     // Weeks down for a month (and a week); across for a year.
     final across = count > 62;
     final lead = first.weekday - 1;
@@ -956,7 +957,7 @@ class _Calendar extends StatelessWidget {
                 first: first,
                 count: count,
                 across: across,
-                times: {for (final d in days) chartDay(d.day): _sum(d.shares)},
+                times: {for (final d in days) dateOf(d.day): _sum(d.shares)},
                 today: today,
                 picked: picked,
                 // The darkest at the goal, or at eight hours without one.
@@ -1173,7 +1174,7 @@ class WorkDayOpened extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    formatDate(detail.day),
+                    formatDate(startOfDay(detail.day)),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),

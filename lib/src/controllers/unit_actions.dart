@@ -4,7 +4,6 @@
 library;
 
 import '../models/catalogue.dart';
-import '../models/lanes.dart';
 import '../models/progress.dart';
 import '../services/catalogue_store.dart';
 import 'registration.dart';
@@ -69,74 +68,8 @@ void editUnitRevision(
   }
 }
 
-/// [g]'s estimate as one stretch, for a card with none.
-void planUnit(CatalogueStore store, PartGroup g, DateTime start, DateTime end) {
-  final (a, b) = wholeDays(start, end);
-  if (g.kind == GroupKind.part) {
-    store.setPartPlan(g.partId!, g.stageId, start: a, end: b);
-  } else {
-    for (final t in g.tasks) {
-      store.setTaskPlan(t.id, start: a, end: b);
-    }
-  }
-}
-
-/// The cuts of [g] still to do (in hand or on hold).
-int cutsLeft(PartGroup g) => g.inHand + g.waiting;
-
-/// The units with work left and no plan of it yet, soonest deadline first.
-List<PartGroup> unplanned(Iterable<PartGroup> groups) {
-  final far = DateTime(9999);
-  return [
-    for (final g in groups)
-      if (g.live && cutsLeft(g) > 0 && g.planSpans.isEmpty) g,
-  ]..sort((a, b) => (a.dueAt ?? far).compareTo(b.dueAt ?? far));
-}
-
-/// Days a stretch for [g] runs: its cuts left at its stage's usual pace
-/// ([perDay] cuts a day), rounded, at least one.
-int planDays(PartGroup g, double? perDay) {
-  final left = cutsLeft(g);
-  if (perDay == null || perDay <= 0) return 1;
-  final n = (left / perDay).round();
-  return n < 1 ? 1 : n;
-}
-
-/// Where a stretch of [days] goes by itself: the last free one that ends
-/// by [due] and does not start before [today] (no deadline: the first
-/// free one), in the first lane with room. None free: at the deadline,
-/// on no lane.
-({DateTime start, DateTime end, int? lane}) freePlace(
-  LaneLayout lanes, {
-  required int days,
-  required DateTime today,
-  DateTime? due,
-}) {
-  Span from(DateTime d, [int by = 0]) => Span(
-    '',
-    DateTime(d.year, d.month, d.day + by),
-    DateTime(d.year, d.month, d.day + by + days - 1),
-  );
-  ({DateTime start, DateTime end, int? lane}) at(Span s, int? lane) => (
-    start: DateTime(s.start.year, s.start.month, s.start.day),
-    end: DateTime(s.end.year, s.end.month, s.end.day),
-    lane: lane,
-  );
-  final first = from(today.toLocal());
-  if (due == null) {
-    // Past every bar there is room, so this ends.
-    for (var n = 0; ; n++) {
-      final s = from(today.toLocal(), n);
-      if (lanes.roomFor(s) case final lane?) return at(s, lane);
-    }
-  }
-  final by = from(due.toLocal(), 1 - days);
-  final last = by.start.isBefore(first.start) ? first : by;
-  for (var s = last; !s.start.isBefore(first.start); s = from(s.start, -1)) {
-    if (lanes.roomFor(s) case final lane?) return at(s, lane);
-  }
-  return at(last, null);
-}
+/// The plan stretch a work bar draws ([PlanSpan.key]).
+int planSpanOf(String barKey) => int.parse(barKey.substring('span:'.length));
 
 /// A hold to write: whole parts (so cuts added later follow) and loose
 /// tasks, put on hold or — when every picked open task already waits —

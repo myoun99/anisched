@@ -26,6 +26,7 @@ import '../widgets.dart';
 import '../text/strings.dart';
 import '../fit_text.dart';
 import '../format.dart';
+import '../hold_drag.dart';
 import '../palette.dart';
 
 // The charts' days and shared state are the controllers'.

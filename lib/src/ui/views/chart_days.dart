@@ -314,7 +314,7 @@ class _TodayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     ChartPaints.today++;
     final window = this.window.value;
-    final today = window.indexOf(this.today);
+    final today = window.indexOf(chartDay(this.today));
     if (today < 0 || today >= window.days) return;
     final dw = size.width / window.days;
     canvas.drawRect(
@@ -404,7 +404,11 @@ class ChartHeader extends StatelessWidget {
     this.rows = defaultRulerRows,
     this.onDayTap,
     this.onEvent,
+    this.mark,
   });
+
+  /// A day named in red on the last line, by its end ([ChartMark]).
+  final ChartMark? mark;
 
   final ChartWindow window;
   final DateTime today;
@@ -463,6 +467,43 @@ class ChartHeader extends StatelessWidget {
     );
   }
 
+  /// [mark]'s words against its line: before it, or after it by the
+  /// chart's left edge. Null: its day is out of sight.
+  Widget? _flag(BuildContext context, double width, double top) {
+    final m = mark;
+    if (m == null) return null;
+    final x = (window.indexOf(m.day) + 1) * width / window.days;
+    if (x <= 0 || x > width) return null;
+    final scheme = Theme.of(context).colorScheme;
+    final after = x < 96;
+    return Positioned(
+      key: const Key('chart-mark-flag'),
+      left: after ? x - 2 : null,
+      right: after ? null : width - x,
+      top: top,
+      height: noteRow,
+      child: IgnorePointer(
+        child: ColoredBox(
+          color: scheme.error,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Center(
+              child: Text(
+                m.text,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1,
+                  color: scheme.onError,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -484,7 +525,7 @@ class ChartHeader extends StatelessWidget {
             child: CustomPaint(
               painter: _HeaderPainter(
                 window: window,
-                today: window.indexOf(today),
+                today: window.indexOf(chartDay(today)),
                 days: days,
                 marks: dayMarkColors(context),
                 muted: c.muted,
@@ -559,6 +600,7 @@ class ChartHeader extends StatelessWidget {
                           onEvent: onEvent,
                         ),
                       ),
+                  ?_flag(context, box.maxWidth, at.note),
                 ],
               );
             },

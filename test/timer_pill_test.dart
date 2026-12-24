@@ -159,4 +159,34 @@ void main() {
       }
     }
   });
+
+  // 관제 2026-12-24: a notice across the whole of a lying screen.
+  testWidgets('a notice is as wide as its words; lying, it stands beside the '
+      'pill', (t) async {
+    await pump(t);
+    t.view.physicalSize = const Size(844, 390);
+    await t.pump();
+    for (final left in [true, false]) {
+      pillPlace.value = (left: left, down: 1);
+      await t.pump();
+      showNotice(
+        t.element(find.byType(AppShell)),
+        '빼기 · 3 cut',
+        action: (label: '되돌리기', onPressed: () {}, key: null),
+      );
+      await t.pumpAndSettle();
+      final bar = t.getRect(
+        find
+            .descendant(
+              of: find.byType(SnackBar),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(bar.width, lessThan(320));
+      expect(bar.bottom, closeTo(pill(t).bottom, 0.5));
+      expect(bar.overlaps(pill(t)), isFalse);
+      expect(t.getSize(find.text('빼기 · 3 cut')).height, lessThan(24));
+    }
+  });
 }

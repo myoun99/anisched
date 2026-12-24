@@ -22,6 +22,20 @@ void main() {
   final dart =
       '${Platform.environment['FLUTTER_ROOT']}/bin/cache/dart-sdk/bin/dart';
 
+  // Pressed and carried on the charts (the day pressed is the day kept): west and
+  // east of Greenwich.
+  for (final zone in ['Asia/Tokyo', 'America/New_York']) {
+    test('days pressed and carried on the charts in $zone', () async {
+      final r = await Process.run(
+        '${Platform.environment['FLUTTER_ROOT']}/bin/flutter',
+        ['test', '--no-pub', '--no-test-assets', 'test/zones/chart_probe.dart'],
+        environment: {'TZ': zone, 'PROBE_OFFSETS': zones[zone]!},
+      );
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(r.stdout, contains('All tests passed'));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
+
   for (final MapEntry(key: zone, value: offsets) in zones.entries) {
     test('the user\'s days in $zone', () async {
       final r = await Process.run(

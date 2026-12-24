@@ -2,12 +2,12 @@ import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/fold.dart';
-import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/navigate.dart';
 
@@ -60,7 +60,7 @@ void main() {
     final g = store.partGroups().firstWhere(
       (g) => g.kind == GroupKind.part && g.inHand > 0,
     );
-    await t.longPress(find.byKey(Key('line-${g.key}')));
+    await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
     await t.tap(find.byKey(const Key('pick-hold')));
     await t.pump();
@@ -73,7 +73,7 @@ void main() {
     expect(after.tasks.first.waitReason, 'LO 待ち');
     expect(find.byKey(Key('hold-mark-${g.key}')), findsOneWidget);
 
-    await t.longPress(find.byKey(Key('line-${g.key}')));
+    await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
     expect(find.text('대기 해제'), findsOneWidget);
     await t.tap(find.byKey(const Key('pick-hold')));
@@ -151,7 +151,7 @@ void main() {
     final g = store.partGroups().firstWhere(
       (g) => g.kind == GroupKind.part && g.inHand > 0,
     );
-    await t.longPress(find.byKey(Key('line-${g.key}')));
+    await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
     // Pull waits behind ⋯ when the bar is short of room.
     if (find.byKey(const Key('pick-drop')).evaluate().isEmpty) {
@@ -188,7 +188,7 @@ void main() {
     expect(find.byKey(Key('line-${g.key}')), findsOneWidget);
   });
 
-  testWidgets('a tap on a timeline row opens the list details below it', (
+  testWidgets('a press on a schedule row opens its card beside the chart', (
     t,
   ) async {
     final store = await pumpShell(t);
@@ -199,10 +199,9 @@ void main() {
     await t.pump();
     final details = find.byKey(Key('details-${g.key}'));
     expect(details, findsOneWidget);
-    // Across the whole board, label column and dates.
     expect(
-      t.getRect(details).width,
-      greaterThan((1280 - AppFrame.tabRail) * 0.9),
+      find.ancestor(of: details, matching: find.byKey(const Key('card-panel'))),
+      findsOneWidget,
     );
     await t.tap(find.byKey(Key('details-kickoff-${g.key}')));
     await t.pump();

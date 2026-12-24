@@ -45,6 +45,9 @@ class SlidingRow extends StatefulWidget {
 class _SlidingRowState extends State<SlidingRow> {
   final _scroll = ScrollController();
 
+  /// The row keeps its place when its faded ends come or go around it.
+  final _row = GlobalKey();
+
   /// Which ends have more past them: (before, after).
   var _more = (false, false);
 
@@ -107,6 +110,7 @@ class _SlidingRowState extends State<SlidingRow> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final row = NotificationListener<ScrollMetricsNotification>(
+        key: _row,
         onNotification: (_) {
           _later();
           return false;

@@ -108,6 +108,10 @@ String formatDate(DateTime? d) {
   };
 }
 
+/// Days [a] to [b]: 「12/3(목) ~ 12/5(토)」, one day alone.
+String daysText(DateTime a, DateTime b) =>
+    a == b ? formatDate(a) : '${formatDate(a)} ~ ${formatDate(b)}';
+
 /// 「B파트」, 「파트 없음」 for an episode's loose cuts, or the items' labels.
 ///
 /// Every screen names a unit through this one function. A part-less unit

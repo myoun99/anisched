@@ -13,6 +13,7 @@ import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/slow_board.dart';
 import 'support/store_reads.dart';
@@ -210,6 +211,7 @@ void main() {
       expect(top(t, a), top(t, b), reason: 'one lane');
       expect(find.text('넘침'), findsNothing);
       final dw = dayWidth(t, spans);
+      await showEnds(t, bar(a));
       await t.drag(
         find.descendant(of: bar(a), matching: find.byKey(const Key('bar-end'))),
         Offset(dw * 4, 0),
@@ -248,6 +250,7 @@ void main() {
       final a = spans['A']!;
       final dw = dayWidth(t, spans);
       final gate = reader.gate = Completer<void>();
+      await showEnds(t, bar(a));
       await t.drag(
         find.descendant(of: bar(a), matching: find.byKey(const Key('bar-end'))),
         Offset(dw * 4, 0),
@@ -274,18 +277,20 @@ void main() {
       final from = t.getCenter(
         find.descendant(
           of: bar(c),
-          matching: find.byType(LongPressDraggable<String>),
+          matching: find.byKey(const Key('bar-face')),
         ),
       );
       final lane = top(t, c) - top(t, spans['A']!);
       expect(lane, greaterThan(0));
-      final to = t.getCenter(find.byKey(const Key('lane-0')));
+      final to = t.getCenter(find.byKey(const Key('drop-lane-0')));
       final g = await t.startGesture(from);
       await t.pump(const Duration(milliseconds: 600));
       await g.moveTo(Offset(from.dx, to.dy));
       await t.pump();
-      expect(find.byKey(const Key('lane-drop-over')), findsOneWidget);
-      expect(find.byKey(const Key('lane-drop')), findsNothing);
+      final landing = ChartBoard.previewOf(
+        t.element(find.byKey(const Key('empty-days')).first),
+      )!;
+      expect(landing.value!.clash, isTrue);
       await g.up();
       await t.pumpAndSettle();
       expect(where(store.calendarLayout().layout, spans), {

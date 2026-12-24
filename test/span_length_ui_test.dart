@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'stats_view_test.dart' show pumpStats;
 
 void main() {
-  testWidgets('a bar of several days says its length bottom right; the '
+  testWidgets('a bar of several days says its length at its right end; the '
       'details say the same', (t) async {
     chartView.value = const ChartView();
     await pumpStats(t, const Size(1440, 900), view: AppView.timeline);
@@ -30,7 +30,7 @@ void main() {
     final want = spanLengthText(bar.start, bar.end);
     expect(want, isNotNull);
     expect(t.widget<Text>(text).data, want);
-    // Bottom right of its bar.
+    // At the right end of its bar.
     final face = t.getRect(
       find.descendant(
         of: find.byWidget(bar),
@@ -39,7 +39,8 @@ void main() {
     );
     final r = t.getRect(text);
     expect(r.right, lessThanOrEqualTo(face.right));
-    expect(r.center.dy, greaterThan(face.center.dy));
+    expect(r.left, greaterThan(face.center.dx));
+    expect(r.center.dy, closeTo(face.center.dy, 1));
 
     // Its card's details: the schedule row ends with the same words.
     await t.tapAt(face.center);

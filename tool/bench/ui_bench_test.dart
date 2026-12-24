@@ -18,6 +18,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../test/support/hands.dart';
+
 final now = DateTime(2026, 11, 27, 14);
 
 /// The example catalogue [copies] times, a week apart: a big document.
@@ -123,7 +125,7 @@ void main() {
         .first;
     for (var i = 0; i < 40; i++) {
       if (find
-          .byKey(const Key('bar-end'))
+          .byKey(const Key('bar-move'))
           .hitTestable()
           .evaluate()
           .isNotEmpty) {
@@ -133,9 +135,9 @@ void main() {
       await t.pump();
     }
     await t.pump();
-    final end = find.byKey(const Key('bar-end')).hitTestable().first;
-    final g = await t.startGesture(t.getCenter(end));
-    await measure(t, 'timeline: drag bar end (per move)', 20, (i) async {
+    final bar = find.byKey(const Key('bar-move')).hitTestable().first;
+    final g = await hold(t, t.getCenter(bar));
+    await measure(t, 'timeline: carry a bar (per move)', 20, (i) async {
       await g.moveBy(const Offset(6, 0));
       await t.pump();
     });
@@ -193,9 +195,9 @@ void main() {
       chartView.value = chartView.value.scrolled(1);
       await t.pump();
     });
-    final end = find.byKey(const Key('bar-end')).first;
-    final g = await t.startGesture(t.getCenter(end));
-    await measure(t, 'work: drag bar end (per move)', 20, (i) async {
+    final bar = find.byKey(const Key('bar-move')).first;
+    final g = await hold(t, t.getCenter(bar));
+    await measure(t, 'work: carry a bar (per move)', 20, (i) async {
       await g.moveBy(const Offset(6, 0));
       await t.pump();
     });
@@ -240,8 +242,7 @@ void main() {
     });
     // A row dragged two places down and dropped (유저 2026-11-30): the
     // drop draws the new order once; the document's answer moves nothing.
-    final grip = await t.startGesture(t.getCenter(byPrefix('grip-').first));
-    await t.pump(const Duration(milliseconds: 50));
+    final grip = await hold(t, t.getCenter(byPrefix('line-').first));
     for (var i = 0; i < 6; i++) {
       await grip.moveBy(const Offset(0, 14));
       await t.pump(const Duration(milliseconds: 20));
@@ -251,7 +252,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 60));
     });
     // A picked line moved to another status.
-    await t.longPress(byPrefix('line-').first);
+    await pickRow(t, byPrefix('line-').first);
     await t.pump();
     final apply = byPrefix('apply-').hitTestable().first;
     await t.tap(apply);

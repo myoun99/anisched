@@ -11,16 +11,17 @@ import '../format.dart';
 import '../../controllers/selection.dart';
 import '../theme.dart';
 import '../client_chip.dart';
-import '../kept.dart';
 import 'chart.dart';
 import '../event_editor.dart';
+import '../hold_drag.dart';
 import '../palette.dart';
 import '../text/strings.dart';
 import '../fit_text.dart';
 
 /// The production schedule only: one bar per unit from kickoff to
-/// deadline, the deadline's D-day on the right of the name. Dragging a
-/// bar's end moves the kickoff or the deadline. Units bundled in the list
+/// deadline, the deadline's D-day on the right of the name, the user's
+/// own plan a thin line under it. A bar carried moves both dates, its end
+/// one of them; a press opens its card. Units bundled in the list
 /// (one part's LO and 原画, [bundleUnits]) share one row, every stage's
 /// bar on it named by its stage; opened, the row lists its stages as rows
 /// of their own, as the list does.
@@ -35,7 +36,6 @@ class TimelineView extends StatefulWidget {
     this.selection,
     this.onReorder,
     this.onDue,
-    this.details,
     this.events = const {},
     this.cardEvents = const {},
     this.onNewEvent,
@@ -44,7 +44,7 @@ class TimelineView extends StatefulWidget {
     this.open,
   });
 
-  /// The card opened under its row; null: the view keeps its own.
+  /// The open card (the frame shows it); null: the view keeps its own.
   final OpenCard? open;
 
   /// Dated events by episode (null: on no episode), shown on that
@@ -54,20 +54,17 @@ class TimelineView extends StatefulWidget {
   /// Events of one card, by its key, shown on that card's bar alone.
   final Map<String, List<EventRow>> cardEvents;
 
-  /// A long press on a row's day: a new event there.
+  /// Empty days of a row held: a new event for its card there.
   final void Function(PartGroup group, DateTime day)? onNewEvent;
 
   /// An event tapped, a card's or the ruler's: edit or remove it.
   final ValueChanged<EventRow>? onEvent;
 
-  /// A unit's details (the list's own, from the shell's wiring), opened
-  /// under its row across the whole board by a tap on the row's label.
-  final Widget Function(PartGroup group)? details;
-
   /// Sets a unit's deadline (tap on its D label).
   final void Function(PartGroup group, DateTime due)? onDue;
 
-  /// Turns on the rows' drag grips; gets the shown keys in their new order.
+  /// Rows held by their names and dragged take another place; gets the
+  /// shown keys in their new order.
   final ValueChanged<List<String>>? onReorder;
 
   /// Units in display order.
@@ -121,6 +118,16 @@ class _TimelineViewState extends State<TimelineView>
     () => _expanded.contains(key) ? _expanded.remove(key) : _expanded.add(key),
   );
 
+  /// A bar pressed: its card — or, picking, one more picked.
+  void _press(PartGroup g) {
+    final sel = widget.selection;
+    if (sel != null && (sel.picking || pickKeyHeld)) {
+      sel.toggleGroup(g);
+    } else {
+      opened.value = g.key;
+    }
+  }
+
   /// [parts] as rows: bundled as the list bundles them, an opened
   /// bundle's stages under it.
   List<_Row> _rowsOf(List<PartGroup> parts) => [
@@ -145,6 +152,7 @@ class _TimelineViewState extends State<TimelineView>
     now: widget.now,
     size: widget.layout.size,
     labelWidth: _labelWidth,
+    opened: opened,
     ends: () => [for (final g in widget.parts) ?g.dueAt],
     board: (context, place) => _board(
       context,
@@ -174,20 +182,27 @@ class _TimelineViewState extends State<TimelineView>
         days: widget.days,
         labelWidth: _labelWidth,
         rowCount: rows.length,
+        sightRow: switch (rows.indexWhere(
+          (r) =>
+              r.group.key == opened.value ||
+              (r.bundle?.stages.any((g) => g.key == opened.value) ?? false),
+        )) {
+          -1 => null,
+          final i => i,
+        },
         rowKey: (i) => ValueKey(rows[i].key),
         // A row shows its cards (as the document handed them back), their
-        // events, whether it is open, and the minute; an opened row's
-        // details read more, so it is built every time.
+        // events, whether it is open, and the minute.
         rowMadeOf: (i) {
           final r = rows[i];
           final now = widget.now;
           return [
-            if (r.bundle == null && opened.value == r.key) Kept.always(),
             for (final g in r.bundle?.stages ?? [r.group]) ...[
               g,
               stageColor(g.stageName),
               widget.events[g.episodeId],
               widget.cardEvents[g.key],
+              opened.value == g.key,
             ],
             r.inner,
             r.bundle != null && _expanded.contains(r.key),
@@ -197,7 +212,6 @@ class _TimelineViewState extends State<TimelineView>
             widget.onNewEvent == null,
             widget.onEvent == null,
             widget.onDue == null,
-            widget.details == null,
             DateTime(now.year, now.month, now.day, now.hour, now.minute),
             appLang.value,
           ];
@@ -232,7 +246,7 @@ class _TimelineViewState extends State<TimelineView>
                 : opened.value == r.key,
             onOpen: r.bundle != null
                 ? () => _toggleBundle(r.key)
-                : (widget.details == null ? null : () => opened.toggle(r.key)),
+                : () => opened.toggle(r.key),
           );
         },
         bars: (context, i, window) {
@@ -252,16 +266,12 @@ class _TimelineViewState extends State<TimelineView>
                 stage: true,
                 events: n == 0,
                 track: tracks[s.key],
-                onTap: () => _toggleBundle(b.key),
               ),
           ];
         },
-        below: widget.details == null
+        onEmpty: widget.onNewEvent == null
             ? null
-            : (context, i) =>
-                  rows[i].bundle == null && opened.value == rows[i].key
-                  ? widget.details!(rows[i].group)
-                  : null,
+            : (i, _, day) => widget.onNewEvent!(rows[i].group, day),
       );
 
   /// [g]'s bar as a span, when it has both dates the right way round.
@@ -276,11 +286,10 @@ class _TimelineViewState extends State<TimelineView>
   static bool _inWindow(PartGroup g, ChartWindow w) {
     final s = g.kickoffAt;
     final e = g.dueAt;
-    return s != null && e != null && w.meets(s, e);
+    return s != null && e != null && w.meets(chartDay(s), chartDay(e));
   }
 
-  /// [g]'s bar, its episode's events and its own. On a bundle's row the
-  /// bar is named by its [stage] and a tap opens the bundle ([onTap]).
+  /// [g]'s bar, its episode's events and its own., its plan under it.
   List<Widget> _bars(
     BuildContext context,
     PartGroup g,
@@ -288,24 +297,22 @@ class _TimelineViewState extends State<TimelineView>
     bool stage = false,
     bool events = true,
     ({int track, int of})? track,
-    VoidCallback? onTap,
   }) {
     final start = g.kickoffAt;
     final end = g.dueAt;
     final dated = start != null && end != null && !end.isBefore(start);
     final onSchedule = widget.onSchedule;
-    final onNew = widget.onNewEvent;
     bool onBar(DateTime d) =>
         dated &&
-        !chartDay(d).isBefore(chartDay(start)) &&
-        !chartDay(d).isAfter(chartDay(end));
+        !dateOf(d).isBefore(chartDay(start)) &&
+        !dateOf(d).isAfter(chartDay(end));
     return [
       if (dated)
         ChartBar(
           key: Key(stage ? 'tl-stage-bar-${g.key}' : 'tl-bar-${g.key}'),
           window: window,
-          start: start,
-          end: end,
+          start: chartDay(start),
+          end: chartDay(end),
           color: stageColor(g.stageName),
           textColor: barInk,
           stage: stageText(g.stageName),
@@ -314,13 +321,16 @@ class _TimelineViewState extends State<TimelineView>
           tracks: track?.of ?? 1,
           faded: g.faded,
           onDates: onSchedule == null ? null : (s, e) => onSchedule(g, s, e),
-          // A tap on the bar opens the row (as the work tab's bars do).
-          onTap:
-              onTap ??
-              (widget.details == null ? null : () => opened.value = g.key),
-          // A long press on the bar puts an event on that day, for this
-          // card; the row's days off the bar do nothing.
-          onLongPressDay: onNew == null ? null : (d) => onNew(g, d),
+          onMoved: onSchedule == null ? null : (s, e, _) => onSchedule(g, s, e),
+          picked: opened.value == g.key,
+          onTap: () => _press(g),
+        ),
+      for (final p in g.planSpans)
+        ChartPlanLine(
+          key: Key('tl-plan-${p.id}'),
+          window: window,
+          start: chartDay(p.start),
+          end: chartDay(p.end),
         ),
       // The episode's own events (once on a bundle's row), then this
       // card's alone.
@@ -333,12 +343,6 @@ class _TimelineViewState extends State<TimelineView>
           window: window,
           day: e.date,
           minWidth: 72,
-          // Over the bar, the bar's long press (an event) goes on.
-          onLongPressDay: onNew == null
-              ? null
-              : (d) {
-                  if (onBar(d)) onNew(g, d);
-                },
           child: EventMark(
             event: e,
             onBar: onBar(e.date),
@@ -369,7 +373,7 @@ class EventMark extends StatelessWidget {
     final ink = onBar ? barInk : Theme.of(context).colorScheme.onSurface;
     final time = event.timeMinutes;
     return Tooltip(
-      // Hover only: a long press belongs to the bar under it (an event).
+      // Hover only: a hold belongs to the bar under it, which it carries.
       triggerMode: TooltipTriggerMode.manual,
       message: [
         if (time != null) eventTimeLabel(time),
@@ -378,41 +382,52 @@ class EventMark extends StatelessWidget {
       ].join('  '),
       child: GestureDetector(
         onTap: onTap,
-        child: DecoratedBox(
-          decoration: onBar
-              ? const BoxDecoration()
-              : BoxDecoration(
-                  color: c.panelAlt,
-                  border: Border.all(color: c.line),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            // The flag, then the title in what is left; a cell narrower
-            // than the flag (a year's band) clips it, never overflows.
-            child: ClipRect(
-              child: Stack(
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Icon(Icons.flag, size: 10, color: ink),
+        // The bar under it is pressed too: a drag there carries it.
+        behavior: HitTestBehavior.translucent,
+        child: IgnorePointer(
+          child: LayoutBuilder(
+            builder: (context, box) => Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                // Off a bar it fills its cell; on one it is only as wide
+                // as its words, so the bar shows around it.
+                width: onBar ? null : box.maxWidth,
+                height: onBar ? 20 : null,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    // On the bar a light ground of its own: the bar's
+                    // words and length may run under it.
+                    color: onBar ? const Color(0xE6FFFFFF) : c.panelAlt,
+                    border: onBar ? null : Border.all(color: c.line),
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 11),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FitText(
-                        event.title,
-                        tooltip: false,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: ink,
+                  // A cell narrower than the flag (a year's band) has a
+                  // piece of it, never an overflow.
+                  child: box.maxWidth < 18
+                      ? ClipRect(child: Icon(Icons.flag, size: 10, color: ink))
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Row(
+                            mainAxisSize: onBar
+                                ? MainAxisSize.min
+                                : MainAxisSize.max,
+                            children: [
+                              Icon(Icons.flag, size: 10, color: ink),
+                              Flexible(
+                                child: FitText(
+                                  event.title,
+                                  tooltip: false,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -449,7 +464,7 @@ class _TimelineLabel extends StatelessWidget {
   /// Opens or closes the details (a tap, when nothing is being picked).
   final VoidCallback? onOpen;
 
-  /// Row index for the drag grip; null hides it.
+  /// Row index, to carry it to another place; null keeps it.
   final int? index;
   final PartGroup group;
   final DateTime now;
@@ -466,30 +481,11 @@ class _TimelineLabel extends StatelessWidget {
         ? stageText(g.stageName)
         : [for (final s in bundle!.stages) stageText(s.stageName)].join(' · ');
     final Widget label = Padding(
-      padding: EdgeInsets.only(
-        left: inner ? 26 : (index == null ? 10 : 0),
-        right: 10,
-      ),
-      // No gap before the work's band: it sits right after the grip (or
-      // at the cell's edge) — the gap is the band's own, after it.
+      padding: EdgeInsets.only(left: inner ? 26 : 10, right: 10),
       child: Row(
         children: [
-          if (index != null)
-            ReorderableDragStartListener(
-              index: index!,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.grab,
-                child: SizedBox(
-                  key: Key('tl-grip-${g.key}'),
-                  width: 20,
-                  height: 46,
-                  child: Icon(Icons.drag_indicator, size: 16, color: c.faint),
-                ),
-              ),
-            ),
-          // A work with a colour wears it as a band at the cell's left,
-          // right after the grip; the band's room is kept for one
-          // without, so names line up.
+          // A work with a colour wears it as a band at the cell's left;
+          // the band's room is kept for one without, so names line up.
           Expanded(
             child: ColorBand(
               color: ownColor(g.workColor),
@@ -582,7 +578,7 @@ class _TimelineLabel extends StatelessWidget {
       ),
     );
     final opened = open;
-    return ListenableBuilder(
+    final row = ListenableBuilder(
       listenable: sel ?? const _Quiet(),
       builder: (context, child) => Material(
         color: sel != null && sel.of(whole) != Picked.none
@@ -590,16 +586,17 @@ class _TimelineLabel extends StatelessWidget {
             : (opened ? c.hover : Colors.transparent),
         child: InkWell(
           key: Key('tl-label-${bundle?.key ?? g.key}'),
-          onLongPress: sel == null ? null : () => sel.toggleGroup(whole),
-          // A tap picks while picking; otherwise it opens the details.
-          onTap: sel != null && sel.picking
-              ? () => sel.toggleGroup(whole)
-              : onOpen,
+          // A tap picks while picking; otherwise it opens the card (a
+          // bundle: its stages' rows).
+          onTap: () => sel != null && (sel.picking || pickKeyHeld)
+              ? sel.toggleGroup(whole)
+              : onOpen?.call(),
           child: child,
         ),
       ),
       child: label,
     );
+    return index == null ? row : HoldDragRow(index: index!, child: row);
   }
 }
 
