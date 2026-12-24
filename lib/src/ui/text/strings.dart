@@ -647,12 +647,12 @@ enum S {
   lateN('{n} late', '遅れ {n}', '지연 {n}', '{n} en retard', '逾期 {n}'),
   extendedN('{n} extended', '延長 {n}', '연장 {n}', '{n} prolongés', '延期 {n}'),
   cHandedCuts('Done cuts', '完了 cut', '완료 cut', 'Cuts terminés', '完成 cut'),
-  cAvgLine(
-    'dashed = average',
-    '点線 = 平均',
-    '점선 = 평균',
-    'pointillé = moyenne',
-    '虚线 = 平均',
+  dashedIs(
+    'dashed = {v}',
+    '点線 = {v}',
+    '점선 = {v}',
+    'pointillé = {v}',
+    '虚线 = {v}',
   ),
   average('avg {v}', '平均 {v}', '평균 {v}', 'moy. {v}', '平均 {v}'),
   cPace('Pace by stage', '工程別ペース', '공정별 속도', 'Rythme par étape', '各工序速度'),
