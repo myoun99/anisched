@@ -195,6 +195,16 @@ mixin PlaceWrites on Transactions, BoardReads {
     _barsBefore = bars;
   }
 
+  /// [holdBeforeDates], answering the bars as they stand now — for a
+  /// write that looks for room among them.
+  @protected
+  CalendarBars barsBeforeDates(String works, List<Object?> args) {
+    final first = !_heldNow;
+    holdBeforeDates(works, args);
+    // Held earlier in this transaction, a date may have changed since.
+    return first ? _barsBefore! : barsOf(partGroups(), CalendarBasis.work);
+  }
+
   /// After the date writes of a transaction: a bar whose dates changed
   /// and now overlaps another in its lane goes to the overflow rows
   /// ([_settleLanes]) — part of the same write, so one undo step. Only
@@ -262,6 +272,8 @@ mixin PlaceWrites on Transactions, BoardReads {
 
 // The works whose dates a write changes, for [holdBeforeDates].
 const worksOfStage = 'SELECT work_id FROM work_stages WHERE id = ?;';
+const worksOfStages =
+    'SELECT DISTINCT work_id FROM work_stages WHERE id $inJsonIds;';
 const worksOfTask =
     'SELECT s.work_id FROM tasks t '
     'JOIN work_stages s ON s.id = t.stage_id WHERE t.id = ?;';
