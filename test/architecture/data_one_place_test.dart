@@ -182,13 +182,13 @@ final rules = <Rule>[
   ),
   (
     name:
-        'what registering would do is asked in two places of the shell '
+        'what registering would do is asked in two places of PlanActions '
         '(the previews read the store on the main isolate)',
     by: RegExp(r'\b(registrationPreview|unitAddPreview)\('),
     within: RegExp(r'^(src/ui/|main\.dart)'),
     home: {},
     owed: {
-      'src/ui/shell.dart': (
+      'src/ui/plan_actions.dart': (
         2,
         'Kept on the store, not the reader: register judges by the same '
             'function inside its write, the grid marks its cells in the '

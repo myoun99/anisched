@@ -2,14 +2,15 @@
 /// models stay free of display strings.
 library;
 
-import 'package:flutter/foundation.dart';
-
+import '../controllers/episode_style.dart';
 import '../models/catalogue.dart';
 import '../models/progress.dart';
 import '../models/number_style.dart';
 import '../models/span_length.dart';
 import '../models/stage_names.dart';
 import 'text/strings.dart';
+
+export '../controllers/episode_style.dart';
 
 extension TaskStatusLabel on TaskStatus {
   String get label => switch (this) {
@@ -137,10 +138,6 @@ String cutsLeftLabel(PartGroup g) => g.kind == GroupKind.items
 /// 「4컷」 for cuts, 「2건」 for items.
 String groupCount(PartGroup g) =>
     g.kind == GroupKind.items ? S.items.f({'n': g.total}) : '${g.total} cut';
-
-/// The document's episode style (#·2 by default), kept current by the
-/// shell; [episodeShown] reads it.
-final episodeStyle = ValueNotifier<NumberStyle>(defaultEpisodeStyle);
 
 /// How an episode number the user is typing will read once stored (「7」
 /// → 「#07」; a name such as 「SP」 as typed). The store keeps the value.

@@ -6,11 +6,17 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../models/progress.dart';
 import 'fit_text.dart';
+import 'palette.dart';
 import 'theme.dart';
 
 /// A client's name and colour, as the views pass it around.
 typedef ClientTag = ({String name, Color color});
+
+/// [c] as a tag: its own colour, or one by its id.
+ClientTag clientTag(ClientRow c) =>
+    (name: c.name, color: clientColorOf(c.id, c.color));
 
 /// [child] with a band of [color] down its left edge, the whole height,
 /// cut to the corners' [radius]. No colour, no band — and no shift: the

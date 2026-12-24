@@ -492,3 +492,20 @@ Registered registerItems(CatalogueStore store, ItemDraft d) => store.batch(() {
 String _identity(String? scene, String number) => '${scene ?? ''}|$number';
 
 String _defaultKey(String name) => parseCutInput(name, defaultCutStyle);
+
+/// The register screen's whole form: every cut draft and item draft, one
+/// answer.
+Registered registerForm(
+  CatalogueStore store,
+  List<RegistrationDraft> cuts,
+  List<ItemDraft> items,
+) {
+  final all = [
+    for (final d in cuts) register(store, d),
+    for (final d in items) registerItems(store, d),
+  ];
+  return (
+    tasks: [for (final r in all) ...r.tasks],
+    skipped: [for (final r in all) ...r.skipped],
+  );
+}

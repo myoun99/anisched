@@ -14,7 +14,7 @@ import 'fold.dart';
 import 'hold.dart';
 import 'format.dart';
 import 'palette.dart';
-import 'selection.dart';
+import '../controllers/selection.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'text/strings.dart';

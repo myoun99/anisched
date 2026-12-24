@@ -9,7 +9,6 @@ import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/undo.dart';
 import 'package:anisched/src/ui/views/chart.dart';
-import 'package:anisched/src/ui/views/work_view.dart';
 import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

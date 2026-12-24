@@ -3,10 +3,30 @@ import 'package:flutter/material.dart';
 import '../controllers/unit_actions.dart';
 import '../models/catalogue.dart';
 import 'format.dart';
-import 'selection.dart';
+import '../controllers/selection.dart';
 import 'sliding_row.dart';
 import 'theme.dart';
 import 'text/strings.dart';
+
+/// The picked-task bar's actions, most used first: as many as fit stand
+/// on the bar with their words, the rest go under ⋯ (the user's order,
+/// 2026-11-28). Status actions by their stored name.
+const pickPriority = [
+  'submitted',
+  'edit',
+  'share',
+  'in_progress',
+  'due',
+  'handed_in',
+  'hold',
+  'retake',
+  'received',
+  'drop',
+  'rename',
+  'takeout',
+  'archive',
+  'delete',
+];
 
 /// The strip for acting on picked tasks: the count, the actions and
 /// clear. As many actions as fit stand with their icon and words, most

@@ -1,6 +1,11 @@
-// The days a chart shows: the window, the shared view (scroll and zoom), and
-// the listenables the boards follow.
-part of 'chart.dart';
+/// The days a chart shows: the window, the shared view (scroll and zoom), and
+/// the listenables the boards follow.
+library;
+
+import 'package:flutter/foundation.dart';
+
+import '../core/size_class.dart';
+import '../services/device_settings.dart';
 
 /// The days a chart draws: [days] columns from [start], of which [shown]
 /// fit the width at once. A running window draws one spare column past
@@ -50,6 +55,10 @@ class ChartWindow {
 
   /// Column of [t] (may fall outside 0..days-1).
   int indexOf(DateTime t) => chartDay(t).difference(start).inDays;
+
+  /// A bar from [from] to [to] shows in this window.
+  bool meets(DateTime from, DateTime to) =>
+      indexOf(to) >= 0 && indexOf(from) < days;
 
   DateTime dayAt(int i) => start.add(Duration(days: i));
 
@@ -105,6 +114,25 @@ class ChartView {
 
 /// The shared scroll and zoom of the date area.
 final chartView = ValueNotifier<ChartView>(const ChartView());
+
+/// The charts' span. The month and year views are bands ([PeriodStack]).
+final chartPeriod = ValueNotifier<ChartPeriod>(ChartPeriod.running);
+
+/// The banded views' past bands (before this month or year) shown: shut
+/// at first, under one 「지난 달 n」 / 「지난 해 n」 line (유저 2026-11-29);
+/// one choice for both. A device choice; main keeps it.
+final chartPastOpen = ValueNotifier<bool>(false);
+
+/// Which ruler rows each chart tab shows (this device's; the main file
+/// keeps them in DeviceSettings). The day numbers and the events' line
+/// always show.
+final rulerRows = {
+  for (final tab in RulerTab.values)
+    tab: ValueNotifier<RulerRows>(defaultRulerRows),
+};
+
+/// The ruler rows before a tab is tuned: all of them (유저 2026-11-28).
+const RulerRows defaultRulerRows = (year: true, month: true, weekday: true);
 
 /// The running view's days: [chartView] over today at a size, as one
 /// listenable a [ChartBoard]'s date parts follow (the views no longer
@@ -181,4 +209,20 @@ class FixedWindow implements ValueListenable<ChartWindow> {
 
   @override
   int get hashCode => value.hashCode;
+}
+
+/// Local calendar day as a UTC midnight, so day differences are exact.
+DateTime chartDay(DateTime t) {
+  final l = t.isUtc ? t.toLocal() : t;
+  return DateTime.utc(l.year, l.month, l.day);
+}
+
+/// The card opened in a chart, by its key; null: none.
+class OpenCard extends ValueNotifier<String?> {
+  OpenCard() : super(null);
+
+  void close() => value = null;
+
+  /// Opens [key], or closes it if it is the open one.
+  void toggle(String key) => value = value == key ? null : key;
 }

@@ -1,6 +1,6 @@
-/// What the picked-task actions write: holds (대기), pulling work
-/// (引き上げ), deadlines and a bundle's names, decided here so the
-/// widgets only ask and show.
+/// What the actions on cards and picked tasks write: a card's schedule,
+/// deadline and estimate, holds (대기), pulling work (引き上げ), a bundle's
+/// names, decided here so the widgets only ask and show.
 library;
 
 import '../models/catalogue.dart';
@@ -13,6 +13,82 @@ import 'registration.dart';
 List<DueTarget> dueTargets(PartGroup g) => g.kind == GroupKind.part
     ? [DueTarget.part(g.partId!, g.stageId)]
     : [for (final t in g.tasks) DueTarget.task(t.id)];
+
+/// A picked day as a start (its midnight) and as an end or a deadline
+/// (its last minute).
+DateTime startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
+DateTime endOfDay(DateTime d) => DateTime(d.year, d.month, d.day, 23, 59);
+
+/// Whole days [start] to [end]; an end before the start ends on the
+/// start's day. How every dragged or picked stretch is kept.
+(DateTime, DateTime) wholeDays(DateTime start, DateTime end) {
+  final a = startOfDay(start);
+  return (a, endOfDay(end.isBefore(a) ? start : end));
+}
+
+/// [g]'s production schedule: its kickoff and deadline.
+void scheduleUnit(
+  CatalogueStore store,
+  PartGroup g,
+  DateTime kickoff,
+  DateTime due,
+) {
+  final k = startOfDay(kickoff);
+  final d = endOfDay(due);
+  if (g.kind == GroupKind.part) {
+    store.setPartSchedule(g.partId!, g.stageId, kickoffAt: k, dueAt: d);
+  } else {
+    for (final t in g.tasks) {
+      store
+        ..setTaskKickoff(t.id, k)
+        ..setTaskDue(t.id, d);
+    }
+  }
+}
+
+/// [g]'s production start (착수) alone.
+void kickOffUnit(CatalogueStore store, PartGroup g, DateTime kickoff) {
+  final k = startOfDay(kickoff);
+  if (g.kind == GroupKind.part) {
+    store.setPartKickoff(g.partId!, g.stageId, k);
+  } else {
+    for (final t in g.tasks) {
+      store.setTaskKickoff(t.id, k);
+    }
+  }
+}
+
+/// A new deadline for [g]: a new round — it was extended (2차 …), or the
+/// 1st when there was none.
+void extendUnitDue(CatalogueStore store, PartGroup g, DateTime due) {
+  for (final target in dueTargets(g)) {
+    store.extendDue(target, due);
+  }
+}
+
+/// Corrects one round of [g]'s deadline.
+void editUnitRevision(
+  CatalogueStore store,
+  PartGroup g,
+  int revision,
+  DateTime due,
+) {
+  for (final target in dueTargets(g)) {
+    store.editDueRevision(target, revision, due);
+  }
+}
+
+/// [g]'s estimate as one stretch, for a card with none.
+void planUnit(CatalogueStore store, PartGroup g, DateTime start, DateTime end) {
+  final (a, b) = wholeDays(start, end);
+  if (g.kind == GroupKind.part) {
+    store.setPartPlan(g.partId!, g.stageId, start: a, end: b);
+  } else {
+    for (final t in g.tasks) {
+      store.setTaskPlan(t.id, start: a, end: b);
+    }
+  }
+}
 
 /// A hold to write: whole parts (so cuts added later follow) and loose
 /// tasks, put on hold or — when every picked open task already waits —

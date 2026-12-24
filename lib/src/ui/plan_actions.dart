@@ -1,0 +1,571 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../controllers/catalogue_controller.dart';
+import '../controllers/registration.dart';
+import '../controllers/unit_actions.dart';
+import '../models/catalogue.dart';
+import '../models/number_style.dart';
+import '../models/progress.dart';
+import '../services/catalogue_store.dart';
+import 'add_cuts.dart';
+import 'bundle_editor.dart';
+import 'client_chip.dart';
+import 'delete_confirm.dart';
+import 'due_button.dart';
+import 'event_editor.dart';
+import 'format.dart';
+import 'hold.dart';
+import 'item_lines.dart';
+import 'notice.dart';
+import 'part_line.dart';
+import 'pick_field.dart';
+import 'text/strings.dart';
+
+/// Everything the user can do to the plan, once: the list, both charts,
+/// the opened cards, the picked tasks' bar, the register screen and the
+/// keys all call these. Each asks what it must (a dialog over [context]),
+/// writes through [data] — one undo step — and says what happened. What
+/// gets written is decided in controllers/ (unit_actions, registration).
+class PlanActions {
+  PlanActions({required this.data, required this.context});
+
+  final CatalogueController data;
+
+  /// Where dialogs and notices open (the shell).
+  final BuildContext context;
+
+  /// [action] while the document can be written, else null (its button
+  /// is off).
+  T? when<T extends Object>(T action) => data.writable ? action : null;
+
+  void undo() => data.undo();
+  void redo() => data.redo();
+
+  // ---- a card's dates ----------------------------------------------------
+
+  /// The schedule chart's bar dropped: the production kickoff and deadline.
+  void schedule(PartGroup g, DateTime kickoff, DateTime due) =>
+      data.write((s) => scheduleUnit(s, g, kickoff, due));
+
+  /// A deadline picked (D label, details or chart): a new round.
+  void setDue(PartGroup g, DateTime due) =>
+      data.write((s) => extendUnitDue(s, g, due));
+
+  /// The production start (착수) picked in the details.
+  void setKickoff(PartGroup g, DateTime kickoff) =>
+      data.write((s) => kickOffUnit(s, g, kickoff));
+
+  /// The rounds of a card's deadline (one target: a part or storyboard).
+  Future<List<DueRevision>> revisions(PartGroup g) async {
+    final reader = data.reader;
+    final targets = dueTargets(g);
+    if (reader == null || targets.length != 1) return const [];
+    return reader.dueRevisions(targets.single);
+  }
+
+  /// Corrects one round of a card's deadline.
+  void editRevision(PartGroup g, int revision, DateTime due) =>
+      data.write((s) => editUnitRevision(s, g, revision, due));
+
+  /// Corrects when a cut's [take] was handed in.
+  void setHandedIn(TaskRow t, int take, DateTime day) =>
+      data.write((s) => s.setHandedInDay(t.id, day, take: take));
+
+  // ---- the user's own estimate, and its lanes ----------------------------
+
+  /// A stretch of [g]'s estimate, [start] to [end] (whole days), in
+  /// [lane] when given.
+  void addSpan(PartGroup g, DateTime start, DateTime end, {int? lane}) {
+    final (a, b) = wholeDays(start, end);
+    data.write((s) => s.addPlanSpan(g.key, a, b, lane: lane));
+  }
+
+  /// A stretch given new dates (its bar's end dragged, or picked): drawn
+  /// at once.
+  void moveSpan(int id, DateTime start, DateTime end) {
+    data.drawDates('span:$id', start, end);
+    final (a, b) = wholeDays(start, end);
+    data.write((s) => s.updatePlanSpan(id, a, b), drawn: true);
+  }
+
+  void removeSpan(int id) => data.write((s) => s.deletePlanSpan(id));
+
+  /// A bar with no stretch (a card the estimate has not reached: its
+  /// production dates stand in) given dates: the card's one stretch.
+  void plan(PartGroup g, DateTime start, DateTime end) {
+    data
+      ..drawDates(g.key, start, end)
+      ..write((s) => planUnit(s, g, start, end), drawn: true);
+  }
+
+  /// A work bar dropped on [lane]: drawn at once where the document will
+  /// put it.
+  void pinLane(String key, int lane) => data
+    ..drawPin(key, lane)
+    ..write((s) => s.pinLane(key, lane), drawn: true);
+
+  /// Every bar placed by the lanes' own rule again.
+  void clearPins() => data.write((s) => s.clearLanePins());
+
+  void addLane() => data.write((s) => s.addLane());
+
+  /// A lane's edit window answered: a new name (blank: its number), or
+  /// removal.
+  void editLane(int lane, {String? name, bool remove = false}) =>
+      data.write((s) => remove ? s.removeLane(lane) : s.renameLane(lane, name));
+
+  // ---- the cards' order --------------------------------------------------
+
+  /// A drag in the list or the schedule chart: [shownKeys] in their new
+  /// order, drawn at once (no row drops back while the write is read).
+  void reorder(List<String> shownKeys) {
+    final order = data.drawOrder(shownKeys);
+    data.write((s) => s.setGroupOrder(order), drawn: true);
+  }
+
+  /// Back to the order of the deadlines.
+  void sortByDue() => data.write((s) => s.clearGroupOrder());
+
+  // ---- events ------------------------------------------------------------
+
+  /// A new event on [g]'s episode, on [day] (a long press on the
+  /// timeline).
+  Future<void> newEvent(PartGroup g, DateTime day) async {
+    final a = await showEventEditor(context, day: day);
+    if (a is! EventSave) return;
+    // On that card alone (its bar), not the whole episode.
+    data.write(
+      (s) => s.addEvent(
+        card: g.key,
+        date: day,
+        timeMinutes: a.timeMinutes,
+        title: a.title,
+        note: a.note,
+      ),
+    );
+  }
+
+  /// A new event of no episode on [day] (a tap on the date
+  /// ruler): a day off, or a dated note.
+  Future<void> newRulerEvent(DateTime day) async {
+    final a = await showEventEditor(context, day: day, global: true);
+    if (a is! EventSave) return;
+    data.write(
+      (s) => s.addEvent(
+        date: day,
+        timeMinutes: a.timeMinutes,
+        title: a.title,
+        note: a.note,
+        rest: a.rest,
+      ),
+    );
+  }
+
+  /// An event tapped: the same window edits or removes it.
+  Future<void> editEvent(EventRow e) async {
+    final a = await showEventEditor(
+      context,
+      day: e.date,
+      existing: e,
+      global: e.episodeId == null,
+    );
+    switch (a) {
+      case EventSave():
+        data.write(
+          (s) => s.updateEvent(
+            e.id,
+            episodeId: e.episodeId,
+            date: e.date,
+            timeMinutes: a.timeMinutes,
+            title: a.title,
+            note: a.note,
+            rest: a.rest,
+          ),
+        );
+      case EventRemove():
+        data.write((s) => s.deleteEvent(e.id));
+      case null:
+    }
+  }
+
+  // ---- the picked tasks --------------------------------------------------
+
+  /// Moves every picked task to [status].
+  void setStatus(TaskStatus status) {
+    if (!data.writable || data.selection.isEmpty) return;
+    final ids = data.selection.ids;
+    data
+      ..write((s) => s.setStatusMany(ids, status))
+      ..selection.clear();
+  }
+
+  /// One task's status (the time bar's button).
+  void setTaskStatus(int id, TaskStatus status) =>
+      data.write((s) => s.setStatus(id, status));
+
+  /// Puts [tasks] on hold, asking why and until when — or, when every open
+  /// one already waits, takes them off. Whole parts are held as parts, so
+  /// cuts added later follow.
+  Future<void> toggleHold(List<TaskRow> tasks) async {
+    final plan = HoldPlan.of(data.groups, tasks);
+    if (!data.writable || plan.isEmpty) return;
+    final note = plan.release ? null : await askHold(context);
+    if (!plan.release && note == null) return;
+    data.write(
+      (store) => plan.apply(store, reason: note?.reason, until: note?.until),
+    );
+    data.selection.clear();
+  }
+
+  /// Takes the picked tasks off the user (work moved to someone else) at
+  /// once, with an undo; picked tasks already pulled come back instead.
+  void handOff() {
+    final (:back, :ids) = planHandOff(data.picked);
+    if (!data.writable || ids.isEmpty) return;
+    data.write((store) => back ? store.undoHandOff(ids) : store.handOff(ids));
+    data.selection.clear();
+    if (back) return;
+    showNotice(
+      context,
+      '${S.dropped.t} · ${S.items.f({'n': ids.length})}',
+      key: const Key('dropped-snack'),
+      action: (
+        label: S.undoDrop.t,
+        onPressed: () => data.write((store) => store.undoHandOff(ids)),
+        key: const Key('dropped-undo'),
+      ),
+    );
+  }
+
+  /// Puts the picked tasks away (보관) at once, with an undo; when every
+  /// one is already put away (shown by the filter), brings them back —
+  /// or says why not, when the same cut × stage is in work again.
+  void archive() {
+    final picked = data.picked;
+    final ids = [for (final t in picked) t.id];
+    if (!data.writable || ids.isEmpty) return;
+    final back = picked.every((t) => t.archived);
+    if (back) {
+      _restore(ids);
+      return;
+    }
+    data.write((store) => store.archiveTasks(ids));
+    data.selection.clear();
+    showNotice(
+      context,
+      '${S.archive.t} · ${S.items.f({'n': ids.length})}',
+      key: const Key('archived-snack'),
+      action: (
+        label: S.undoDrop.t,
+        onPressed: () => _restore(ids),
+        key: const Key('archived-undo'),
+      ),
+    );
+  }
+
+  void _restore(List<int> ids) {
+    try {
+      data.write((store) => store.restoreTasks(ids));
+      data.selection.clear();
+    } on StateError {
+      showNotice(
+        context,
+        S.restoreBlocked.t,
+        key: const Key('restore-blocked'),
+      );
+    }
+  }
+
+  /// Edits the picked bundle's names: its client, the work's title (all
+  /// its episodes), the episode's number and subtitle, the part's label.
+  Future<void> edit() async {
+    final picked = data.picked;
+    if (!data.writable || picked.isEmpty || !oneBundle(picked)) return;
+    final t = picked.first;
+    final episodes = await data.reader?.episodes(t.workId) ?? const [];
+    if (!context.mounted) return;
+    final clientId = data.works[t.workId]?.clientId;
+    final e = await editBundle(
+      context,
+      initial: (
+        clientId: clientId,
+        workTitle: t.workTitle,
+        episodeNumber: t.episodeNumber,
+        episodeTitle: episodes
+            .where((x) => x.id == t.episodeId)
+            .firstOrNull
+            ?.title,
+        partLabel: t.partId == null ? null : t.partLabel,
+      ),
+      clientName: clientId == null ? null : data.clients[clientId]?.name,
+      reader: data.reader,
+      onCreateClient: (name) {
+        var id = 0;
+        data.write((s) => id = s.addClient(name));
+        return id;
+      },
+      onClientColor: (id, argb) =>
+          data.write((s) => s.setClientColor(id, argb)),
+    );
+    if (e == null || !context.mounted) return;
+    data.write((store) => applyBundleEdit(store, t, e));
+    data.selection.clear();
+  }
+
+  /// Adds cuts to unit [g] (its 「+」): numbers picked as on the register
+  /// screen, then cuts with [g]'s stage task under its deadline.
+  Future<void> addCuts(PartGroup g) async {
+    final store = data.store;
+    if (store == null) return;
+    if (g.kind == GroupKind.items) return _addItems(g);
+    final names = await askNewCuts(
+      context,
+      style: store.settings.cutStyle,
+      taken: {for (final c in store.cuts(g.episodeId)) c.number},
+      preview: (names) => unitAddPreview(store, g, names),
+    );
+    if (names == null || !context.mounted) return;
+    var skipped = 0;
+    data.write(
+      (store) => skipped = addCutsToUnit(store, g, names).skipped.length,
+    );
+    if (skipped > 0 && context.mounted) {
+      showNotice(
+        context,
+        S.skippedN.f({'n': skipped}),
+        key: const Key('add-skipped'),
+      );
+    }
+  }
+
+  /// 「콘티 추가」 and the like on an item card: named lines, registered
+  /// as the register screen does, under the card's dates.
+  Future<void> _addItems(PartGroup g) async {
+    final entries = await askNewItems(
+      context,
+      stage: g.stageName,
+      title: S.addX.f({'x': stageText(g.stageName)}),
+    );
+    if (entries == null || !context.mounted) return;
+    var skipped = 0;
+    data.write(
+      (s) => skipped = registerItems(
+        s,
+        ItemDraft(
+          workId: g.workId,
+          episodeId: g.episodeId,
+          stage: g.stageName,
+          items: entries,
+          kickoffAt: g.kickoffAt,
+          dueAt: g.dueAt,
+        ),
+      ).skipped.length,
+    );
+    if (skipped > 0 && context.mounted) {
+      showNotice(
+        context,
+        S.skippedN.f({'n': skipped}),
+        key: const Key('add-skipped'),
+      );
+    }
+  }
+
+  /// Joins the picked cuts as shared, or takes their group apart.
+  void share() {
+    final picked = data.picked;
+    final a = shareActionFor(picked);
+    if (a == null) return;
+    data.write((s) => applyShare(s, picked, a));
+    data.selection.clear();
+  }
+
+  /// Renames the one picked cut; a number already in its episode is
+  /// refused with a note.
+  Future<void> renameCut() async {
+    final picked = data.picked;
+    final cuts = pickedCuts(picked);
+    if (cuts.length != 1) return;
+    final t = picked.firstWhere((t) => t.cutId == cuts.single);
+    final style = data.store!.settings.cutStyle;
+    // The value alone in the field (12, 12A); the notation outside it.
+    final name = await askName(
+      context,
+      title: S.cutName.t,
+      initial: parseCutInput(t.cutNumber ?? '', style),
+      prefix: style.prefix,
+    );
+    if (name == null || name.trim().isEmpty || !context.mounted) return;
+    try {
+      data.write((s) => s.renumberCuts({cuts.single: name.trim()}));
+      data.selection.clear();
+    } on StateError {
+      showNotice(
+        context,
+        S.cutsTaken.f({'names': name.trim()}),
+        key: const Key('rename-clash'),
+      );
+    }
+  }
+
+  /// Takes the picked cuts out (missing numbers: every stage of them) at
+  /// once; the snack bar's undo puts them back.
+  void takeOut() {
+    final cuts = pickedCuts(data.picked);
+    if (cuts.isEmpty) return;
+    data.write((s) => s.removeCutIds(cuts));
+    data.selection.clear();
+    showNotice(
+      context,
+      '${S.takeOut.t} · ${cuts.length} cut',
+      key: const Key('takeout-snack'),
+      action: (
+        label: S.undoDrop.t,
+        onPressed: () => data.write((s) => putBack(s, cuts)),
+        key: const Key('takeout-undo'),
+      ),
+    );
+  }
+
+  /// Deletes the picked tasks for good, after a confirmation that says
+  /// what goes with them (cuts, emptied episodes and titles, timer time).
+  Future<void> delete() async {
+    final reader = data.reader;
+    final ids = [for (final t in data.picked) t.id];
+    if (!data.writable || reader == null || ids.isEmpty) return;
+    final summary = await reader.deletionSummary(ids);
+    if (!context.mounted) return;
+    final ok = await confirmDelete(context, summary);
+    if (ok != true || !context.mounted) return;
+    data.write((store) => store.deleteTasks(ids));
+    data.selection.clear();
+  }
+
+  /// The picked cuts' own deadline: one date, a new round for each cut
+  /// (their own deadline over the part's).
+  Future<void> dueForPicked() async {
+    final picked = data.picked;
+    if (picked.isEmpty) return;
+    final now = data.clock();
+    final d = await pickDay(
+      context,
+      title: S.pickDue.t,
+      value: picked.first.dueAt,
+      today: now,
+    );
+    if (d == null || !context.mounted) return;
+    final due = endOfDay(d);
+    data.write((store) {
+      for (final t in picked) {
+        store.extendDue(DueTarget.task(t.id), due);
+      }
+    });
+    data.selection.clear();
+  }
+
+  /// The picked cuts' first hand-in, moved to one day; the ones not
+  /// handed in are skipped (유저 2026-12-13).
+  Future<void> handedInForPicked() async {
+    final picked = [
+      for (final t in data.picked)
+        if (t.handedIn[1] != null) t,
+    ];
+    if (picked.isEmpty) return;
+    final d = await pickDay(
+      context,
+      title: S.handedIn.t,
+      value: picked.first.handedIn[1],
+      today: data.clock(),
+    );
+    if (d == null || !context.mounted) return;
+    data.write((store) {
+      for (final t in picked) {
+        store.setHandedInDay(t.id, d);
+      }
+    });
+    data.selection.clear();
+  }
+
+  /// Fills an empty document with example work.
+  void fill(void Function(CatalogueStore store, DateTime now) sample) =>
+      data.write((s) => sample(s, data.clock()));
+
+  // ---- names and registration --------------------------------------------
+
+  int createClient(String name) => _made((s) => s.addClient(name));
+
+  int createWork(String title, int? client, int? preset) =>
+      _made((s) => s.createWork(title, clientId: client, presetId: preset));
+
+  /// The store keeps the typed number's value (#07 → 7).
+  int createEpisode(int work, String typed) =>
+      _made((s) => s.addEpisode(work, typed));
+
+  void setClientColor(int id, int argb) =>
+      data.write((s) => s.setClientColor(id, argb));
+
+  void setWorkColor(int id, int? argb) =>
+      data.write((s) => s.setWorkColor(id, argb));
+
+  /// The register screen's form: one write, one undo step.
+  Registered registerAll(List<RegistrationDraft> cuts, List<ItemDraft> items) {
+    var done = (tasks: <int>[], skipped: <String>[]);
+    data.write((s) => done = registerForm(s, cuts, items));
+    return done;
+  }
+
+  /// What registering [cuts] would do, for the form's cells.
+  Map<String, CellPlan> preview(
+    int episode,
+    CutDraft cuts,
+    List<String> stages,
+  ) => registrationPreview(
+    data.store!,
+    episodeId: episode,
+    cuts: cuts,
+    stages: stages,
+  );
+
+  /// Writes with [make] and hands back the new row's id.
+  int _made(int Function(CatalogueStore store) make) {
+    var id = 0;
+    data.write((s) => id = make(s));
+    return id;
+  }
+
+  // ---- what an opened card acts through ----------------------------------
+
+  /// One wiring for every view that opens a card's details. [onPickCut]:
+  /// a cut tapped while nothing is picked (onto the time bar); null: taps
+  /// pick.
+  UnitWiring wiring({ValueChanged<int>? onPickCut}) => UnitWiring(
+    signals: data.signals,
+    paces: data.paces,
+    selection: data.selection,
+    clientOf: clientOf,
+    onDue: when(setDue),
+    onHold: when((g) => unawaited(toggleHold(g.tasks))),
+    onKickoff: when(setKickoff),
+    onSpan: when(moveSpan),
+    onAddSpan: when(addSpan),
+    onRemoveSpan: when(removeSpan),
+    revisionsOf: data.reader == null ? null : revisions,
+    onEditRevision: when(editRevision),
+    onAddCuts: when((g) => unawaited(addCuts(g))),
+    onHandedIn: when(setHandedIn),
+    onTaskTap: onPickCut == null
+        ? null
+        // A shared group's chip runs the timer on its first cut, and is
+        // picked whole.
+        : (u) => data.selection.isEmpty
+              ? onPickCut(u.first.id)
+              : data.selection.toggleUnit(u),
+  );
+
+  /// A card's client (its work's), as a tag.
+  ClientTag? clientOf(PartGroup g) => switch (data.clientOf(g)) {
+    final c? => clientTag(c),
+    null => null,
+  };
+}

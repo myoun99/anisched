@@ -165,6 +165,57 @@ final rules = <Rule>[
   ),
   (
     name:
+        'the document is changed through PlanActions, one write a time '
+        '(the views and the shell only call its actions)',
+    by: RegExp(
+      r'\b_?data\b\s*(\.\.?\s*\w+\([^;]*\)\s*)?\.\.?\s*write\b|\.batch\(',
+    ),
+    home: {
+      'src/ui/plan_actions.dart',
+      'src/controllers/catalogue_controller.dart',
+      'src/controllers/registration.dart',
+      'src/services/catalogue_store.dart',
+      'src/services/sample_data.dart',
+    },
+    owed: {
+      'src/ui/shell.dart': (
+        1,
+        'The register screen\'s pickers rename, recolour and delete what '
+            'they list through one write callback of their own',
+      ),
+    },
+    planted: 'data.write((s) => s.addLane())',
+  ),
+  (
+    name:
+        'the cards are read in one place (CatalogueController.load), and '
+        'the filter applied in one (CatalogueController.visible)',
+    by: RegExp(r'\b_?reader\b\s*[!?]?\s*\.\s*board\(|\bfilter\.matches\('),
+    home: {'src/controllers/catalogue_controller.dart'},
+    owed: {},
+    planted: 'reader.board(includeDone: true)',
+  ),
+  (
+    name:
+        'the charts\' days, span, ruler and shared tools are set up in one '
+        'place (ChartFrame)',
+    by: RegExp(
+      r'\b(RunningWindow|FixedWindow|PeriodStack|PeriodRuler|PeriodCorner'
+      '|ChartViewport|TodayButton|ZoomDrag|ChartPeriodPicker'
+      r'|RulerRowsButton)\((?!\{|this\.)',
+    ),
+    home: {'src/ui/views/chart_frame.dart'},
+    owed: {
+      'src/ui/views/chart_days.dart': (
+        1,
+        'ChartHeader draws one window at a time and hands it to its day '
+            'layers as a still one',
+      ),
+    },
+    planted: 'final w = RunningWindow(now, size)',
+  ),
+  (
+    name:
         'which days carry a number (and a weekday) is judged in one place '
         '(DayLabels: one ladder, hung on each month\'s 1st)',
     by: RegExp(
@@ -222,10 +273,6 @@ final rules = <Rule>[
       'src/ui/client_pick.dart': (
         1,
         'The client picker gives each line its colour for ColorPickButton',
-      ),
-      'src/ui/shell.dart': (
-        1,
-        'The shell makes the client tags (name and colour) the views show',
       ),
     },
     planted: 'Container(color: Color(argb))',

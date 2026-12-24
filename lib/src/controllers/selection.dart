@@ -66,23 +66,3 @@ const pickActions = [
   TaskStatus.retake,
   TaskStatus.received,
 ];
-
-/// The picked-task bar's actions, most used first: as many as fit stand
-/// on the bar with their words, the rest go under ⋯ (the user's order,
-/// 2026-11-28). Status actions by their stored name.
-const pickPriority = [
-  'submitted',
-  'edit',
-  'share',
-  'in_progress',
-  'due',
-  'handed_in',
-  'hold',
-  'retake',
-  'received',
-  'drop',
-  'rename',
-  'takeout',
-  'archive',
-  'delete',
-];
