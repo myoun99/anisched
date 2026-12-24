@@ -123,7 +123,7 @@ h2{font-size:24px;line-height:1.2;font-weight:800;margin:48px 0 14px}
 .dgr{color:var(--red)}
 details{border-top:1px solid var(--line)}summary{min-height:44px;display:flex;align-items:center;color:var(--mut);font-size:13px;cursor:pointer;list-style:none}summary::after{content:"⌄";margin-left:auto;font-size:18px}
 /* timer pill */
-#tm{position:absolute;right:10px;bottom:10px;z-index:7;display:flex;align-items:center;height:48px;padding:0 4px;border-radius:24px;background:var(--p);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 6px 18px #0003;max-width:calc(100% - 20px)}
+#tm{touch-action:none;position:absolute;right:10px;bottom:10px;z-index:7;display:flex;align-items:center;height:48px;padding:0 4px;border-radius:24px;background:var(--p);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 6px 18px #0003;max-width:calc(100% - 20px)}
 #tm.run{background:var(--ink);color:var(--p);box-shadow:0 6px 18px #0004}
 #tm .ib{width:40px;height:40px;border-radius:20px;background:var(--p2)}#tm.run .ib{background:#8885}
 #tm .nm{height:48px;padding:0 6px 0 10px;text-align:left;font-size:12px;line-height:1.25;overflow:hidden}#tm .nm b{display:block;font-size:14px;white-space:nowrap}#tm .nm span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:112px;opacity:.75}
@@ -188,7 +188,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:12px 14px 12px 0;text-al
 <tr><td>목록 탭</td><td>스케줄표와 같은 작업이 따로 한 탭</td><td>스케줄의 「보기」에서 목록으로 바꿈</td></tr>
 <tr><td>이어서·월별·년별, 줌</td><td>버튼 4개</td><td>2주 · 한 달 · 3달 · 1년. 두 손가락으로 벌려도 됨</td></tr>
 <tr><td>필터</td><td>켜져 있어도 눈에 안 띔</td><td>켜면 표 위에 이름이 뜨고, 누르면 꺼짐</td></tr>
-<tr><td>타이머</td><td>표 아래 한 줄을 통째로 차지함</td><td>오른쪽 아래 알약으로 늘 떠 있음. 이름을 누르면 컷을 고르고 기록을 고침</td></tr>
+<tr><td>타이머</td><td>표 아래 한 줄을 통째로 차지함</td><td>오른쪽 아래 알약으로 늘 떠 있음. 끌어서 옮길 수 있고, 이름을 누르면 컷을 고르고 기록을 고침</td></tr>
 <tr><td>여러 개 고르기</td><td>길게 누르기를 알아야 함. 버튼이 많아 옆으로 밀림</td><td>메뉴의 「여러 개 고르기」. 자주 쓰는 네 가지만 이름과 함께</td></tr>
 <tr><td>컷 하나 완료</td><td>줄을 열고, 컷을 펼치고, 고른 뒤 완료</td><td>카드에서 컷 앞의 동그라미를 누름</td></tr>
 <tr><td>컷마다 설정</td><td>완료한 날, 기록, 리테이크, 대기가 여러 곳에 흩어짐</td><td>컷 번호를 누르면 한 창에 전부</td></tr>
@@ -303,7 +303,13 @@ F.radd=()=>{save();Qx().rec.push([0,Math.max(0,nowM()-30),30]);Q.t?timeS():cutS(
 $('#sheet').addEventListener('click',e=>{let b;if(b=e.target.closest('[data-rx]')){save();Qx().rec.splice(b.dataset.rx,1);Q.t?timeS():cutS();tick()}if(b=e.target.closest('[data-tp]')){const[a,k]=b.dataset.tp.split('.');pickT(+a,+k);timeS();draw(1)}});
 $('#sheet').addEventListener('change',e=>{const q=e.target,d=q.dataset;if(!q.value)return;if(q.id=='q-d'){save();Qx().dn=un(q.value)}else if(q.id=='q-n'){save();Qx().n=q.value.trim()||Qx().n}else if(d.old){save();Qx().old[d.old]=un(q.value)}else if(d.rs||d.re){save();const a=Qx().rec[d.rs??d.re],v=vt(q.value);if(d.rs){const en=a[1]+a[2];a[1]=v;a[2]=Math.max(1,en-v)}else a[2]=Math.max(1,v-a[1])}else return;tick();draw(1);Q.t?timeS():cutS()});
 setInterval(tick,1000);
-let mute=0;
+/* the pill goes where it is dragged: the nearer side, any height, kept inside whatever room is left */
+const pill={l:false,y:1,put(){const e=$('#tm'),h=Math.max(0,$('#col').clientHeight-e.offsetHeight-20);e.style.left=pill.l?'10px':'auto';e.style.right=pill.l?'auto':'10px';e.style.bottom=10+h*(1-pill.y)+'px';$('#toast').style.bottom=pill.y>.8?'66px':'10px'}};
+let mute=0,pd=null;$('#tm').addEventListener('pointerdown',e=>{if(e.button||!e.isPrimary)return;const q=$('#tm').getBoundingClientRect();pd={x:e.clientX,y:e.clientY,q,id:e.pointerId}});
+addEventListener('pointermove',e=>{if(!pd||e.pointerId!==pd.id)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;if(!pd.on&&Math.hypot(dx,dy)<7)return;const t=$('#tm'),c=$('#col').getBoundingClientRect(),cl=(v,m)=>Math.max(10,Math.min(m-10,v));if(!pd.on){pd.on=true;try{t.setPointerCapture(pd.id)}catch{}}
+ const x=cl(pd.q.left-c.left+dx,c.width-pd.q.width),y=cl(pd.q.top-c.top+dy,c.height-pd.q.height);t.style.right='auto';t.style.left=x+'px';t.style.bottom=c.height-y-pd.q.height+'px';pd.l=x+pd.q.width/2<c.width/2;pd.f=(y-10)/Math.max(1,c.height-pd.q.height-20)});
+const pe=e=>{if(!pd||e.pointerId!==pd.id)return;if(pd.on){mute=Date.now()+350;if(e.type=='pointerup'){pill.l=pd.l;pill.y=pd.f}pill.put()}pd=null};addEventListener('pointerup',pe);addEventListener('pointercancel',pe);
+new ResizeObserver(()=>pill.put()).observe($('#col'));
 app.addEventListener('click',e=>{if(Date.now()<mute){e.preventDefault();return}const q=s=>e.target.closest(s);let b;
  if(e.target.id=='scrim')return sheet('');
  if(b=q('[data-a]'))return F[b.dataset.a]?.();
