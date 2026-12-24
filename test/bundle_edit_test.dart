@@ -1,3 +1,4 @@
+import 'package:anisched/src/ui/app_window.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
@@ -45,7 +46,7 @@ void main() {
     final line = find.byKey(Key('line-${g.key}'));
     await pickRow(t, line.first);
     await t.pump();
-    await t.tap(find.byKey(const Key('pick-edit')));
+    await pickDo(t, 'pick-edit');
     await t.pumpAndSettle();
     expect(find.byKey(const Key('bundle-editor')), findsOneWidget);
     await t.tap(find.byKey(const Key('pick-client')));
@@ -78,7 +79,7 @@ void main() {
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
     await pickRow(t, find.byKey(Key('line-${g.key}')).first);
     await t.pump();
-    await t.tap(find.byKey(const Key('pick-edit')));
+    await pickDo(t, 'pick-edit');
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('edit-work')), '새 제목');
     await t.enterText(find.byKey(const Key('edit-part')), 'Z');
@@ -98,15 +99,17 @@ void main() {
     final b = parts.firstWhere((g) => g.partId != a.partId);
     await pickRow(t, find.byKey(Key('line-${a.key}')).first);
     await t.pump();
-    InkWell edit() => t.widget<InkWell>(
-      find.descendant(
-        of: find.byKey(const Key('pick-edit')),
-        matching: find.byType(InkWell),
-      ),
-    );
-    expect(edit().onTap, isNotNull);
+    Future<VoidCallback?> edit() async {
+      final f = await pickTool(t, 'pick-edit');
+      final on = t.widget<MenuLine>(f).onTap;
+      await t.tap(find.byKey(const Key('window-close')));
+      await t.pump();
+      return on;
+    }
+
+    expect(await edit(), isNotNull);
     await pickRow(t, find.byKey(Key('line-${b.key}')).first);
     await t.pump();
-    expect(edit().onTap, isNull);
+    expect(await edit(), isNull);
   });
 }

@@ -10,6 +10,7 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/services/undo_history.dart';
+import 'package:anisched/src/ui/app_window.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart' hide UndoHistory;
@@ -194,20 +195,16 @@ void main() {
       await t.tap(find.byKey(Key('line-${groupOf(store, open.id)}')));
       await t.pump();
       await pickCuts(t, [open.id]);
-      final button = find.byKey(const Key('pick-handed-in'));
       expect(
-        t
-            .widget<InkWell>(
-              find.descendant(of: button, matching: find.byType(InkWell)),
-            )
-            .onTap,
+        t.widget<MenuLine>(await pickTool(t, 'pick-handed-in')).onTap,
         isNull,
         reason: 'nothing picked is handed in',
       );
+      await t.tap(find.byKey(const Key('window-close')));
+      await t.pump();
       await t.tap(find.byKey(Key('cut-${done.id}')));
       await t.pump();
-      await t.tap(button);
-      await t.pump();
+      await pickDo(t, 'pick-handed-in');
       await pickDay(t, '18');
       expect(
         row(store, done.id).handedIn[1],

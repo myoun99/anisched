@@ -86,9 +86,6 @@ void main() {
       findsNothing,
     );
     await pickCuts(t, [a.id]);
-    expect(
-      t.widget<Text>(find.byKey(const Key('picked-count'))).data,
-      contains('2'),
-    );
+    expect(pickedCount(t), contains('2'));
   });
 }

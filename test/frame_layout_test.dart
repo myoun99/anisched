@@ -151,7 +151,26 @@ void main() {
         );
         await t.pump();
         check('picking');
+        await tap('pick-more');
+        check('picking, the rest', window: true);
+        await tap('window-close');
         await tap('pick-clear');
+
+        // ＋: its forms; the names behind the menu.
+        await tap('view-tab-register');
+        for (final k in ['event', 'dayOff', 'work']) {
+          await tap('add-$k');
+          check('add $k');
+        }
+        await tap('file-menu');
+        await t.ensureVisible(find.byKey(const Key('menu-names')));
+        await tap('menu-names');
+        await t.pump();
+        check('names', window: true);
+        await tap('names-clients');
+        await t.pump();
+        check('names, the clients', window: true);
+        await tap('window-close');
 
         // The pill put elsewhere: still inside, still pressable, a notice
         // beside it.

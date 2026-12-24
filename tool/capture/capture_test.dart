@@ -660,18 +660,45 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
+  'pick-more': (
+    AppView.list,
+    (t, size) async {
+      await pickRow(t, byKeyPrefix('line-').at(0));
+      await t.tap(find.byKey(const Key('pick-more')));
+      await t.pump();
+    },
+  ),
+  'add-event': (
+    AppView.register,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('add-event')));
+      await t.pump();
+    },
+  ),
+  'add-day-off': (
+    AppView.register,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('add-dayOff')));
+      await t.pump();
+    },
+  ),
+  'names': (
+    AppView.register,
+    (t, size) async {
+      await t.tap(find.byKey(const Key('file-menu')));
+      await t.pump();
+      await t.ensureVisible(find.byKey(const Key('menu-names')));
+      await t.tap(find.byKey(const Key('menu-names')));
+      await t.pump();
+      await t.pump();
+    },
+  ),
   // The delete confirmation over the list, one line picked.
   'delete-confirm': (
     AppView.list,
     (t, size) async {
       await pickRow(t, byKeyPrefix('line-').at(1));
-      await t.pump();
-      if (find.byKey(const Key('pick-delete')).evaluate().isEmpty) {
-        await t.tap(find.byKey(const Key('pick-more')));
-        await t.pump();
-      }
-      await t.tap(find.byKey(const Key('pick-delete')));
-      await t.pump();
+      await pickDo(t, 'pick-delete');
     },
   ),
   // A document that would not open: one line, details opened.
@@ -703,13 +730,7 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.list,
     (t, size) async {
       await pickRow(t, byKeyPrefix('line-').at(1));
-      await t.pump();
-      if (find.byKey(const Key('pick-edit')).evaluate().isEmpty) {
-        await t.tap(find.byKey(const Key('pick-more')));
-        await t.pump();
-      }
-      await t.tap(find.byKey(const Key('pick-edit')));
-      await t.pump();
+      await pickDo(t, 'pick-edit');
       await t.pump();
     },
   ),

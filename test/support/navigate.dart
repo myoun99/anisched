@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// The screen in sight.
 AppView viewShown(WidgetTester t) =>
-    AppView.values[t.widget<IndexedStack>(find.byType(IndexedStack)).index!];
+    AppView.values[t
+        .widget<IndexedStack>(find.byType(IndexedStack).first)
+        .index!];
 
 /// Goes to [v] as a user does: its tab, the schedule's shape in
 /// 「보기」, or

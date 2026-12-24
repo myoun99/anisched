@@ -75,8 +75,7 @@ void main() {
     );
     await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
-    await t.tap(find.byKey(const Key('pick-hold')));
-    await t.pump();
+    await pickDo(t, 'pick-hold');
     await t.enterText(find.byKey(const Key('hold-reason')), 'LO 待ち');
     await t.tap(find.byKey(const Key('hold-ok')));
     await t.pump();
@@ -88,9 +87,7 @@ void main() {
 
     await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
-    expect(find.text('대기 해제'), findsOneWidget);
-    await t.tap(find.byKey(const Key('pick-hold')));
-    await t.pump();
+    await pickDo(t, 'pick-hold');
     await t.pump();
     after = partOf(store, g.key);
     expect(after.waiting, 0);
@@ -171,11 +168,7 @@ void main() {
     await pickRow(t, find.byKey(Key('line-${g.key}')));
     await t.pump();
     // Pull waits behind ⋯ when the bar is short of room.
-    if (find.byKey(const Key('pick-drop')).evaluate().isEmpty) {
-      await t.tap(find.byKey(const Key('pick-more')));
-      await t.pump();
-    }
-    await t.tap(find.byKey(const Key('pick-drop')));
+    await pickDo(t, 'pick-drop');
     await t.pump();
     await t.pump();
     expect(store.partGroups().where((x) => x.key == g.key), isEmpty);

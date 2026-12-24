@@ -20,11 +20,13 @@ import 'event_editor.dart';
 import 'format.dart';
 import 'hold.dart';
 import 'item_lines.dart';
+import 'names_window.dart';
 import 'notice.dart';
 import 'card_pick.dart';
 import 'part_line.dart';
 import 'pick_field.dart';
 import 'text/strings.dart';
+import 'work_stages.dart';
 
 /// Everything the user can do to the plan, once: the list, both charts,
 /// the opened cards, the picked tasks' bar, the register screen and the
@@ -151,6 +153,18 @@ class PlanActions {
     _landed('span:$id', a, b);
   }
 
+  /// The cards [keys] taken off the plan: every stretch of theirs.
+  void unplan(Iterable<String> keys) {
+    final ids = [
+      for (final g in data.groups)
+        if (keys.contains(g.key))
+          for (final s in g.planSpans) s.id,
+    ];
+    if (ids.isEmpty) return;
+    data.write((s) => ids.forEach(s.deletePlanSpan));
+    _done(S.offPlan.t);
+  }
+
   void removeSpan(int id) => data.write((s) => s.deletePlanSpan(id));
 
   /// [bar] carried to [lane] and [start]..[end], drawn at once.
@@ -215,37 +229,40 @@ class PlanActions {
 
   // ---- events ------------------------------------------------------------
 
-  /// A new event on [g]'s episode, on [day] (a long press on the
-  /// timeline).
+  /// A new event on [g]'s bar, on [day] (its empty day held).
   Future<void> newEvent(PartGroup g, DateTime day) async {
     final a = await showEventEditor(context, day: day);
-    if (a is! EventSave) return;
-    // On that card alone (its bar), not the whole episode.
-    data.write(
-      (s) => s.addEvent(
-        card: g.key,
-        date: day,
-        timeMinutes: a.timeMinutes,
-        title: a.title,
-        note: a.note,
-      ),
-    );
+    if (a is EventSave) addEvent(a, day, card: g.key);
   }
 
   /// A new event of no episode on [day] (a tap on the date
   /// ruler): a day off, or a dated note.
   Future<void> newRulerEvent(DateTime day) async {
     final a = await showEventEditor(context, day: day, global: true);
-    if (a is! EventSave) return;
-    data.write(
-      (s) => s.addEvent(
-        date: day,
-        timeMinutes: a.timeMinutes,
-        title: a.title,
-        note: a.note,
-        rest: a.rest,
-      ),
-    );
+    if (a is EventSave) addEvent(a, day);
+  }
+
+  /// [what] on [day], and each day up to [to]: on [card] alone (its bar),
+  /// or of no episode. Says so, with its undo.
+  void addEvent(EventSave what, DateTime day, {DateTime? to, String? card}) {
+    final (first, last) = (dateOf(day), dateOf(to ?? day));
+    data.write((s) {
+      for (
+        var d = first;
+        !d.isAfter(last);
+        d = d.add(const Duration(days: 1))
+      ) {
+        s.addEvent(
+          card: card,
+          date: DateTime(d.year, d.month, d.day),
+          timeMinutes: what.timeMinutes,
+          title: what.title,
+          note: what.note,
+          rest: what.rest,
+        );
+      }
+    });
+    _done('${daysText(day, to ?? day)} · ${what.title}');
   }
 
   /// An event tapped: the same window edits or removes it.
@@ -287,8 +304,10 @@ class PlanActions {
   /// Moves every picked task to [status].
   void setStatus(TaskStatus status) {
     if (!data.writable || data.selection.isEmpty) return;
+    final n = cutUnits(data.picked).length;
     _setStatus(data.selection.ids, status);
     data.selection.clear();
+    _done('${status.label} · $n cut');
   }
 
   void _setStatus(Set<int> ids, TaskStatus status) {
@@ -459,14 +478,7 @@ class PlanActions {
         partLabel: t.partId == null ? null : t.partLabel,
       ),
       clientName: clientId == null ? null : data.clients[clientId]?.name,
-      reader: data.reader,
-      onCreateClient: (name) {
-        var id = 0;
-        data.write((s) => id = s.addClient(name));
-        return id;
-      },
-      onClientColor: (id, argb) =>
-          data.write((s) => s.setClientColor(id, argb)),
+      act: this,
     );
     if (e == null || !context.mounted) return;
     data.write((store) => applyBundleEdit(store, t, e));
@@ -660,6 +672,56 @@ class PlanActions {
   /// The store keeps the typed number's value (#07 → 7).
   int createEpisode(int work, String typed) =>
       _made((s) => s.addEpisode(work, typed));
+
+  /// 「회사와 작품」.
+  Future<void> openNames() => showNamesWindow(context, this);
+
+  // What the lists of what is registered do to a line ([CatalogueLists]).
+
+  void renameClient(int id, String name) =>
+      data.write((s) => s.renameClient(id, name));
+
+  void deleteClient(int id) => data.write((s) => s.deleteClient(id));
+
+  void renameWork(int id, String title) =>
+      data.write((s) => s.renameWork(id, title));
+
+  void deleteWork(int id) => data.write((s) => s.deleteWork(id));
+
+  void renameEpisode(int id, String number, {String? title}) =>
+      data.write((s) => s.renameEpisode(id, number, title: title));
+
+  void deleteEpisode(int id) => data.write((s) => s.deleteEpisode(id));
+
+  void renamePart(int id, String label) =>
+      data.write((s) => s.renamePart(id, label));
+
+  void deletePart(int id) => data.write((s) => s.deletePart(id));
+
+  /// The work counts its cuts by scene, or not.
+  void setUsesScenes(int work, bool on) =>
+      data.write((s) => s.setWorkUsesScenes(work, on));
+
+  /// A work's own stage list, in its window over [over]; [after] each
+  /// change.
+  Future<void> editStages(
+    BuildContext over,
+    int work, {
+    VoidCallback? after,
+  }) async {
+    final reader = data.reader;
+    if (!data.writable || reader == null) return;
+    await showWorkStages(
+      over,
+      workId: work,
+      title: S.workStages.t,
+      reader: reader,
+      write: (body) {
+        data.write(body);
+        after?.call();
+      },
+    );
+  }
 
   void setClientColor(int id, int argb) =>
       data.write((s) => s.setClientColor(id, argb));

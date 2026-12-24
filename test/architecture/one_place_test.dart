@@ -166,13 +166,7 @@ final rules = <Rule>[
       'src/services/catalogue_store.dart',
       'src/services/sample_data.dart',
     },
-    owed: {
-      'src/ui/shell.dart': (
-        1,
-        'The register screen\'s pickers rename, recolour and delete what '
-            'they list through one write callback of their own',
-      ),
-    },
+    owed: {},
     planted: 'data.write((s) => s.addLane())',
   ),
   (
@@ -318,14 +312,10 @@ final rules = <Rule>[
         2,
         'The works table hands a work\'s colour to ColorChip (one read)',
       ),
-      'src/ui/views/register_view.dart': (
+      'src/ui/catalogue_lists.dart': (
         2,
-        'The register\'s pickers give each preset line its colour for '
+        'The lists of what is registered give each line its colour for '
             'ColorPickButton',
-      ),
-      'src/ui/client_pick.dart': (
-        1,
-        'The client picker gives each line its colour for ColorPickButton',
       ),
     },
     planted: 'Container(color: Color(argb))',

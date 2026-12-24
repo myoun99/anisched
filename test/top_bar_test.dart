@@ -61,10 +61,11 @@ void main() {
       expect(bar.bottom, lying ? size.height : size.height - AppFrame.tabRow);
       final pill = t.getRect(find.byKey(const Key('timer-pill')));
       expect(pill.bottom, lessThan(bar.top));
-      // The bar's side padding is 14: ✕ sits against it.
+      // ✕ stands first, the tools across the rest of the bar.
+      expect(t.getRect(find.byKey(const Key('pick-clear'))).left, bar.left);
       expect(
-        t.getTopRight(find.byKey(const Key('pick-clear'))).dx,
-        size.width - 14,
+        t.getRect(find.byKey(const Key('pick-more'))).right,
+        closeTo(bar.right, 0.01),
       );
     });
   }

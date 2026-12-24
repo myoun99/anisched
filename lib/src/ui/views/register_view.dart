@@ -4,20 +4,19 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-import '../frame.dart';
+import '../form_parts.dart';
 import '../../controllers/registration.dart';
 import '../../core/size_class.dart';
 import '../../services/catalogue_reader.dart';
 import '../../models/catalogue.dart';
-import '../../models/progress.dart';
-import '../../services/catalogue_store.dart';
+import '../../models/progress.dart' show PartGroup;
 import '../client_pick.dart';
-import '../palette.dart';
+import '../catalogue_lists.dart';
+import '../plan_actions.dart';
 import '../cut_add_tools.dart';
 import '../date_span.dart';
 import '../sliding_row.dart';
 import '../fold.dart';
-import '../work_stages.dart';
 import '../instant.dart';
 import '../item_lines.dart';
 import '../../models/stage_names.dart';
@@ -43,70 +42,18 @@ class RegisterView extends StatefulWidget {
     super.key,
     required this.now,
     required this.layout,
-    this.reader,
-    this.roles = const [],
-    this.onCreateClient,
-    this.onCreateWork,
+    required this.act,
     this.onEditPresets,
-    this.onCreateEpisode,
-    this.onRegister,
-    this.preview,
-    this.onClientColor,
-    this.onWorkColor,
-    this.onWrite,
-    this.onUndo,
   });
-
-  /// One edit of what the pick lists hold (rename, delete), then the
-  /// views reload; null hides the lists' tools.
-  final void Function(void Function(CatalogueStore store) write)? onWrite;
-
-  /// The app's undo, offered after a delete in a pick list.
-  final VoidCallback? onUndo;
 
   final DateTime now;
   final ScreenLayout layout;
 
-  /// Searches and the work's cut format; null shows empty lists.
-  final CatalogueReader? reader;
-
-  /// Role presets: name and the stages it takes on.
-  /// Sets a client's colour (ARGB); null hides the swatch button.
-  final void Function(int clientId, int argb)? onClientColor;
-
-  /// Sets a work's own colour, or takes it away (null).
-  final void Function(int workId, int? argb)? onWorkColor;
-
-  final List<RoleRow> roles;
-
-  final int Function(String name)? onCreateClient;
-
-  /// A new work, its stages copied from [presetId] (null: the default
-  /// preset).
-  final int Function(String title, int? clientId, int? presetId)? onCreateWork;
+  /// What it reads and does; read only without a document to write.
+  final PlanActions act;
 
   /// Takes the user to settings, where the presets are edited.
   final VoidCallback? onEditPresets;
-  final int Function(int workId, String number)? onCreateEpisode;
-
-  /// Saves the form in one step: the cuts for the cut stages (null when
-  /// none) and each item stage's lines; the tasks made and what was
-  /// skipped. Null: read-only.
-  final Registered Function(
-    List<RegistrationDraft> cuts,
-    List<ItemDraft> items,
-  )?
-  onRegister;
-
-  /// What registering would do with each cell ([registrationPreview]):
-  /// a new cut, an existing one taking the stages it lacks, or nothing to
-  /// add. Null: every cell new.
-  final Map<String, CellPlan> Function(
-    int episodeId,
-    CutDraft cuts,
-    List<String> stages,
-  )?
-  preview;
 
   @override
   State<RegisterView> createState() => _RegisterViewState();
@@ -115,15 +62,14 @@ class RegisterView extends StatefulWidget {
 class _RegisterViewState extends State<RegisterView> {
   PickOption<int>? _client;
 
-  /// Colours of the clients the picker has shown (its search answers).
-  final _clientColors = <int, int?>{};
+  late final _lists = CatalogueLists(_act, changed: () => setState(() {}));
 
-  /// Each listed work's own colour.
-  final _workColors = <int, int?>{};
+  PlanActions get _act => widget.act;
+  CatalogueReader? get _reader => _act.data.reader;
 
-  /// A work's own colour; null when it has none (it then goes by its
-  /// client's — the picker shows an empty square).
-  Color? _workColor(int id) => ownColor(_workColors[id]);
+  /// Role presets: a name and the stages it takes on.
+  List<RoleRow> get _roles => _act.data.roles;
+  bool get _writable => _act.data.writable;
 
   PickOption<int>? _work;
   PickOption<int>? _episode;
@@ -158,48 +104,6 @@ class _RegisterViewState extends State<RegisterView> {
   /// takes the stage above's (the first: [_kickoff], no deadline).
   final _ownDates = <String, ({DateTime? kickoff, DateTime? due})>{};
 
-  /// What the pick lists last showed, for their tools: whether each item
-  /// is used, an episode's subtitle (kept when renumbered), a part's id.
-  final _used = <(CatalogueKind, int), bool>{};
-  final _clientsUsed = <int, bool>{};
-  final _episodeTitles = <int, String?>{};
-  final _partIds = <String, ({int id, bool used})>{};
-
-  /// The tools for one kind of list: rename and delete through
-  /// [RegisterView.onWrite]; a picked item renamed shows its new name, a
-  /// picked one deleted is unpicked.
-  PresetTools<T>? _tools<T>({
-    required bool Function(T value) inUse,
-    required void Function(CatalogueStore s, T value, String name) rename,
-    required void Function(CatalogueStore s, T value) delete,
-    required void Function(T value, String? name) after,
-    Color? Function(T value)? colorOf,
-    void Function(T value, Color color)? recolor,
-    void Function(T value)? uncolor,
-    bool Function(T value)? editable,
-    List<Widget> Function(T value)? extras,
-  }) {
-    final write = widget.onWrite;
-    if (write == null) return null;
-    return PresetTools<T>(
-      inUse: inUse,
-      rename: (v, name) {
-        write((s) => rename(s, v, name));
-        setState(() => after(v, name));
-      },
-      delete: (v) {
-        write((s) => delete(s, v));
-        setState(() => after(v, null));
-      },
-      colorOf: colorOf,
-      recolor: recolor,
-      uncolor: uncolor,
-      editable: editable,
-      extras: extras,
-      onUndo: widget.onUndo,
-    );
-  }
-
   /// While dragging across the grid: true picks, false drops.
   bool? _paint;
   final _scrollKey = GlobalKey();
@@ -209,7 +113,7 @@ class _RegisterViewState extends State<RegisterView> {
   /// the roles' alone.
   List<String> get _allStages => {
     if (_work != null) ..._workStages,
-    for (final r in widget.roles) ...r.stages,
+    for (final r in _roles) ...r.stages,
   }.toList();
 
   /// The picked work's stage names, in order ([_readWork]).
@@ -220,23 +124,28 @@ class _RegisterViewState extends State<RegisterView> {
   @override
   void initState() {
     super.initState();
+    _was = _roles;
     Folds.newCuts.addListener(_refold);
     unawaited(_readPresets());
-    if (widget.roles.isNotEmpty) _stages.addAll(widget.roles.first.stages);
+    if (_roles.isNotEmpty) _stages.addAll(_roles.first.stages);
   }
 
   @override
   void didUpdateWidget(RegisterView old) {
     super.didUpdateWidget(old);
-    if (_stages.isEmpty && old.roles.isEmpty && widget.roles.isNotEmpty) {
-      _stages.addAll(widget.roles.first.stages);
+    if (_stages.isEmpty && _was.isEmpty && _roles.isNotEmpty) {
+      _stages.addAll(_roles.first.stages);
     }
     // The document was read again: a stage's kind may have changed.
-    if (!identical(old.roles, widget.roles)) {
+    if (!identical(_was, _roles)) {
       unawaited(_readWork());
       unawaited(_readPresets());
     }
+    _was = _roles;
   }
+
+  /// The roles as last built with.
+  List<RoleRow> _was = const [];
 
   @override
   void dispose() {
@@ -256,7 +165,7 @@ class _RegisterViewState extends State<RegisterView> {
     });
     await _readWork(scenes: true);
     if (!mounted) return;
-    final f = (await widget.reader?.numberStyles())?.cut;
+    final f = (await _reader?.numberStyles())?.cut;
     if (!mounted || f == null) return;
     setState(() => _rebuildCuts(prefix: f.prefix, width: f.digits));
   }
@@ -379,6 +288,7 @@ class _RegisterViewState extends State<RegisterView> {
 
   // ---- saving ----
 
+  /// The checked stages, in order.
   List<String> get _stageList => [
     for (final s in _allStages)
       if (_stages.contains(s)) s,
@@ -399,7 +309,7 @@ class _RegisterViewState extends State<RegisterView> {
   static const _editPresets = -1;
 
   Future<void> _readPresets() async {
-    final p = await widget.reader?.presets();
+    final p = await _reader?.presets();
     if (!mounted || p == null) return;
     setState(() {
       _presets = p;
@@ -471,7 +381,7 @@ class _RegisterViewState extends State<RegisterView> {
   /// whether it counts its cuts by scene.
   Future<void> _readWork({bool scenes = false}) async {
     final w = _work?.value;
-    final r = widget.reader;
+    final r = _reader;
     if (w == null || r == null) return;
     final (uses, stages, kinds) = await (
       r.workUsesScenes(w),
@@ -526,7 +436,7 @@ class _RegisterViewState extends State<RegisterView> {
   /// name twice on the grid, clashes). Empty before an episode is picked.
   List<Map<String, CellPlan>> _plan() {
     final e = _episode;
-    final p = widget.preview;
+    final p = _act.when(_act.preview);
     final stages = _cutStages;
     final none = e == null || p == null || stages.isEmpty;
     return [
@@ -546,7 +456,7 @@ class _RegisterViewState extends State<RegisterView> {
           .any((x) => x);
 
   bool _readyWith(List<Map<String, CellPlan>> plan) =>
-      widget.onRegister != null &&
+      _writable &&
       _work != null &&
       _episode != null &&
       (_cutsReady(plan) || _itemDrafts().isNotEmpty);
@@ -554,7 +464,7 @@ class _RegisterViewState extends State<RegisterView> {
   /// Registers what can be: a cell with nothing to add is skipped (the
   /// data's rule), said after in the note with the count.
   void _register() {
-    final cb = widget.onRegister;
+    final cb = _act.when(_act.registerAll);
     final plan = _plan();
     if (cb == null || !_readyWith(plan)) return;
     final cutStages = _cutStages;
@@ -637,7 +547,7 @@ class _RegisterViewState extends State<RegisterView> {
     _part = null;
     _stages
       ..clear()
-      ..addAll(widget.roles.isEmpty ? const [] : widget.roles.first.stages);
+      ..addAll(_roles.isEmpty ? const [] : _roles.first.stages);
     final f = _blocks.first;
     _blocks = [CutDraft(count: 0, prefix: f.prefix, width: f.width)];
     _scenes = false;
@@ -692,12 +602,6 @@ class _RegisterViewState extends State<RegisterView> {
               ),
       );
 
-  /// The checked stages, in order.
-  List<String> get _checked => [
-    for (final s in _allStages)
-      if (_stages.contains(s)) s,
-  ];
-
   /// A deadline day's end.
   static DateTime? _endOf(DateTime? d) => d == null ? null : endOfDay(d);
 
@@ -708,7 +612,7 @@ class _RegisterViewState extends State<RegisterView> {
   ) {
     var kickoff = _kickoff;
     DateTime? due;
-    for (final s in _checked) {
+    for (final s in _stageList) {
       final own = _ownDates[s];
       kickoff = own?.kickoff ?? kickoff;
       due = own?.due ?? due;
@@ -749,121 +653,173 @@ class _RegisterViewState extends State<RegisterView> {
   EdgeInsets get _listPadding => const EdgeInsets.symmetric(horizontal: 22);
 
   @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return ColoredBox(
-      color: c.panel,
-      child: Column(
-        children: [
-          Expanded(
-            child: PillArea(
-              child: Listener(
-                onPointerUp: (_) {
-                  if (_paint != null) setState(() => _paint = null);
-                },
-                onPointerCancel: (_) {
-                  if (_paint != null) setState(() => _paint = null);
-                },
-                child: OwnScroll(
-                  builder: (controller) => Scrollbar(
-                    controller: controller,
-                    child: SingleChildScrollView(
-                      key: _scrollKey,
-                      controller: controller,
-                      physics: _paint == null
-                          ? null
-                          : const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        12,
-                        12,
-                        12,
-                        20 + PillArea.room(context),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 10,
-                        children: [
-                          _section(
-                            key: 'reg-sec-work',
-                            icon: Icons.movie_outlined,
-                            title: S.title.t,
-                            child: _workPicks(context),
-                          ),
-                          _section(
-                            key: 'reg-sec-roles',
-                            icon: Icons.badge_outlined,
-                            title: S.roles.t,
-                            child: _roleRows(context),
-                          ),
-                          _section(
-                            key: 'reg-sec-dates',
-                            icon: Icons.event_outlined,
-                            title: S.schedule.t,
-                            // Each card the register makes (one per stage)
-                            // with its own production dates; the names as
-                            // wide as the longest of them.
-                            child: LayoutBuilder(
-                              builder: (context, box) {
-                                final name = nameColumnWidth(
-                                  widestText(context, [
-                                    for (final s in _checked) stageText(s),
-                                  ], _stageName),
-                                  box.maxWidth,
-                                );
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: 4,
-                                  children: [
-                                    for (final s in _checked)
-                                      _stageDates(s, name),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                          // What to register, by the checked stages' kind
-                          // (유저 2026-11-29): the cut grid for cut stages,
-                          // then each item stage's list of names.
-                          if (_cutStages.isNotEmpty)
-                            _section(
-                              key: 'reg-sec-cuts',
-                              icon: Icons.view_module_outlined,
-                              title: S.toRegister.f({'x': S.cutNoun.t}),
-                              trailing: _sceneSwitch(context),
-                              child: _cutList(context),
-                            ),
-                          for (final st in _itemStages)
-                            _section(
-                              key: 'reg-sec-items-$st',
-                              icon: Icons.list_alt,
-                              title: S.toRegister.f({'x': stageText(st)}),
-                              child: ItemLines(
-                                key: Key('item-lines-$st'),
-                                id: st,
-                                lines: _linesOf(st),
-                                onChanged: () => setState(() {}),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+  Widget build(BuildContext context) => Listener(
+    onPointerUp: (_) {
+      if (_paint != null) setState(() => _paint = null);
+    },
+    onPointerCancel: (_) {
+      if (_paint != null) setState(() => _paint = null);
+    },
+    child: FormScreen(
+      scrollKey: _scrollKey,
+      physics: _paint == null ? null : const NeverScrollableScrollPhysics(),
+      foot: _foot(),
+      sections: [
+        FormSection(
+          key: const Key('reg-sec-work'),
+          icon: Icons.movie_outlined,
+          title: S.title.t,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [?_recent(), _workPicks(context)],
+          ),
+        ),
+        FormSection(
+          key: const Key('reg-sec-roles'),
+          icon: Icons.badge_outlined,
+          title: S.roles.t,
+          child: _roleRows(context),
+        ),
+        FormSection(
+          key: const Key('reg-sec-dates'),
+          icon: Icons.event_outlined,
+          title: S.schedule.t,
+          // Each card the register makes (one per stage) with its own
+          // production dates; the names as wide as the longest of them.
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final name = nameColumnWidth(
+                widestText(context, [
+                  for (final s in _stageList) stageText(s),
+                ], _stageName),
+                box.maxWidth,
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [for (final s in _stageList) _stageDates(s, name)],
+              );
+            },
+          ),
+        ),
+        // What to register, by the checked stages' kind (유저 2026-11-29):
+        // the cut grid for cut stages, then each item stage's list of
+        // names.
+        if (_cutStages.isNotEmpty)
+          FormSection(
+            key: const Key('reg-sec-cuts'),
+            icon: Icons.view_module_outlined,
+            title: S.toRegister.f({'x': S.cutNoun.t}),
+            trailing: _sceneSwitch(context),
+            child: _cutList(context),
+          ),
+        for (final st in _itemStages)
+          FormSection(
+            key: Key('reg-sec-items-$st'),
+            icon: Icons.list_alt,
+            title: S.toRegister.f({'x': stageText(st)}),
+            child: ItemLines(
+              key: Key('item-lines-$st'),
+              id: st,
+              lines: _linesOf(st),
+              onChanged: () => setState(() {}),
             ),
           ),
-          _actions(context),
-        ],
-      ),
+      ],
+    ),
+  );
+
+  /// The titles last worked on, newest first: a press fills in where that
+  /// work is (its episode, part and stage), so the next part is a few
+  /// numbers away.
+  Widget? _recent() {
+    final last = <int, PartGroup>{};
+    int newest(PartGroup g) => g.tasks.fold(0, (n, t) => t.id > n ? t.id : n);
+    for (final g in _act.data.groups) {
+      final was = last[g.workId];
+      if (was == null || newest(g) > newest(was)) last[g.workId] = g;
+    }
+    if (last.isEmpty) return null;
+    final cards = last.values.toList()
+      ..sort((a, b) => newest(b).compareTo(newest(a)));
+    return SlidingRow(
+      key: const Key('recent-works'),
+      children: [
+        for (final g in cards.take(8))
+          ChoicePill(
+            key: Key('recent-work-${g.workId}'),
+            label: '${g.workTitle} ${g.episodeNumber}',
+            selected:
+                _work?.value == g.workId && _episode?.value == g.episodeId,
+            onTap: () => unawaited(_like(g)),
+          ),
+      ],
     );
   }
+
+  /// The form filled in as [g] was registered; its cuts and dates are new.
+  Future<void> _like(PartGroup g) async {
+    final client = _act.data.clientOf(g);
+    setState(
+      () => _client = client == null
+          ? null
+          : (value: client.id, title: client.name, note: null),
+    );
+    await _pickWork((value: g.workId, title: g.workTitle, note: null));
+    if (!mounted || _work?.value != g.workId) return;
+    setState(() {
+      _episode = (value: g.episodeId, title: g.episodeNumber, note: null);
+      _part = g.partId == null ? null : g.partLabel;
+      _stages
+        ..clear()
+        ..add(g.stageName);
+    });
+  }
+
+  Widget _foot() {
+    final plan = _plan();
+    final ready = _readyWith(plan);
+    return FormFoot(
+      sum: ready ? _sum() : _missing(),
+      onDone: ready ? _register : null,
+      onReset: _writable ? _reset : null,
+    );
+  }
+
+  /// What the button would make.
+  String _sum() {
+    final cuts = _cutStages.isEmpty
+        ? 0
+        : _blocks.fold(0, (n, b) => n + b.total);
+    final last = [for (final s in _stageList) ?_datesOf(s).due]
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    return [
+      '${_work!.title} ${_episode!.title}',
+      _stageList.map(stageText).join(', '),
+      if (cuts > 0) '$cuts cut',
+      if (last != null) '~${last.month}/${last.day}',
+    ].join(' · ');
+  }
+
+  /// The first thing still to choose.
+  String _missing() => S.chooseX.f({
+    'x': _work == null
+        ? S.title.t
+        : _episode == null
+        ? S.episode.t
+        : _stageList.isEmpty
+        ? S.roles.t
+        : _cutStages.isNotEmpty
+        ? S.cutNoun.t
+        : stageText(_stageList.first),
+  });
 
   /// The section head's scene switch (유저 2026-11-29): the work counts
   /// its cuts by scene or not, saved with the work; an icon, lit when on.
   Widget? _sceneSwitch(BuildContext context) {
     final w = _work;
-    final write = widget.onWrite;
-    if (w == null || widget.reader == null) return null;
+    if (w == null || _reader == null) return null;
     return Align(
       alignment: Alignment.centerRight,
       child: IconButton(
@@ -873,57 +829,18 @@ class _RegisterViewState extends State<RegisterView> {
         visualDensity: VisualDensity.compact,
         icon: const Icon(Icons.movie_filter_outlined, size: 18),
         selectedIcon: const Icon(Icons.movie_filter, size: 18),
-        onPressed: write == null
+        onPressed: !_writable
             ? null
             : () {
                 final on = !_scenes;
-                write((s) => s.setWorkUsesScenes(w.value, on));
+                _act.setUsesScenes(w.value, on);
                 setState(() => _setScenes(on));
               },
       ),
     );
   }
 
-  /// One card of the form: its icon and title on the left (any tools on
-  /// the right), then its contents.
-  Widget _section({
-    required String key,
-    required IconData icon,
-    required String title,
-    required Widget child,
-    Widget? trailing,
-  }) {
-    final c = AppColors.of(context);
-    return Panel(
-      key: Key(key),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          Row(
-            spacing: 6,
-            children: [
-              Icon(icon, size: 16, color: c.muted),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: c.muted,
-                ),
-              ),
-              if (trailing != null) Expanded(child: trailing),
-            ],
-          ),
-          child,
-        ],
-      ),
-    );
-  }
-
   Widget _workPicks(BuildContext context) {
-    final r = widget.reader;
     // The pickers at their own widths, wrapping; never wider than half a
     // row, so a narrow screen still holds two a row (회사 | 작품, 화 |
     // 파트), the words fitted (유저 2026-11-28/29).
@@ -932,14 +849,36 @@ class _RegisterViewState extends State<RegisterView> {
         final half = ((box.maxWidth - 10) / 2).floorToDouble();
         final fw = half < 200 ? half : 200.0;
         final sw = half < 130 ? half : 130.0;
+        final works = _lists.works(
+          context,
+          of: _client?.value,
+          after: _workChanged,
+          staged: (id) {
+            if (_work?.value == id) unawaited(_readWork());
+          },
+        );
+        final episodes = switch (_work) {
+          final w? => _lists.episodes(w.value, after: _episodeChanged),
+          null => null,
+        };
+        final parts = switch (_episode) {
+          final e? => _lists.parts(
+            e.value,
+            none: true,
+            after: (label, name) {
+              if (_part == label) _part = name;
+            },
+          ),
+          null => null,
+        };
+        Future<List<PickOption<T>>> none<T>(String _) async => const [];
         return Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
             ClientPick(
               picked: _client,
-              reader: r,
-              colors: _clientColors,
+              lists: _lists,
               width: fw,
               onPicked: (x) => setState(() {
                 _client = x;
@@ -947,36 +886,7 @@ class _RegisterViewState extends State<RegisterView> {
                 _episode = null;
                 _part = null;
               }),
-              onCreate: widget.onCreateClient,
-              inUse: _clientsUsed,
-              tools: _tools<int>(
-                inUse: (id) => _clientsUsed[id] ?? true,
-                rename: (s, id, name) => s.renameClient(id, name),
-                delete: (s, id) => s.deleteClient(id),
-                after: (id, name) {
-                  if (_client?.value != id) return;
-                  if (name == null) {
-                    _client = _work = _episode = null;
-                    _part = null;
-                  } else {
-                    _client = (value: id, title: name, note: null);
-                  }
-                },
-                colorOf: (id) => clientColorOf(id, _clientColors[id]),
-                recolor: widget.onClientColor == null
-                    ? null
-                    : (id, col) {
-                        _clientColors[id] = col.toARGB32();
-                        widget.onClientColor!(id, col.toARGB32());
-                        setState(() {});
-                      },
-              ),
-              onColor: widget.onClientColor == null
-                  ? null
-                  : (id, argb) {
-                      widget.onClientColor!(id, argb);
-                      setState(() {});
-                    },
+              onChanged: _clientChanged,
             ),
             PickField<int>(
               key: const Key('pick-work'),
@@ -985,90 +895,16 @@ class _RegisterViewState extends State<RegisterView> {
               label: S.title.t,
               width: fw,
               value: _work?.title,
-              search: (q) async {
-                if (r == null) return const [];
-                final rows = await r.searchWorks(q, clientId: _client?.value);
-                for (final x in rows) {
-                  _used[(CatalogueKind.work, x.id)] = x.inUse;
-                  _workColors[x.id] = x.color;
-                }
-                return [
-                  for (final x in rows)
-                    (value: x.id, title: x.title, note: null),
-                ];
-              },
+              search: works.search,
+              tools: works.tools,
               onPicked: _pickWork,
-              tools: _tools<int>(
-                inUse: (id) => _used[(CatalogueKind.work, id)] ?? true,
-                rename: (s, id, name) => s.renameWork(id, name),
-                // ⚙: the work's own stage list (유저 2026-12-01).
-                extras: switch ((r, widget.onWrite)) {
-                  (final reader?, final write?) => (id) => [
-                    IconButton(
-                      key: Key('work-settings-$id'),
-                      tooltip: S.workStages.t,
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 32,
-                        height: 32,
-                      ),
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(Icons.settings_outlined, size: 18),
-                      onPressed: () => unawaited(
-                        showWorkStages(
-                          context,
-                          workId: id,
-                          title: S.workStages.t,
-                          reader: reader,
-                          write: (body) {
-                            write(body);
-                            if (_work?.value == id) unawaited(_readWork());
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                  _ => null,
-                },
-                delete: (s, id) => s.deleteWork(id),
-                after: (id, name) {
-                  if (_work?.value != id) return;
-                  if (name == null) {
-                    _work = _episode = null;
-                    _part = null;
-                  } else {
-                    _work = (value: id, title: name, note: null);
-                  }
-                },
-                // A work's own colour (유저 2026-11-30), or none: it then
-                // shows its client's.
-                colorOf: _workColor,
-                recolor: widget.onWorkColor == null
-                    ? null
-                    : (id, col) {
-                        _workColors[id] = col.toARGB32();
-                        widget.onWorkColor!(id, col.toARGB32());
-                        setState(() {});
-                      },
-                uncolor: widget.onWorkColor == null
-                    ? null
-                    : (id) {
-                        _workColors[id] = null;
-                        widget.onWorkColor!(id, null);
-                        setState(() {});
-                      },
+              onCreate: _act.when(
+                (String name) async => (
+                  value: _act.createWork(name, _client?.value, _preset),
+                  title: name,
+                  note: null,
+                ),
               ),
-              onCreate: widget.onCreateWork == null
-                  ? null
-                  : (name) async => (
-                      value: widget.onCreateWork!(
-                        name,
-                        _client?.value,
-                        _preset,
-                      ),
-                      title: name,
-                      note: null,
-                    ),
             ),
             PickField<int>(
               key: const Key('pick-episode'),
@@ -1077,46 +913,16 @@ class _RegisterViewState extends State<RegisterView> {
               width: sw,
               enabled: _work != null,
               value: _episode?.title,
-              search: (q) async {
-                final w = _work;
-                if (r == null || w == null) return const [];
-                final rows = await r.searchEpisodes(w.value, q);
-                for (final x in rows) {
-                  _used[(CatalogueKind.episode, x.id)] = x.inUse;
-                  _episodeTitles[x.id] = x.title;
-                }
-                return [
-                  for (final x in rows)
-                    (value: x.id, title: x.number, note: x.title),
-                ];
-              },
+              search: episodes?.search ?? none,
+              tools: episodes?.tools,
               onPicked: _pickEpisode,
-              tools: _tools<int>(
-                inUse: (id) => _used[(CatalogueKind.episode, id)] ?? true,
-                // The number changes; the subtitle stays.
-                rename: (s, id, name) =>
-                    s.renameEpisode(id, name, title: _episodeTitles[id]),
-                delete: (s, id) => s.deleteEpisode(id),
-                after: (id, name) {
-                  if (_episode?.value != id) return;
-                  if (name == null) {
-                    _episode = null;
-                    _part = null;
-                  } else {
-                    _episode = (
-                      value: id,
-                      title: episodeShown(name),
-                      note: null,
-                    );
-                  }
-                },
+              onCreate: _act.when(
+                (String name) async => (
+                  value: _act.createEpisode(_work!.value, name),
+                  title: episodeShown(name),
+                  note: null,
+                ),
               ),
-              onCreate: widget.onCreateEpisode == null
-                  ? null
-                  : (name) async {
-                      final id = widget.onCreateEpisode!(_work!.value, name);
-                      return (value: id, title: episodeShown(name), note: null);
-                    },
             ),
             PickField<String>(
               key: const Key('pick-part'),
@@ -1125,33 +931,8 @@ class _RegisterViewState extends State<RegisterView> {
               width: sw,
               enabled: _episode != null,
               value: _part,
-              search: (q) async {
-                if (r == null) return const [];
-                final e = _episode;
-                final rows = e == null
-                    ? const <PartRow>[]
-                    : await r.parts(e.value);
-                for (final x in rows) {
-                  _partIds[x.label] = (id: x.id, used: x.inUse);
-                }
-                return [
-                  (value: '', title: '—', note: null),
-                  for (final x in rows)
-                    if (x.label.contains(q))
-                      (value: x.label, title: x.label, note: '${x.cutCount}'),
-                ];
-              },
-              tools: _tools<String>(
-                // 「—」 (no part) and a typed new one are not saved parts.
-                editable: _partIds.containsKey,
-                inUse: (label) => _partIds[label]?.used ?? true,
-                rename: (s, label, name) =>
-                    s.renamePart(_partIds[label]!.id, name),
-                delete: (s, label) => s.deletePart(_partIds[label]!.id),
-                after: (label, name) {
-                  if (_part == label) _part = name;
-                },
-              ),
+              search: parts?.search ?? none,
+              tools: parts?.tools,
               onPicked: (x) =>
                   setState(() => _part = x.value.isEmpty ? null : x.value),
               onCreate: (name) async => (value: name, title: name, note: null),
@@ -1160,6 +941,34 @@ class _RegisterViewState extends State<RegisterView> {
         );
       },
     );
+  }
+
+  // What is picked, renamed or deleted (null) in a list.
+
+  void _clientChanged(int id, String? name) {
+    if (_client?.value != id) return;
+    if (name == null) {
+      _client = _work = _episode = null;
+      _part = null;
+    } else {
+      _client = (value: id, title: name, note: null);
+    }
+  }
+
+  void _workChanged(int id, String? name) {
+    if (_work?.value != id) return;
+    if (name == null) {
+      _work = _episode = null;
+      _part = null;
+    } else {
+      _work = (value: id, title: name, note: null);
+    }
+  }
+
+  void _episodeChanged(int id, String? name) {
+    if (_episode?.value != id) return;
+    _episode = name == null ? null : (value: id, title: name, note: null);
+    if (name == null) _part = null;
   }
 
   /// Roles first (several may be on: their stages together), then each
@@ -1172,7 +981,7 @@ class _RegisterViewState extends State<RegisterView> {
       SlidingRow(
         key: const Key('roles-row'),
         children: [
-          for (final role in widget.roles)
+          for (final role in _roles)
             ToolbarButton(
               key: Key('role-${role.name}'),
               label: roleText(role),
@@ -1213,7 +1022,7 @@ class _RegisterViewState extends State<RegisterView> {
       return;
     }
     final kept = {
-      for (final r in widget.roles)
+      for (final r in _roles)
         if (!identical(r.stages, stages) && _roleOn(r.stages)) ...r.stages,
     };
     _stages.removeWhere((s) => stages.contains(s) && !kept.contains(s));
@@ -1437,46 +1246,6 @@ class _RegisterViewState extends State<RegisterView> {
     );
   }
 
-  /// The screen's foot, fixed above the tabs (and the keyboard): 「초기화」
-  /// on the left, quiet; 「등록」 on the right, the main action.
-  Widget _actions(BuildContext context) {
-    final c = AppColors.of(context);
-    return DecoratedBox(
-      key: const Key('register-actions'),
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border(top: BorderSide(color: c.line)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // The quiet one gives way first on a narrow screen.
-            Flexible(
-              child: TextButton.icon(
-                key: const Key('register-reset'),
-                onPressed: widget.onRegister == null ? null : _reset,
-                style: TextButton.styleFrom(foregroundColor: c.muted),
-                icon: const Icon(Icons.restart_alt, size: 18),
-                label: Text(
-                  S.resetForm.t,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            FilledButton(
-              key: const Key('register'),
-              onPressed: _readyWith(_plan()) ? _register : null,
-              child: Text(S.register.t),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   static const _stageName = TextStyle(fontWeight: FontWeight.w700);
 
   /// One stage's row: its name, then 「제작」 [start → deadline]; a date
@@ -1484,7 +1253,7 @@ class _RegisterViewState extends State<RegisterView> {
   Widget _stageDates(String stage, double nameWidth) {
     final c = AppColors.of(context);
     final d = _datesOf(stage);
-    final can = widget.onRegister != null;
+    final can = _writable;
     Widget date(String key, DateTime? day, bool own, bool due) => InkWell(
       key: Key('$key-$stage'),
       onTap: can ? () => _pickDate(stage, due: due) : null,
