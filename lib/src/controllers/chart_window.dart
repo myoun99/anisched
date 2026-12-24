@@ -56,6 +56,10 @@ class ChartWindow {
   /// Column of [t] (may fall outside 0..days-1).
   int indexOf(DateTime t) => chartDay(t).difference(start).inDays;
 
+  /// A bar from [from] to [to] shows in this window.
+  bool meets(DateTime from, DateTime to) =>
+      indexOf(to) >= 0 && indexOf(from) < days;
+
   DateTime dayAt(int i) => start.add(Duration(days: i));
 
   @override
@@ -211,4 +215,14 @@ class FixedWindow implements ValueListenable<ChartWindow> {
 DateTime chartDay(DateTime t) {
   final l = t.isUtc ? t.toLocal() : t;
   return DateTime.utc(l.year, l.month, l.day);
+}
+
+/// The card opened in a chart, by its key; null: none.
+class OpenCard extends ValueNotifier<String?> {
+  OpenCard() : super(null);
+
+  void close() => value = null;
+
+  /// Opens [key], or closes it if it is the open one.
+  void toggle(String key) => value = value == key ? null : key;
 }

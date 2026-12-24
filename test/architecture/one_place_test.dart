@@ -196,6 +196,25 @@ final rules = <Rule>[
   ),
   (
     name:
+        'the charts\' days, span, ruler and shared tools are set up in one '
+        'place (ChartFrame)',
+    by: RegExp(
+      r'\b(RunningWindow|FixedWindow|PeriodStack|PeriodRuler|PeriodCorner'
+      '|ChartViewport|TodayButton|ZoomDrag|ChartPeriodPicker'
+      r'|RulerRowsButton)\((?!\{|this\.)',
+    ),
+    home: {'src/ui/views/chart_frame.dart'},
+    owed: {
+      'src/ui/views/chart_days.dart': (
+        1,
+        'ChartHeader draws one window at a time and hands it to its day '
+            'layers as a still one',
+      ),
+    },
+    planted: 'final w = RunningWindow(now, size)',
+  ),
+  (
+    name:
         'which days carry a number (and a weekday) is judged in one place '
         '(DayLabels: one ladder, hung on each month\'s 1st)',
     by: RegExp(

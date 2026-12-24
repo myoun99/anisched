@@ -41,7 +41,11 @@ class WorkView extends StatefulWidget {
     this.onRulerPress,
     this.onRulerEvent,
     this.toolbar,
+    this.open,
   });
+
+  /// The card whose bar was tapped open; null: the view keeps its own.
+  final OpenCard? open;
 
   /// The shell's tools for this chart (the shared filter), after the
   /// tray's button.
@@ -97,34 +101,14 @@ class WorkView extends StatefulWidget {
   State<WorkView> createState() => _WorkViewState();
 }
 
-class _WorkViewState extends State<WorkView> {
-  /// The work whose bar was tapped open.
-  String? _open;
+class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
+  @override
+  OpenCard? get given => widget.open;
 
   /// The card tray shows (its tool toggles it).
   bool _tray = false;
 
-  /// Opens [key]'s details (another bar's switch over).
-  void _show(String key) => setState(() => _open = key);
-
-  void _close() => setState(() => _open = null);
-
-  PartGroup? get _openGroup => _open == null ? null : widget.parts[_open];
-
-  /// The running view's days; only the board's date parts follow it.
-  late final _window = RunningWindow(widget.now, widget.layout.size);
-
-  @override
-  void didUpdateWidget(WorkView old) {
-    super.didUpdateWidget(old);
-    _window.update(widget.now, widget.layout.size);
-  }
-
-  @override
-  void dispose() {
-    _window.dispose();
-    super.dispose();
-  }
+  PartGroup? get _openGroup => widget.parts[opened.value];
 
   double get _labelWidth => switch (widget.layout.size) {
     SizeClass.wide => 100,
@@ -134,65 +118,27 @@ class _WorkViewState extends State<WorkView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
     final lanes = widget.lanes;
     final rowCount = lanes == null
         ? 0
         : (lanes.usedLanes > lanes.lanes ? lanes.usedLanes : lanes.lanes);
-    return ColoredBox(
-      color: c.panel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The tools in one row at the right, wrapped onto a second
-          // when they do not fit — in both views, on every screen
-          // (유저 2026-11-29); the card tray opens right under them.
-          ValueListenableBuilder<ChartPeriod>(
-            valueListenable: chartPeriod,
-            builder: (context, span, _) => ViewToolbar(
-              basis: _basis,
-              children: _tools(lanes, band: span != ChartPeriod.running),
-            ),
-          ),
-          if (_trayShown) _trayBar(),
-          Expanded(
-            child: _withSide(
-              context,
-              ValueListenableBuilder<ChartPeriod>(
-                valueListenable: chartPeriod,
-                builder: (context, span, _) => lanes == null
-                    ? const SizedBox.shrink()
-                    : span != ChartPeriod.running
-                    ? PeriodStack(
-                        labelWidth: _labelWidth,
-                        span: span,
-                        current: widget.now,
-                        first: span == ChartPeriod.year
-                            ? DateTime(widget.now.year - 1)
-                            : DateTime(widget.now.year, widget.now.month - 1),
-                        last: _lastMonth(lanes),
-                        band: (context, w) =>
-                            _board(context, FixedWindow(w), lanes, [
-                              for (var r = 0; r < rowCount; r++)
-                                if (_laneIn(lanes, r, w)) r,
-                            ], band: span),
-                      )
-                    : ValueListenableBuilder<int>(
-                        valueListenable: _window.shown,
-                        builder: (context, shown, board) => ChartViewport(
-                          days: shown,
-                          labelWidth: _labelWidth,
-                          child: board!,
-                        ),
-                        child: _board(context, _window, lanes, [
-                          for (var r = 0; r < rowCount; r++) r,
-                        ]),
-                      ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return ChartFrame(
+      tab: RulerTab.work,
+      basis: _basis,
+      tools: _tools(lanes),
+      now: widget.now,
+      size: widget.layout.size,
+      labelWidth: _labelWidth,
+      ends: () => [for (final s in lanes?.spans ?? const <Span>[]) s.end],
+      // The card tray opens right under the tools.
+      under: _trayShown ? _trayBar() : null,
+      around: (chart) => _withSide(context, chart),
+      board: lanes == null
+          ? null
+          : (context, place) => _board(context, place, lanes, [
+              for (var r = 0; r < rowCount; r++)
+                if (!place.banded || _laneIn(lanes, r, place.window.value)) r,
+            ]),
     );
   }
 
@@ -219,12 +165,7 @@ class _WorkViewState extends State<WorkView> {
 
   /// Lane [lane]'s row as a drop place for tray cards: where the card
   /// would land shows on the board's preview layer while it hovers.
-  Widget _trayTarget(
-    int lane,
-    ValueListenable<ChartWindow> window,
-    bool month,
-    Widget child,
-  ) {
+  Widget _trayTarget(int lane, ChartPlace place, Widget child) {
     final drop = widget.onDropCard;
     if (drop == null) return child;
     (DateTime, DateTime) span(PartGroup g, DateTime start) {
@@ -235,7 +176,8 @@ class _WorkViewState extends State<WorkView> {
 
     return Builder(
       builder: (context) {
-        double slide() => month ? 0 : _window.slide.value;
+        final window = place.window;
+        double slide() => place.slide?.value ?? 0;
         void show(DragTargetDetails<TrayCard> d) {
           final preview = ChartBoard.previewOf(context);
           final box = context.findRenderObject() as RenderBox?;
@@ -277,38 +219,27 @@ class _WorkViewState extends State<WorkView> {
     );
   }
 
-  /// One board of the lanes [rows] over [window]: the running view's,
-  /// or one month's in the month view.
+  /// One board of the lanes [rows] at [place]: the running view's, or
+  /// one band's in the month and year views.
   Widget _board(
     BuildContext context,
-    ValueListenable<ChartWindow> window,
+    ChartPlace place,
     LaneLayout lanes,
-    List<int> rows, {
-    ChartPeriod? band,
-  }) {
-    final month = band != null;
+    List<int> rows,
+  ) {
     final c = AppColors.of(context);
     final red = Theme.of(context).colorScheme.error;
     return ChartBoard(
-      window: window,
+      window: place.window,
       onDayTap: widget.onRulerPress,
       onDayEvent: widget.onRulerEvent,
       today: widget.now,
       days: widget.days,
       labelWidth: _labelWidth,
       rowCount: rows.length,
-      shrinkWrap: month,
-      // A band names its month or year in the corner, not in the ruler.
-      ruler: band == null
-          ? rulerRows[RulerTab.work]
-          : PeriodRuler(rulerRows[RulerTab.work]!, band),
-      corner: band == null
-          ? null
-          : PeriodCorner(
-              start: window.value.start,
-              span: band,
-              rows: rulerRows[RulerTab.work]!,
-            ),
+      shrinkWrap: place.banded,
+      ruler: place.ruler,
+      corner: place.corner,
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
       // Bars never share days in a lane: one that would goes to the
       // overflow rows ([layoutLanes]).
@@ -323,8 +254,7 @@ class _WorkViewState extends State<WorkView> {
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
       rowWrap: (i, child) => _trayTarget(
         rows[i],
-        window,
-        month,
+        place,
         DragTarget<String>(
           key: Key('lane-${rows[i]}'),
           onAcceptWithDetails: (d) => widget.onPin?.call(d.data, rows[i]),
@@ -354,23 +284,8 @@ class _WorkViewState extends State<WorkView> {
   }
 
   /// Lane [r] has work in [w].
-  static bool _laneIn(LaneLayout lanes, int r, ChartWindow w) =>
-      lanes.spans.any(
-        (s) =>
-            lanes.laneOf[s.key] == r &&
-            w.indexOf(s.end) >= 0 &&
-            w.indexOf(s.start) < w.days,
-      );
-
-  /// The month view runs to the last work's month (at least two on).
-  DateTime _lastMonth(LaneLayout lanes) {
-    var last = DateTime(widget.now.year, widget.now.month + 2);
-    for (final s in lanes.spans) {
-      final d = s.end.toLocal();
-      if (d.isAfter(last)) last = DateTime(d.year, d.month);
-    }
-    return last;
-  }
+  static bool _laneIn(LaneLayout lanes, int r, ChartWindow w) => lanes.spans
+      .any((s) => lanes.laneOf[s.key] == r && w.meets(s.start, s.end));
 
   /// The opened work's head (its list line, a tap closes) and details.
   Widget _openPanel(BuildContext context, PartGroup g) {
@@ -387,7 +302,7 @@ class _WorkViewState extends State<WorkView> {
           selected: false,
           signals: w.signals[g.key],
           onDue: w.onDue == null ? null : (d) => w.onDue!(g, d),
-          onTap: _close,
+          onTap: opened.close,
         ),
         Flexible(
           child: SingleChildScrollView(child: w.details(g, client: true)),
@@ -408,7 +323,7 @@ class _WorkViewState extends State<WorkView> {
     board = GestureDetector(
       key: const Key('work-blank'),
       behavior: HitTestBehavior.opaque,
-      onTap: _close,
+      onTap: opened.close,
       child: board,
     );
     final c = AppColors.of(context);
@@ -450,10 +365,9 @@ class _WorkViewState extends State<WorkView> {
   /// 「라인」 over the lane labels, with + to add one.
   ToolbarBasis get _basis => ToolbarBasis(Icons.person_outline, S.myPlan.t);
 
-  /// The chart's tools: a new lane, the lanes' auto placing (while some
-  /// are pinned), today and the zoom (not in the month view), the month
-  /// view and the ruler's rows.
-  List<Widget> _tools(LaneLayout? lanes, {required bool band}) => [
+  /// The chart's own tools: the tray, the shell's (the filter), a new
+  /// lane, the lanes' auto placing (while some are pinned).
+  List<Widget> _tools(LaneLayout? lanes) => [
     if (widget.onDropCard != null)
       // The tray's button first, with its word (the user could not find
       // it as a bare icon, 2026-11-29); filled while the tray is open.
@@ -482,15 +396,6 @@ class _WorkViewState extends State<WorkView> {
         selected: false,
         onTap: widget.onClearPins,
       ),
-    if (!band) ...[
-      const TodayButton(),
-      ValueListenableBuilder<int>(
-        valueListenable: _window.shown,
-        builder: (context, shown, _) => ZoomDrag(days: shown),
-      ),
-    ],
-    const ChartPeriodPicker(),
-    const RulerRowsButton(tab: RulerTab.work),
   ];
 
   String _laneName(int r) =>
@@ -615,7 +520,7 @@ class _WorkViewState extends State<WorkView> {
                 : (a, b) => widget.onSpan!(span, a, b))
           : (widget.onPlan == null ? null : (a, b) => widget.onPlan!(g, a, b)),
       wrapBody: (face) {
-        final open = _open == s.group;
+        final open = opened.value == s.group;
         final ring = open
             ? DecoratedBox(
                 position: DecorationPosition.foreground,
@@ -649,7 +554,9 @@ class _WorkViewState extends State<WorkView> {
         );
         return body;
       },
-      onTap: g == null || widget.wiring == null ? null : () => _show(s.group),
+      onTap: g == null || widget.wiring == null
+          ? null
+          : () => opened.value = s.group,
     );
   }
 }

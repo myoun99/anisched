@@ -1,7 +1,9 @@
+import 'package:anisched/src/controllers/unit_bundles.dart';
 import 'package:anisched/src/core/size_class.dart';
 import 'package:anisched/src/models/lanes.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/ui/part_line.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
@@ -182,6 +184,59 @@ void main() {
     expect(ChartView.maxDays, 365);
     expect(const ChartView(days: 365).stepped(365, zoomIn: false).days, 365);
     expect(const ChartView(days: 273).stepped(273, zoomIn: false).days, 365);
+  });
+
+  testWidgets('both charts open the card their OpenCard names, one shared '
+      'or each its own', (t) async {
+    final store = sampleCatalogue(now);
+    final groups = store.partGroups();
+    final lanes = store.calendarLayout().layout;
+    // A row of its own on the schedule chart, near the top.
+    final g = bundleUnits(groups)
+        .where((b) => b.single && lanes.laneOf.containsKey(b.lead.key))
+        .first
+        .lead;
+    final open = OpenCard();
+    addTearDown(open.dispose);
+    final wiring = UnitWiring(onDue: (_, _) {});
+    final layout = ScreenLayout.of(700, 900);
+    await pumpIn(
+      t,
+      const Size(1440, 900),
+      Row(
+        children: [
+          Expanded(
+            child: TimelineView(
+              parts: groups,
+              now: now,
+              layout: layout,
+              open: open,
+              details: (g) => Text('details ${g.key}'),
+            ),
+          ),
+          Expanded(
+            child: WorkView(
+              lanes: lanes,
+              parts: {for (final g in groups) g.key: g},
+              now: now,
+              layout: layout,
+              open: open,
+              wiring: wiring,
+            ),
+          ),
+        ],
+      ),
+    );
+    final panel = find.byKey(const Key('work-open-panel'));
+    expect(panel, findsNothing);
+    open.toggle(g.key);
+    await t.pump();
+    expect(panel, findsOneWidget);
+    expect(find.text('details ${g.key}'), findsOneWidget);
+    open.toggle(g.key);
+    await t.pump();
+    expect(panel, findsNothing);
+    expect(find.text('details ${g.key}'), findsNothing);
   });
 
   group('timeline', () {

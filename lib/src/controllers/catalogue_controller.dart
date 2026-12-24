@@ -9,8 +9,10 @@ import '../models/lanes.dart';
 import '../models/progress.dart';
 import '../services/catalogue_reader.dart';
 import '../services/catalogue_store.dart';
+import '../services/device_settings.dart';
 import '../services/undo_history.dart';
 import 'chart_days.dart';
+import 'chart_window.dart';
 import 'episode_style.dart';
 import 'selection.dart';
 import 'view_filter.dart';
@@ -37,6 +39,9 @@ class CatalogueController extends ChangeNotifier {
 
   /// The picked tasks, shared by every view.
   final selection = TaskSelection();
+
+  /// The card opened in each chart.
+  final opened = {for (final tab in RulerTab.values) tab: OpenCard()};
 
   /// The cards, in the stored order.
   List<PartGroup> get groups => _groups;
@@ -293,6 +298,9 @@ class CatalogueController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     selection.dispose();
+    for (final o in opened.values) {
+      o.dispose();
+    }
     super.dispose();
   }
 }

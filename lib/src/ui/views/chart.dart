@@ -1,5 +1,6 @@
 /// The charts of the timeline and the work tab — one board for both, in
-/// parts by subject: the days shown ([ChartWindow], chart_window), moving
+/// parts by subject: what the tabs share around their rows (chart_frame),
+/// the days shown ([ChartWindow], controllers/chart_window), moving
 /// them (chart_controls), what the days look like (chart_days), the board
 /// and its layers (chart_board), a bar (chart_bar), the month view
 /// (chart_month) and the part-day slide (chart_slide).
@@ -13,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/size_class.dart';
 import '../../controllers/chart_days.dart';
 import '../../controllers/chart_window.dart';
 import '../kept.dart';
@@ -34,6 +36,7 @@ export '../../services/device_settings.dart' show ChartPeriod;
 part 'chart_controls.dart';
 part 'chart_days.dart';
 part 'chart_board.dart';
+part 'chart_frame.dart';
 part 'chart_bar.dart';
 part 'chart_month.dart';
 part 'chart_slide.dart';
