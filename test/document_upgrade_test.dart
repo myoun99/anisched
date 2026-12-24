@@ -153,6 +153,121 @@ INSERT INTO events (episode_id, day, time_min, title, note, rest) VALUES
     expect(history.canUndo, isFalse);
   });
 
+  // Every version there has been, from the first with a catalogue: a row
+  // in every table it had, each column filled, opened here.
+  group('a document of any past version opens with what it held', () {
+    /// Puts row 1 in [table]: every column a value of its type, a column
+    /// that points at another table at that one's row 1.
+    void fill(Database db, String table) {
+      final fks = {
+        for (final r in db.select(
+          'SELECT "from" FROM pragma_foreign_key_list(?);',
+          [table],
+        ))
+          r['from'],
+      };
+      final cols = db.select(
+        'SELECT name, type, dflt_value FROM pragma_table_info(?);',
+        [table],
+      );
+      final sql =
+          db.select('SELECT sql FROM sqlite_master WHERE name = ?;', [
+                table,
+              ]).single['sql']
+              as String;
+      Object? value(Row c) {
+        final name = c['name'] as String;
+        // One of the words the table takes there, where it names them.
+        final words = RegExp('\\b$name IN \\(\\s*\'([^\']+)\'').firstMatch(sql);
+        if (words != null) return words[1];
+        if (name == 'id' || fks.contains(name)) return 1;
+        if (name == 'take') return 2;
+        if (name == 'paid') return 1;
+        if (name.contains('archived')) return null;
+        if (name.contains('handed_off')) return null;
+        final (type, dflt) = (c['type'], c['dflt_value']);
+        if (dflt is String && dflt != 'NULL') {
+          return dflt.startsWith("'")
+              ? dflt.substring(1, dflt.length - 1)
+              : num.tryParse(dflt);
+        }
+        if (name.endsWith('_at') || name.endsWith('_until')) return ms(3);
+        if (name.endsWith('date') || name == 'day') return '2026-11-03';
+        return type == 'TEXT' ? 'x' : 1;
+      }
+
+      // A cut's task, not an item's; a plan of the part's, not a cut's.
+      final skip = switch (table) {
+        'tasks' => {'item_id', 'storyboard_id', 'shared_with'},
+        'cuts' => {'shared_with'},
+        'plan_spans' || 'due_revisions' => {'task_id', 'episode_id'},
+        'events' => {'part_id', 'stage_id'},
+        _ => const <String>{},
+      };
+      final used = [
+        for (final c in cols)
+          if (!skip.contains(c['name'])) c,
+      ];
+      db.execute(
+        'INSERT INTO "$table" (${used.map((c) => '"${c['name']}"').join(', ')}) '
+        'VALUES (${List.filled(used.length, '?').join(', ')});',
+        [for (final c in used) value(c)],
+      );
+    }
+
+    for (var v = 2; v < latestSchemaVersion; v++) {
+      test('v$v', () {
+        final path = '${dir.path}/v$v.anisched';
+        final old = sqlite3.open(path);
+        migrate(old, steps: migrations.take(v).toList());
+        old.execute('PRAGMA application_id = $documentApplicationId;');
+        old.execute('PRAGMA foreign_keys = OFF;');
+        final empty = [
+          for (final r in old.select(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%' AND name <> 'settings';",
+          ))
+            if (old.select('SELECT 1 FROM "${r['name']}" LIMIT 1;').isEmpty)
+              r['name'] as String,
+        ];
+        expect(empty, containsAll(['works', 'cuts', 'tasks']));
+        for (final table in empty) {
+          fill(old, table);
+        }
+        expect(old.select('PRAGMA foreign_key_check;'), isEmpty);
+        old.close();
+
+        final writer = openAppDatabase('${dir.path}/working.db');
+        addTearDown(writer.close);
+        prepareImportSync(path);
+        importDocumentInto(writer, path);
+        expect(writer.userVersion, latestSchemaVersion);
+        expect(writer.select('PRAGMA foreign_key_check;'), isEmpty);
+        expect(writer.select('PRAGMA integrity_check;').single.values, ['ok']);
+
+        final now = DateTime(2026, 11, 28);
+        final store = CatalogueStore(writer, clock: () => now);
+        expect(store.works().single.title, 'x');
+        final rows = store.taskRows(includeDone: true);
+        expect(rows.map((t) => t.cutId), contains(1));
+        store
+          ..dashboard()
+          ..stats(from: DateTime(2026, 11), to: DateTime(2026, 12))
+          ..workTime(from: DateTime(2026, 11), to: DateTime(2026, 12));
+        // And is saved and read again as it is.
+        final out = '${dir.path}/out.anisched';
+        exportDocumentSync('${dir.path}/working.db', out);
+        prepareImportSync(out);
+        importDocumentInto(writer, out);
+        expect(
+          store.taskRows(includeDone: true).map((t) => t.id),
+          rows.map((t) => t.id),
+        );
+        expect(store.board(includeDone: true).groups, isNotEmpty);
+      });
+    }
+  });
+
   group('a file that is not a document says what it is', () {
     NotADocumentException refusal(String path) {
       try {
