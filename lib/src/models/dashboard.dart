@@ -23,7 +23,7 @@ class ScheduleBoard {
   final Map<String, GroupSignals> signals;
 
   /// The calendar's lanes over the open cards
-  /// (`CatalogueStore.calendarLayout`), and the cards it could not place.
+  /// (`BoardReads.layoutOf`), and the cards it could not place.
   final LaneLayout layout;
   final List<String> unplaced;
 

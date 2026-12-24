@@ -125,24 +125,3 @@ StageLabel? stageLabelOf(String name) {
   final check = checksFor(work).where((c) => c.korean == parts[1]).firstOrNull;
   return check == null ? null : (work: work, check: check, extra: null);
 }
-
-/// Every name the two axes allow, in order — for a stage picker.
-List<String> get allStageNames => [
-  for (final w in StageWork.values) ...[
-    stageName(w),
-    for (final c in checksFor(w)) stageName(w, c),
-  ],
-  for (final e in StageExtra.values) e.korean,
-];
-
-/// The old 「… 수정」 names (and 콘티 체크) and what they are now — the
-/// v14 migration renames stored stages with this.
-const Map<String, String> legacyStageNames = {
-  '콘티 체크': '콘티/감독',
-  'LO 연출 수정': 'LO/연출',
-  'LO 작감 수정': 'LO/작감',
-  'LO 총작감 수정': 'LO/총작감',
-  '원화 연출 수정': '원화/연출',
-  '원화 작감 수정': '원화/작감',
-  '원화 총작감 수정': '원화/총작감',
-};

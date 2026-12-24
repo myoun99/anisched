@@ -7,6 +7,8 @@ import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 /// The example catalogue in each language the app ships (유저 2026-12-02):
 /// its names change, nothing else does.
 void main() {

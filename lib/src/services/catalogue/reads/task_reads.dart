@@ -1,5 +1,3 @@
-import 'package:meta/meta.dart';
-
 import '../../../models/catalogue.dart';
 import '../../../models/number_style.dart';
 import '../../../models/progress.dart';
@@ -234,26 +232,6 @@ ORDER BY w.id, e.sort_key, e.id, p.sort_key, p.id, s.position, s.id,
       for (final t in rows)
         if (t.episodeId == me.episodeId && t.id != taskId) t,
     ];
-  }
-
-  /// Open cuts in hand and on hold, over every live unit — the 「보유」
-  /// figure and what waits beside it.
-  ({int inHand, int waiting}) holding() => holdingOf(taskRows());
-
-  /// [holding] over [rows] already read.
-  @protected
-  static ({int inHand, int waiting}) holdingOf(Iterable<TaskRow> rows) {
-    var inHand = 0;
-    var waiting = 0;
-    for (final t in rows) {
-      if (!t.status.isOpen) continue;
-      if (t.waiting) {
-        waiting++;
-      } else {
-        inHand++;
-      }
-    }
-    return (inHand: inHand, waiting: waiting);
   }
 
   /// When each take was handed in, take → time: 1 from `submitted_at`,

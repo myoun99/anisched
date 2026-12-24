@@ -74,11 +74,7 @@ String cutSortKey(String number, [NumberStyle? style]) {
   return m == null ? '1' : '0${m[1]!.padLeft(10, '0')}${m[2]}';
 }
 
-/// [cutSortKey] as a comparator; names that are not numbers compare equal.
-int compareCutNumbers(String a, String b, [NumberStyle? style]) =>
-    cutSortKey(a, style).compareTo(cutSortKey(b, style));
-
-/// [items] in cut order ([compareCutNumbers]), stably: names that are not
+/// [items] in cut order ([cutSortKey]), stably: names that are not
 /// numbers keep the order they come in.
 List<T> sortedByCutNumber<T>(
   Iterable<T> items,

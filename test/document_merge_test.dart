@@ -12,6 +12,8 @@ import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 /// Two devices edit one document; the second to save merges (유저
 /// 2026-12-02): nothing either did is lost, a cell both changed takes the
 /// later change.

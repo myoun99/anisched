@@ -20,13 +20,8 @@ mixin DashboardReads
   /// late open cuts whose own deadline overrides their part's.
   /// `cutsToday` sums what every open group asks of today — not only the
   /// listed ones — so overlapping parts add up.
-  TodayView today({int horizonDays = 4}) {
-    final now = clock();
-    final groups = partGroups();
-    return _todayOf(groups, signalsOf(groups, now), now, horizonDays);
-  }
-
-  /// [today] over [groups] with their [signals] as of [now].
+  ///
+  /// [signals] are those of [groups], as of [now].
   TodayView _todayOf(
     List<PartGroup> groups,
     Map<String, GroupSignals> signals,
@@ -86,12 +81,12 @@ mixin DashboardReads
     return TodayView(entries: entries, late: late, cutsToday: cutsToday);
   }
 
-  /// The dashboard tab (유저 2026-11-28) in one read: the [today] list,
+  /// The dashboard tab (유저 2026-11-28) in one read: the today list,
   /// today and this week as [stats] ranges (the week start setting), the
   /// open cards due within [dueWithinDays] days or late (at most
   /// [dueLimit], soonest first, each with its [signals] pace), events
   /// ([events], [cardEvents]) and [holidays] of today and tomorrow,
-  /// retakes and [holding]'s waiting count.
+  /// retakes and the open cuts on hold.
   Dashboard dashboard({
     int horizonDays = 4,
     int dueWithinDays = 7,
@@ -158,8 +153,10 @@ mixin DashboardReads
       holidays: holidays(from: day, to: plus(2)),
       retakeCuts: retakeUnits.length,
       retakeCards: retakeCards,
-      // The groups hold the same rows as [taskRows]: no second read.
-      waiting: TaskReads.holdingOf(groups.expand((g) => g.tasks)).waiting,
+      waiting: groups
+          .expand((g) => g.tasks)
+          .where((t) => t.isOpen && t.waiting)
+          .length,
       thisWeek: range(weekFrom, weekPlus(7)),
       lastWeek: range(weekPlus(-7), weekFrom),
       weekFrom: weekFrom,
@@ -168,50 +165,30 @@ mixin DashboardReads
 
   /// The cards planned for today ([Dashboard.todayPlan]).
   List<DashboardPlan> _todayPlan(List<PartGroup> groups, DateTime now) {
-    final dayStart = settings.dayStartMinutes;
-    final rest = settings.restWeekdays;
-    final off = daysOff();
-    final holiday = restHoliday();
-    DateTime dateOf(DateTime t) {
-      final d = dayRange(t, dayStart).start;
-      return DateTime(d.year, d.month, d.day);
-    }
-
-    int workDays(DateTime from, DateTime to) => workDaysBetween(
-      from,
-      to,
-      restWeekdays: rest,
-      daysOff: off,
-      isHoliday: holiday,
-    );
-
-    final today = dateOf(now);
+    final calendar = workCalendar();
+    final today = calendar.dayOf(now);
     final out = <DashboardPlan>[];
     for (final g in groups) {
       if (!g.status.isOpen) continue;
       final span = g.planSpans
           .where(
             (s) =>
-                !today.isBefore(dateOf(s.start)) &&
-                !today.isAfter(dateOf(s.end)),
+                !today.isBefore(calendar.dayOf(s.start)) &&
+                !today.isAfter(calendar.dayOf(s.end)),
           )
           .firstOrNull;
       if (span == null) continue;
-      final pace = paceFor(
-        g,
-        now,
-        dayStartMinutes: dayStart,
-        restWeekdays: rest,
-        daysOff: off,
-        isHoliday: holiday,
-      )!;
+      final pace = calendar.paceOf(g, now)!;
       out.add(
         DashboardPlan(
           group: g,
           span: span,
           pace: pace,
-          spanDay: workDays(dateOf(span.start), today),
-          spanDays: workDays(dateOf(span.start), dateOf(span.end)),
+          spanDay: calendar.workDays(calendar.dayOf(span.start), today),
+          spanDays: calendar.workDays(
+            calendar.dayOf(span.start),
+            calendar.dayOf(span.end),
+          ),
         ),
       );
     }

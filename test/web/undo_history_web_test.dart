@@ -6,6 +6,8 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/store_reads.dart';
+
 /// The undo history on the browser's SQLite (WebAssembly): run with
 ///   flutter test --platform chrome test/web
 void main() {

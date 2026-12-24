@@ -8,7 +8,7 @@ import 'task_reads.dart';
 
 /// The schedule and work tabs' board: the cards as bars on the lanes.
 mixin BoardReads on TaskReads, PaceReads {
-  /// [partGroups], [signals], [calendarLayout] and [stagePaces] in one
+  /// [partGroups], their signals, the calendar and [stagePaces] in one
   /// answer from one read of the tasks — what a schedule tab loads, and
   /// loads again after a write. The calendar lays out the same groups
   /// the list shows (유저 2026-12-06: the two charts show done work the
@@ -34,13 +34,6 @@ mixin BoardReads on TaskReads, PaceReads {
       paces: stagePaces(),
     );
   }
-
-  /// The calendar: every open unit as a bar over [basis] dates, laid out
-  /// on the parallel-lanes setting. Units missing either end are not
-  /// placed and are listed in `unplaced` (group keys).
-  ({LaneLayout layout, List<String> unplaced}) calendarLayout({
-    CalendarBasis basis = CalendarBasis.work,
-  }) => layoutOf(partGroups(), basis);
 
   @protected
   ({LaneLayout layout, List<String> unplaced}) layoutOf(
@@ -126,10 +119,6 @@ mixin BoardReads on TaskReads, PaceReads {
 
   /// The lanes in order: their names, null for an unnamed one.
   List<String?> lanes() => settings.laneNames;
-
-  /// True when a drag order is saved.
-  bool get hasGroupOrder =>
-      db.select('SELECT 1 FROM group_order LIMIT 1;').isNotEmpty;
 
   /// Whether everything is held already (`holdPlaces` would change
   /// nothing that shows).

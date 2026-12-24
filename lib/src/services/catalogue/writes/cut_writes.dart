@@ -4,6 +4,7 @@ import '../../../models/catalogue.dart';
 import '../../../models/cut_numbers.dart';
 import '../../../models/number_style.dart';
 import '../reads/cut_reads.dart';
+import '../values.dart';
 import 'archive_writes.dart';
 import 'transactions.dart';
 import 'work_writes.dart';
@@ -72,86 +73,6 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
     return (added: added, skipped: skipped);
   });
 
-  /// Adds [count] cuts from [start] up to an episode in the cut style
-  /// (see [addCuts]).
-  ({List<int> added, List<String> skipped}) addCutRun(
-    int episodeId, {
-    required int start,
-    required int count,
-    int? partId,
-    int? lengthMs,
-  }) {
-    final f = settings.cutStyle;
-    return addCuts(
-      episodeId,
-      cutNumberRun(
-        start: start,
-        count: count,
-        prefix: f.prefix,
-        width: f.digits,
-      ),
-      partId: partId,
-      lengthMs: lengthMs,
-    );
-  }
-
-  /// Adds an episode and its cuts from what the user typed (see
-  /// [parseCutNumbers]), optionally in a new part, in one transaction.
-  /// Unreadable input changes nothing and throws [CutNumbersException].
-  ({int episodeId, int? partId, List<int> cutIds}) addEpisodeWithCuts(
-    int workId,
-    String episodeNumber,
-    String cuts, {
-    String? partLabel,
-    int? lengthMs,
-  }) {
-    final parsed = parseCutNumbers(cuts);
-    if (!parsed.ok) throw CutNumbersException(parsed.errors);
-    return transaction(() {
-      final ep = addEpisode(workId, episodeNumber);
-      final part = partLabel == null
-          ? null
-          : addPart(ep, partLabel, plannedCutCount: parsed.numbers.length);
-      final added = addCuts(
-        ep,
-        parsed.numbers,
-        partId: part,
-        lengthMs: lengthMs,
-      ).added;
-      return (episodeId: ep, partId: part, cutIds: added);
-    });
-  }
-
-  /// A work, its first episode and its cuts in one go — see [createWork]
-  /// and [addEpisodeWithCuts].
-  ({int workId, int episodeId, int? partId, List<int> cutIds})
-  createWorkWithCuts(
-    String title,
-    String episodeNumber,
-    String cuts, {
-    int? clientId,
-    int? presetId,
-    String? partLabel,
-  }) {
-    final parsed = parseCutNumbers(cuts);
-    if (!parsed.ok) throw CutNumbersException(parsed.errors);
-    return transaction(() {
-      final w = createWork(title, clientId: clientId, presetId: presetId);
-      final r = addEpisodeWithCuts(
-        w,
-        episodeNumber,
-        cuts,
-        partLabel: partLabel,
-      );
-      return (
-        workId: w,
-        episodeId: r.episodeId,
-        partId: r.partId,
-        cutIds: r.cutIds,
-      );
-    });
-  }
-
   /// Adds a named item of [stageId]'s work to an episode (유저
   /// 2026-11-29: 콘티 · a character for 캐릭터디자인 — work not per cut), at
   /// the end of that episode × stage's items. Its work is a task of the
@@ -174,28 +95,6 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
     }
   });
 
-  /// Takes missing numbers out of an episode (archives those cuts, so
-  /// they can be restored). Returns the numbers that were not there.
-  /// With [scene], that scene's numbers.
-  List<String> removeCuts(
-    int episodeId,
-    Iterable<String> numbers, {
-    String? scene,
-  }) => transaction(() {
-    final missing = <String>[];
-    final key = cutKeys();
-    for (final n in numbers) {
-      db.execute(
-        'UPDATE cuts SET archived_at = ? WHERE episode_id = ? '
-        "AND number = ? AND COALESCE(scene, '') = ? "
-        'AND archived_at IS NULL;',
-        [nowMs(), episodeId, key(n), sceneKey(scene) ?? ''],
-      );
-      if (db.updatedRows == 0) missing.add(n);
-    }
-    return missing;
-  });
-
   /// Marks cuts of one episode as one shared cut (겸용). Every cut keeps
   /// its own row, length and tasks; the views
   /// label them together as `C012-014`. A cut already in another shared
@@ -204,10 +103,9 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
     final ids = cutIds.toSet().toList();
     if (ids.length < 2) throw ArgumentError('A shared cut needs two cuts.');
     final rows = db.select(
-      'SELECT id, episode_id FROM cuts WHERE id IN '
-      '(${List.filled(ids.length, '?').join(', ')}) '
+      'SELECT id, episode_id FROM cuts WHERE id $inJsonIds '
       'AND archived_at IS NULL ORDER BY sort_key, id;',
-      ids,
+      [jsonIds(ids)],
     );
     if (rows.length != ids.length ||
         rows.map((r) => r['episode_id']).toSet().length != 1) {
