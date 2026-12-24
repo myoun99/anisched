@@ -3,8 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/progress.dart';
+import '../services/device_settings.dart';
 import '../services/work_timer.dart';
 import 'catalogue_controller.dart';
+
+/// Where the timer's pill floats, on every screen; a device choice: main
+/// keeps it.
+final pillPlace = ValueNotifier<PillPlace>(defaultPillPlace);
 
 /// The cut on the timer: the one the timer runs on, else the one last
 /// put there (kept in the document, back at the next start, paused).

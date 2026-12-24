@@ -92,6 +92,14 @@ enum RulerRow {
 /// Which ruler rows a chart shows.
 typedef RulerRows = ({bool year, bool month, bool weekday});
 
+/// Where the timer's pill was put: which side, and how far [down] the
+/// room it has (0 the top, 1 the bottom) — a share, so it keeps its place
+/// when the room shrinks or the device turns.
+typedef PillPlace = ({bool left, double down});
+
+/// Until it is dragged: the bottom right.
+const PillPlace defaultPillPlace = (left: false, down: 1);
+
 /// Preferences of THIS device — kept on the device, never in the
 /// document, so opening the document elsewhere does not change how that
 /// device looks (docs/storage.md). Work rules (rounding, day start, rest
@@ -110,6 +118,7 @@ class DeviceSettings {
     this._ruler,
     this._statsDetail,
     this._pastPeriodsOpen,
+    this._pill,
   );
 
   /// Settings read from [json] (null, unreadable or partial gives the
@@ -150,6 +159,12 @@ class DeviceSettings {
       },
       m['statsDetail'] == true,
       (m['pastPeriodsOpen'] ?? m['pastMonthsOpen']) == true,
+      switch (m['timerPill']) {
+        {'left': final bool left, 'down': final num down}
+            when down >= 0 && down <= 1 =>
+          (left: left, down: down.toDouble()),
+        _ => defaultPillPlace,
+      },
     );
   }
 
@@ -161,6 +176,15 @@ class DeviceSettings {
   final Map<RulerTab, Map<RulerRow, bool>> _ruler;
   bool _statsDetail;
   bool _pastPeriodsOpen;
+  PillPlace _pill;
+
+  /// Where the timer's pill floats. Default: [defaultPillPlace].
+  PillPlace get timerPill => _pill;
+
+  set timerPill(PillPlace v) {
+    _pill = v;
+    _save();
+  }
 
   /// The month and year views show the past months or years unfolded.
   /// Default: off.
@@ -246,6 +270,8 @@ class DeviceSettings {
       if (_shortcuts.isNotEmpty) 'shortcuts': _shortcuts,
       if (_statsDetail) 'statsDetail': true,
       if (_pastPeriodsOpen) 'pastPeriodsOpen': true,
+      if (_pill != defaultPillPlace)
+        'timerPill': {'left': _pill.left, 'down': _pill.down},
       if (_ruler.isNotEmpty)
         'rulerRows': {
           for (final MapEntry(key: tab, value: rows) in _ruler.entries)

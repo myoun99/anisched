@@ -11,6 +11,7 @@ import 'package:anisched/src/models/document.dart';
 import 'package:anisched/src/services/document_session.dart';
 import 'package:anisched/src/ui/document_menu.dart';
 import 'package:anisched/src/models/progress.dart';
+import 'package:anisched/src/controllers/timer_cut.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
@@ -86,6 +87,14 @@ Future<void> putOnTimer(WidgetTester t, {bool run = false}) async {
   await t.pump();
 }
 
+/// Opens the first work bar in sight (on a phone the first of all may lie
+/// before the days shown).
+Future<void> openBar(WidgetTester t) async {
+  final bar = byKeyPrefix('work-bar-').hitTestable().first;
+  await t.tapAt(t.getTopLeft(bar) + const Offset(30, 20));
+  await t.pump();
+}
+
 DocumentSessionBase frameSession() {
   DocumentRef ref(String n) =>
       DocumentRef(location: '/docs/$n.anisched', name: '$n.anisched');
@@ -108,9 +117,7 @@ final scenarios = <String, (AppView, Scenario)>{
     AppView.work,
     (t, size) async {
       await putOnTimer(t);
-      final bar = byKeyPrefix('work-bar-').hitTestable().first;
-      await t.tapAt(t.getTopLeft(bar) + const Offset(30, 20));
-      await t.pump();
+      await openBar(t);
     },
   ),
   'frame-schedule-fr': (
@@ -137,6 +144,19 @@ final scenarios = <String, (AppView, Scenario)>{
       await putOnTimer(t, run: true);
       await t.tap(find.byKey(const Key('timer-cut')));
       await t.pump();
+    },
+  ),
+  // The pill dragged to the left, half way up.
+  'frame-pill-moved': (
+    AppView.timeline,
+    (t, size) async {
+      await putOnTimer(t);
+      await t.drag(
+        find.byKey(const Key('timer-name')),
+        const Offset(-600, -160),
+      );
+      await t.pump();
+      addTearDown(() => pillPlace.value = defaultPillPlace);
     },
   ),
   'frame-picking': (
@@ -491,13 +511,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'r9-work-open': (
     AppView.work,
     (t, size) async {
-      await t.tap(
-        find.descendant(
-          of: byKeyPrefix('work-bar-').at(0),
-          matching: find.byKey(const Key('bar-tap')),
-        ),
-        warnIfMissed: false,
-      );
+      await openBar(t);
       await t.pump();
       await t.pump();
     },
@@ -740,7 +754,9 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.tap(find.byKey(const Key('pick-work')));
       await t.pumpAndSettle();
       // The first work, whatever the example's language names it.
-      await t.tap(find.byKey(const Key('pick-option-0')));
+      // By its name: on a phone the line's middle is its colour button.
+      final line = find.byKey(const Key('pick-option-0'));
+      await t.tapAt(t.getRect(line).centerLeft + const Offset(30, 0));
       await t.pumpAndSettle();
       Future<void> tap(Finder f) async {
         await t.ensureVisible(f);

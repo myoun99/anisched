@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'boot.dart';
+import 'src/controllers/timer_cut.dart';
 import 'src/platform/splash.dart';
 import 'src/services/catalogue_store.dart';
 import 'src/services/device_settings.dart';
@@ -58,6 +59,9 @@ Future<Widget> _start() async {
   // Their past bands open or shut, likewise.
   chartPastOpen.value = device.pastPeriodsOpen;
   chartPastOpen.addListener(() => device.pastPeriodsOpen = chartPastOpen.value);
+  // Where the timer's pill was dragged to.
+  pillPlace.value = device.timerPill;
+  pillPlace.addListener(() => device.timerPill = pillPlace.value);
   // The statistics as summary or table, as this device last left them.
   statsAsTable.value = device.statsDetail;
   statsAsTable.addListener(() => device.statsDetail = statsAsTable.value);
