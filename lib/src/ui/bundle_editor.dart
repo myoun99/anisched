@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../controllers/unit_actions.dart';
 import '../models/number_style.dart';
 import 'format.dart';
-import '../services/catalogue_reader.dart';
+import 'catalogue_lists.dart';
 import 'client_pick.dart';
 import 'instant.dart';
 import 'pick_field.dart';
+import 'plan_actions.dart';
 import 'text/strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -19,34 +20,23 @@ Future<BundleEdit?> editBundle(
   BuildContext context, {
   required BundleEdit initial,
   required String? clientName,
-  required CatalogueReader? reader,
-  int Function(String name)? onCreateClient,
-  void Function(int clientId, int argb)? onClientColor,
+  required PlanActions act,
 }) => showInstantDialog<BundleEdit>(
   context: context,
-  builder: (_) => _BundleEditor(
-    initial: initial,
-    clientName: clientName,
-    reader: reader,
-    onCreateClient: onCreateClient,
-    onClientColor: onClientColor,
-  ),
+  builder: (_) =>
+      _BundleEditor(initial: initial, clientName: clientName, act: act),
 );
 
 class _BundleEditor extends StatefulWidget {
   const _BundleEditor({
     required this.initial,
     required this.clientName,
-    required this.reader,
-    this.onCreateClient,
-    this.onClientColor,
+    required this.act,
   });
 
   final BundleEdit initial;
   final String? clientName;
-  final CatalogueReader? reader;
-  final int Function(String name)? onCreateClient;
-  final void Function(int clientId, int argb)? onClientColor;
+  final PlanActions act;
 
   @override
   State<_BundleEditor> createState() => _BundleEditorState();
@@ -57,7 +47,10 @@ class _BundleEditorState extends State<_BundleEditor> {
     final id? => (value: id, title: widget.clientName ?? '', note: null),
     null => null,
   };
-  final _colors = <int, int?>{};
+  late final _lists = CatalogueLists(
+    widget.act,
+    changed: () => setState(() {}),
+  );
   late final _work = TextEditingController(text: widget.initial.workTitle);
   // The value alone (7), the notation (#) outside the field.
   late final _number = TextEditingController(
@@ -128,17 +121,15 @@ class _BundleEditorState extends State<_BundleEditor> {
           children: [
             ClientPick(
               picked: _client,
-              reader: widget.reader,
-              colors: _colors,
+              lists: _lists,
               width: 200,
               onPicked: (x) => setState(() => _client = x),
-              onCreate: widget.onCreateClient,
-              onColor: widget.onClientColor == null
-                  ? null
-                  : (id, argb) {
-                      widget.onClientColor!(id, argb);
-                      setState(() {});
-                    },
+              onChanged: (id, name) {
+                if (_client?.value != id) return;
+                _client = name == null
+                    ? null
+                    : (value: id, title: name, note: null);
+              },
             ),
             _field('edit-work', _work, S.title.t),
             Text(

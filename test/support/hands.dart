@@ -1,3 +1,4 @@
+import 'package:anisched/src/ui/fit_text.dart';
 import 'package:anisched/src/ui/hold_drag.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -60,3 +61,26 @@ Future<void> pickCuts(WidgetTester t, Iterable<int> tasks) async {
     await t.pump();
   }
 }
+
+/// One of the picked tasks' tools: on the bar, else in its 「더 보기」.
+Future<Finder> pickTool(WidgetTester t, String key) async {
+  final tool = find.byKey(Key(key));
+  if (tool.evaluate().isEmpty) {
+    await t.tap(find.byKey(const Key('pick-more')));
+    await t.pump();
+    await t.ensureVisible(tool);
+    await t.pump();
+  }
+  return tool;
+}
+
+/// Presses [pickTool].
+Future<void> pickDo(WidgetTester t, String key) async {
+  await t.tap(await pickTool(t, key));
+  await t.pump();
+  await t.pump();
+}
+
+/// How many the pick bar says are picked.
+String pickedCount(WidgetTester t) =>
+    t.widget<FitText>(find.byKey(const Key('picked-count'))).span.toPlainText();

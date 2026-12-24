@@ -86,8 +86,7 @@ void main() {
     await pumpShell(t, s, AppView.list);
     await pickRow(t, find.byKey(Key('line-bundle:part:${lo.partId}')));
     await t.pump();
-    final count = t.widget<Text>(find.byKey(const Key('picked-count')));
-    expect(count.data, contains('8'));
+    expect(pickedCount(t), contains('8'));
   });
 
   test('one part at two stages is one bundle, stages in order', () {

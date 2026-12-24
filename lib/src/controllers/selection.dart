@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../models/catalogue.dart';
 import '../models/progress.dart';
 
 /// How much of a group is picked.
@@ -69,11 +68,3 @@ class TaskSelection extends ChangeNotifier {
     notifyListeners();
   }
 }
-
-/// The statuses a picked set can be moved to.
-const pickActions = [
-  TaskStatus.inProgress,
-  TaskStatus.submitted,
-  TaskStatus.retake,
-  TaskStatus.received,
-];

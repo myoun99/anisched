@@ -1,4 +1,5 @@
 import 'package:anisched/src/models/catalogue.dart';
+import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/shell.dart';
@@ -107,48 +108,73 @@ void main() {
     expect(r.left, greaterThanOrEqualTo(0), reason: key);
   }
 
-  // Every pick action by its name on every screen (유저 2026-11-29:
-  // nothing hidden behind ⋯ on a phone): a narrow bar slides sideways.
-  for (final size in const [Size(390, 844), Size(844, 390), Size(1280, 800)]) {
-    testWidgets('at $size every pick action is on the bar', (t) async {
+  // The four things done most by their names on the bar, the rest by
+  // theirs in 「더 보기」 (docs/redesign) — the same on every screen.
+  for (final size in const [Size(320, 568), Size(390, 844), Size(844, 390)]) {
+    testWidgets('at $size the bar holds four and the rest is one press on', (
+      t,
+    ) async {
       await pumpShell(t, size);
       expect(find.byKey(const Key('pick-clear')), findsNothing);
       await pickOne(t);
-      expect(find.byKey(const Key('pick-more')), findsNothing);
       for (final key in const [
         'picked-count',
-        'apply-in_progress',
         'apply-submitted',
-        'apply-retake',
-        'pick-hold',
-        'pick-drop',
+        'pick-due',
+        'pick-plan',
+        'pick-archive',
+        'pick-more',
         'pick-clear',
       ]) {
-        expect(find.byKey(Key(key)), findsOneWidget, reason: key);
-        await t.ensureVisible(find.byKey(Key(key)));
-        await t.pump();
         onBar(t, size, key);
       }
-      expect(find.text('완료'), findsWidgets);
+      await t.tap(find.byKey(const Key('pick-more')));
+      await t.pump();
+      for (final key in const [
+        'apply-in_progress',
+        'apply-retake',
+        'apply-received',
+        'pick-edit',
+        'pick-share',
+        'pick-hold',
+        'pick-handed-in',
+        'pick-rename',
+        'pick-drop',
+        'pick-takeout',
+        'pick-delete',
+      ]) {
+        await t.ensureVisible(find.byKey(Key(key)));
+      }
       expect(t.takeException(), isNull);
     });
   }
 
-  testWidgets('phone upright: a far action slides in and acts', (t) async {
+  testWidgets('an action of 「더 보기」 acts, with its undo', (t) async {
     final store = await pumpShell(t, const Size(390, 844));
     final g = store.partGroups().firstWhere((g) => g.inHand > 0);
     await pickRow(t, find.byKey(Key('line-${g.key}')).first);
-    await t.pump();
-    await t.ensureVisible(find.byKey(const Key('apply-retake')));
-    await t.pump();
-    await t.tap(find.byKey(const Key('apply-retake')));
-    await t.pump();
-    await t.pump();
+    await pickDo(t, 'apply-retake');
     final after = store
         .partGroups(includeDone: true)
         .firstWhere((x) => x.key == g.key);
     expect(after.tasks.every((x) => x.status == TaskStatus.retake), isTrue);
+    expect(find.byKey(const Key('done-snack')), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('picked cards go into the plan, and off it', (t) async {
+    final store = await pumpShell(t, const Size(390, 844));
+    final g = store.partGroups().firstWhere((g) => g.unplanned);
+    PartGroup now() => store.partGroups().firstWhere((x) => x.key == g.key);
+    final line = find.byKey(Key('line-${g.key}'));
+    await t.ensureVisible(line.first);
+    await pickRow(t, line.first);
+    await pickDo(t, 'pick-plan');
+    expect(now().unplanned, isFalse);
+    await t.ensureVisible(line.first);
+    await pickRow(t, line.first);
+    await pickDo(t, 'pick-plan');
+    expect(now().unplanned, isTrue);
   });
 
   testWidgets('tapping outside a number field ends editing', (t) async {

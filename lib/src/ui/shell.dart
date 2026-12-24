@@ -6,10 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../controllers/catalogue_controller.dart';
 import '../controllers/timer_cut.dart';
-import '../controllers/unit_actions.dart';
 import '../core/clock.dart';
 import '../core/size_class.dart';
-import '../models/progress.dart';
 import '../services/catalogue_reader.dart';
 import '../services/catalogue_store.dart';
 import '../services/device_settings.dart';
@@ -20,12 +18,11 @@ import 'empty_start.dart';
 import 'other_devices.dart';
 import 'due_button.dart';
 import 'selection_bar.dart';
-import 'theme.dart';
 import 'undo.dart';
 import 'view_window.dart';
 import 'views/chart.dart';
 import 'views/dashboard_view.dart';
-import 'views/register_view.dart';
+import 'views/add_view.dart';
 import 'views/settings_view.dart';
 import 'views/sheet_view.dart';
 import 'views/stats_view.dart';
@@ -280,6 +277,12 @@ class _AppShellState extends State<AppShell> {
           },
         ),
         (
+          key: 'names',
+          icon: Icons.business_outlined,
+          word: S.companiesWorks.t,
+          go: () => unawaited(_do.openNames()),
+        ),
+        (
           key: 'days-off',
           icon: Icons.event_busy_outlined,
           word: S.daysOff.t,
@@ -496,21 +499,11 @@ class _AppShellState extends State<AppShell> {
         onAddLane: _do.when(_do.addLane),
         onEditLane: _do.when(_do.editLane),
       ),
-      AppView.register => RegisterView(
+      AppView.register => AddView(
         now: now,
         layout: layout,
-        reader: widget.reader,
-        roles: _data.roles,
-        onCreateClient: _do.when(_do.createClient),
-        onCreateWork: _do.when(_do.createWork),
+        act: _do,
         onEditPresets: () => _select(AppView.settings),
-        onCreateEpisode: _do.when(_do.createEpisode),
-        onClientColor: _do.when(_do.setClientColor),
-        onWorkColor: _do.when(_do.setWorkColor),
-        onWrite: _do.when(_data.write),
-        onUndo: _do.undo,
-        onRegister: _do.when(_do.registerAll),
-        preview: _do.when(_do.preview),
       ),
       AppView.stats => StatsView(
         now: now,
@@ -534,34 +527,6 @@ class _AppShellState extends State<AppShell> {
         onUndo: _do.when(_do.undo),
       ),
     };
-  }
-
-  /// The picked tasks' tools.
-  Widget _selectionBar() {
-    bool every(Iterable<TaskRow> tasks, bool Function(TaskRow t) test) =>
-        tasks.isNotEmpty && tasks.every(test);
-    return SelectionBar(
-      selection: _data.selection,
-      onApply: _do.when(_do.setStatus),
-      onHold: _do.when(() => unawaited(_do.toggleHold(_data.picked))),
-      onHandOff: _do.when(_do.handOff),
-      onDue: _do.when(() => unawaited(_do.dueForPicked())),
-      onHandedIn: _do.when(() => unawaited(_do.handedInForPicked())),
-      anyHandedIn: () => _data.picked.any((t) => t.handedIn[1] != null),
-      onArchive: _do.when(_do.archive),
-      allArchived: () => every(_data.picked, (t) => t.archived),
-      onDelete: _do.when(() => unawaited(_do.delete())),
-      onEdit: _do.when(() => unawaited(_do.edit())),
-      canEdit: () => oneBundle(_data.picked),
-      onShare: _do.when(_do.share),
-      share: () => shareActionFor(_data.picked),
-      onRename: _do.when(() => unawaited(_do.renameCut())),
-      onTakeOut: _do.when(_do.takeOut),
-      cutCount: () => pickedCuts(_data.picked).length,
-      allHandedOff: () => every(_data.picked, (t) => t.handedOff),
-      allWaiting: () =>
-          every(_data.picked.where((t) => t.status.isOpen), (t) => t.waiting),
-    );
   }
 
   @override
@@ -644,7 +609,7 @@ class _AppShellState extends State<AppShell> {
                 strip: ListenableBuilder(
                   listenable: _data.selection,
                   builder: (context, _) => _data.selection.picking
-                      ? _PickBar(child: _selectionBar())
+                      ? SelectionBar(act: _do)
                       : const SizedBox.shrink(),
                 ),
               ),
@@ -652,29 +617,6 @@ class _AppShellState extends State<AppShell> {
           ),
         );
       },
-    );
-  }
-}
-
-/// The bar of the picked items' tools, along the screen's foot.
-class _PickBar extends StatelessWidget {
-  const _PickBar({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return DecoratedBox(
-      key: const Key('pick-bar'),
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border(top: BorderSide(color: c.line)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        child: child,
-      ),
     );
   }
 }
