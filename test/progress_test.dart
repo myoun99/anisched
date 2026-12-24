@@ -567,7 +567,9 @@ void main() {
         store.addTask(genga, cutId: store.addCut(ep, 'C6')); // not handed
         store.addRestDays(DateTime(2026, 11, 16), end: DateTime(2026, 11, 20));
 
-        final paces = {for (final u in store.usualPaces()) u.stageName: u};
+        final paces = {
+          for (final p in store.stagePaces()) p.stageName: p.recent,
+        };
         // 10/31..11/27 = 28 days, 8 weekend days, 5 days off → 15.
         expect(paces['LO']!.workDays, 15);
         expect(paces['LO']!.cuts, 3);

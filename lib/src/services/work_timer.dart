@@ -187,16 +187,7 @@ GROUP BY a.id;''');
     return cut.length;
   }
 
-  /// Intervals that overlap `[from, to)`, oldest first, including a
-  /// running one.
-  List<WorkInterval> overlapping(DateTime from, DateTime to) =>
-      intervalsTouching(_db, from, to);
-
   /// All time recorded on [taskId] as of now, including a running timer.
   Duration workedOn(int taskId) =>
       totalElapsed(intervalsOn(_db, taskId), clock().toUtc());
-
-  /// Time worked inside `[from, to)` as of now.
-  Duration workedBetween(DateTime from, DateTime to) =>
-      totalElapsed(overlapping(from, to), clock().toUtc(), from: from, to: to);
 }

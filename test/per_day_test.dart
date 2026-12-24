@@ -51,7 +51,7 @@ void main() {
       );
       expect(cells, findsWidgets);
       // The reader's own pace for each line, the same number.
-      final signals = await reader.signals();
+      final signals = (await reader.board()).signals;
       for (final e in cells.evaluate()) {
         final key = (e.widget.key! as ValueKey<String>).value.substring(8);
         final want = perDayText(signals[key]?.pace);

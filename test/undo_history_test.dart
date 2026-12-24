@@ -7,6 +7,8 @@ import 'package:anisched/src/services/undo_history.dart';
 import 'package:anisched/src/services/work_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   var now = DateTime(2026, 11, 28, 14);
   late AppDatabase db;

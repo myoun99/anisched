@@ -5,6 +5,7 @@ import '../../../models/holidays.dart';
 import '../../../models/progress.dart';
 import '../catalogue_db.dart';
 import '../values.dart';
+import '../work_calendar.dart';
 
 /// Events (유저 2026-11-28), days off and public holidays: what a day is
 /// besides its work.
@@ -104,11 +105,17 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
       ),
   ];
 
-  /// [restDays] as the day-off ranges the pace counts with.
+  /// The user's working days, knowing the days off from [from] on (all of
+  /// them when null).
   @protected
-  List<DaysOff> daysOff({DateTime? from}) => [
-    for (final e in restDays(from: from)) DaysOff(e.date),
-  ];
+  WorkCalendar workCalendar({DateTime? from}) => WorkCalendar(
+    dayStartMinutes: settings.dayStartMinutes,
+    restWeekdays: settings.restWeekdays,
+    daysOff: [for (final e in restDays(from: from)) DaysOff(e.date)],
+    isHoliday: settings.restOnHolidays
+        ? holidayTest(settings.holidayCountry)
+        : null,
+  );
 
   /// [settings.holidayCountry]'s holidays on the local days from [from] up
   /// to (not including) [to] — for showing them; empty for none.
@@ -122,9 +129,4 @@ ORDER BY ev.day, ev.time_min, ev.id;''', // NULL (all day) sorts first
           if (!h.date.isBefore(start) && h.date.isBefore(end)) h,
     ];
   }
-
-  /// The public-holiday test when the user rests on holidays, else null.
-  @protected
-  bool Function(DateTime)? restHoliday() =>
-      settings.restOnHolidays ? holidayTest(settings.holidayCountry) : null;
 }

@@ -6,7 +6,7 @@ import 'transactions.dart';
 mixin WaitingWrites on Transactions {
   /// Puts a part × stage on hold ([waiting]) or takes it off; [reason]
   /// and [until] (expected) are optional. Cuts with their own setting keep
-  /// it (see [setTaskWaiting], [followPartWaiting]).
+  /// it (see [setWaitingMany], [followPartWaiting]).
   void setPartWaiting(
     int partId,
     int stageId, {
@@ -29,16 +29,8 @@ mixin WaitingWrites on Transactions {
     );
   }
 
-  /// One task's own waiting setting, overriding its part × stage.
-  void setTaskWaiting(
-    int taskId, {
-    required bool waiting,
-    String? reason,
-    DateTime? until,
-  }) =>
-      setWaitingMany([taskId], waiting: waiting, reason: reason, until: until);
-
-  /// [setTaskWaiting] for many tasks in one transaction.
+  /// The tasks' own waiting setting, overriding their part × stage, in one
+  /// transaction.
   void setWaitingMany(
     Iterable<int> taskIds, {
     required bool waiting,
@@ -87,21 +79,6 @@ mixin WaitingWrites on Transactions {
       );
     }
   });
-
-  /// [handOff] for every live task of a part × stage. Answers their ids.
-  List<int> handOffPart(int partId, int stageId, {String? note}) =>
-      transaction(() {
-        final ids = [
-          for (final r in db.select(
-            'SELECT t.id FROM live_tasks t JOIN cuts c ON c.id = t.cut_id '
-            'WHERE c.part_id = ? AND t.stage_id = ?;',
-            [partId, stageId],
-          ))
-            r['id'] as int,
-        ];
-        handOff(ids, note: note);
-        return ids;
-      });
 
   /// Brings handed-off tasks back.
   void undoHandOff(Iterable<int> taskIds) => transaction(() {

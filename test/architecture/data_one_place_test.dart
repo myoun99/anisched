@@ -137,10 +137,7 @@ final rules = <Rule>[
     name:
         'tasks are made in one place (register · registerItems, on the '
         'store\'s addTask)',
-    by: RegExp(
-      r'INSERT INTO tasks\b|\.addTask\(|\baddTasksForPart\('
-      r'|\baddTasksForStages\(',
-    ),
+    by: RegExp(r'INSERT INTO tasks\b|\.addTask\('),
     within: null,
     home: {
       'src/services/catalogue/writes/task_writes.dart',
@@ -231,6 +228,11 @@ const wordsInData = {
 /// asks for it inside its own transaction. (A view reading the store
 /// where the reader has the member is the last rule above.)
 const readsNotOnReader = {
+  'partGroups':
+      'The cards the board, the dashboard and the places are made of; no '
+      'view asks for them bare',
+  'stagePaces': 'The board carries the paces; bare for the store and tests',
+  'runningTimer': 'The dashboard carries it; the bar asks WorkTimerStore',
   'revision':
       'total_changes() of the writing connection: the reader\'s own '
       'connection counts differently, so it cannot answer',
@@ -245,8 +247,6 @@ const readsNotOnReader = {
   'items': 'Read by registerItems inside its own write, to reuse an item',
   'placesHeld': 'The cheap check before a date write; public for its test only',
   'defaultPresetId': 'Asked by the store\'s own createWork and by tests',
-  'roleStageIds': 'Asked by the store\'s own applyRole and by tests only',
-  'usualPaces': 'No view asks: the board carries the paces; tests only',
   'inUse': 'The pickers\' rows carry it; asked by the store and tests only',
 };
 

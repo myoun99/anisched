@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
 import 'support/slow_board.dart';
+import 'support/store_reads.dart';
 
 /// 유저 2026-12-01: on the work chart bars never share days in a lane —
 /// one adjusted or dropped onto another goes to the overflow rows. What

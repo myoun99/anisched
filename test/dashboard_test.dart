@@ -4,6 +4,8 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 /// The dashboard tab (유저 2026-11-28): one read whose figures are the
 /// today list's, the signals' and the statistics'.
 void main() {
@@ -110,7 +112,6 @@ void main() {
     expect(d.late, today.late);
     expect(d.retakeCuts, 1);
     expect(d.retakeCards, ['part:$partA:$lo']);
-    expect(d.waiting, store.holding().waiting);
     expect(d.waiting, 2);
 
     // This week (Monday start) against the last.

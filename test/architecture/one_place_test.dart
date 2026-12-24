@@ -281,13 +281,7 @@ final rules = <Rule>[
         'no second read of the cards for the lanes',
     by: RegExp(r'\b_?(layoutOf|laid)\(\s*[^,]*partGroups\('),
     home: {},
-    owed: {
-      'src/services/catalogue/reads/board_reads.dart': (
-        1,
-        'calendarLayout: the default calendar for the reader\'s own '
-            'callers, the very groups board() reads with no flag',
-      ),
-    },
+    owed: {},
     planted: 'layoutOf(plain ? groups : partGroups(), basis)',
   ),
 ];

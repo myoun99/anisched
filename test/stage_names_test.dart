@@ -46,13 +46,18 @@ void main() {
   });
 
   test('every allowed name reads back, and the default preset is allowed', () {
-    for (final n in allStageNames) {
+    // Every name the two axes allow.
+    final all = [
+      for (final w in StageWork.values) ...[
+        stageName(w),
+        for (final c in checksFor(w)) stageName(w, c),
+      ],
+      for (final e in StageExtra.values) e.korean,
+    ];
+    for (final n in all) {
       expect(stageLabelOf(n), isNotNull, reason: n);
     }
-    expect(allStageNames.toSet(), containsAll(defaultStageNames));
-    expect(allStageNames.toSet(), hasLength(allStageNames.length));
-    for (final n in legacyStageNames.values) {
-      expect(stageLabelOf(n), isNotNull, reason: n);
-    }
+    expect(all.toSet(), containsAll(defaultStageNames));
+    expect(all.toSet(), hasLength(all.length));
   });
 }

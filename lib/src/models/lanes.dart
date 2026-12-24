@@ -101,26 +101,6 @@ class LaneLayout {
     for (final e in laneOf.entries)
       if (e.value >= lanes && !trailing.contains(e.key)) e.key,
   };
-
-  /// Runs of consecutive days with more bars than [lanes].
-  List<({DateTime start, DateTime end})> get overflowRanges {
-    final out = <({DateTime start, DateTime end})>[];
-    DateTime? from;
-    DateTime? last;
-    for (final d in busyDays) {
-      final over = d.count > lanes;
-      final contiguous = last != null && d.day.difference(last).inDays == 1;
-      if (over && from != null && contiguous) {
-        last = d.day;
-        continue;
-      }
-      if (from != null) out.add((start: from, end: last!));
-      from = over ? d.day : null;
-      last = d.day;
-    }
-    if (from != null) out.add((start: from, end: last!));
-    return out;
-  }
 }
 
 /// Lays [spans] out on lanes — the calendar's one placement rule (the

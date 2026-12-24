@@ -5,6 +5,7 @@ import '../../../models/cut_numbers.dart';
 import '../../../models/number_style.dart';
 import '../../../models/progress.dart';
 import '../catalogue_db.dart';
+import '../values.dart';
 
 /// Cuts and named items, and how a number the user types is stored and
 /// shown.
@@ -79,8 +80,8 @@ mixin CutReads on CatalogueDb {
     for (final r in db.select(
       'SELECT t.cut_id, s.name FROM live_tasks t '
       'JOIN work_stages s ON s.id = t.stage_id '
-      'WHERE t.cut_id IN (${List.filled(ids.length, '?').join(', ')});',
-      ids,
+      'WHERE t.cut_id $inJsonIds;',
+      [jsonIds(ids)],
     )) {
       out[r['cut_id'] as int]!.add(r['name'] as String);
     }

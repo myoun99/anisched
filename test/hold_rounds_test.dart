@@ -178,7 +178,7 @@ void main() {
   testWidgets('the filter can show pulled work again', (t) async {
     final store = await pumpShell(t);
     final g = store.partGroups().firstWhere((g) => g.kind == GroupKind.part);
-    store.handOffPart(g.partId!, g.stageId);
+    store.handOff(g.tasks.map((t) => t.id));
     await t.pumpWidget(const SizedBox());
     await pumpShell(t, existing: store);
     expect(find.byKey(Key('line-${g.key}')), findsNothing);

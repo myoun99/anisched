@@ -17,30 +17,10 @@ import 'catalogue_store.dart';
 export 'catalogue_reader_background.dart'
     if (dart.library.js_interop) 'catalogue_reader_none.dart';
 
-/// One stretch of timer time within a day.
-typedef DayInterval = ({
-  DateTime start,
-  DateTime end,
-  bool running,
-  int? workId,
-  int? taskId,
-});
-
 /// Asynchronous reads for the views. The app uses
 /// [BackgroundCatalogueReader], which runs every query off the main
 /// isolate; writes stay on the main isolate's [CatalogueStore].
 abstract interface class CatalogueReader {
-  /// See [CatalogueStore.partGroups].
-  Future<List<PartStageRow>> partGroups({
-    int? workId,
-    bool includeDone = false,
-    bool includeHandedOff = false,
-    bool includeArchived = false,
-  });
-
-  /// See [CatalogueStore.today].
-  Future<TodayView> today({int horizonDays = 4});
-
   /// See [CatalogueStore.dashboard].
   Future<Dashboard> dashboard({
     int horizonDays = 4,
@@ -48,29 +28,11 @@ abstract interface class CatalogueReader {
     int dueLimit = 8,
   });
 
-  /// See [CatalogueStore.stagePaces].
-  Future<List<StagePace>> stagePaces();
-
-  /// See [CatalogueStore.signals].
-  Future<Map<String, GroupSignals>> signals({bool includeDone = false});
-
-  /// See [CatalogueStore.weekHours].
-  Future<List<({DateTime day, Duration worked})>> weekHours({DateTime? weekOf});
-
-  /// See [CatalogueStore.dayIntervals].
-  Future<List<DayInterval>> dayIntervals({DateTime? day});
-
   /// See [CatalogueStore.workedOn].
   Future<Map<int, Duration>> workedOn(List<int> taskIds);
 
-  /// See [CatalogueStore.runningTimer].
-  Future<WorkInterval?> runningTimer();
-
   /// See [CatalogueStore.dueRevisions].
   Future<List<DueRevision>> dueRevisions(DueTarget target);
-
-  /// See [CatalogueStore.holding].
-  Future<({int inHand, int waiting})> holding();
 
   /// See [CatalogueStore.lanes].
   Future<List<String?>> lanes();
@@ -150,14 +112,6 @@ abstract interface class CatalogueReader {
     bool includeArchived = false,
     CalendarBasis basis = CalendarBasis.work,
   });
-
-  /// See [CatalogueStore.calendarLayout].
-  Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
-    CalendarBasis basis = CalendarBasis.work,
-  });
-
-  /// See [CatalogueStore.hasGroupOrder].
-  Future<bool> hasGroupOrder();
 
   /// See [CatalogueStore.roles].
   Future<List<RoleRow>> roles();
@@ -323,25 +277,6 @@ class SyncCatalogueReader implements CatalogueReader {
   }
 
   @override
-  Future<List<PartStageRow>> partGroups({
-    int? workId,
-    bool includeDone = false,
-    bool includeHandedOff = false,
-    bool includeArchived = false,
-  }) => _run(
-    () => store.partGroups(
-      workId: workId,
-      includeDone: includeDone,
-      includeHandedOff: includeHandedOff,
-      includeArchived: includeArchived,
-    ),
-  );
-
-  @override
-  Future<TodayView> today({int horizonDays = 4}) =>
-      _run(() => store.today(horizonDays: horizonDays));
-
-  @override
   Future<Dashboard> dashboard({
     int horizonDays = 4,
     int dueWithinDays = 7,
@@ -356,34 +291,12 @@ class SyncCatalogueReader implements CatalogueReader {
   );
 
   @override
-  Future<List<StagePace>> stagePaces() => _run(store.stagePaces);
-
-  @override
-  Future<Map<String, GroupSignals>> signals({bool includeDone = false}) =>
-      _run(() => store.signals(includeDone: includeDone));
-
-  @override
-  Future<List<({DateTime day, Duration worked})>> weekHours({
-    DateTime? weekOf,
-  }) => _run(() => store.weekHours(weekOf: weekOf));
-
-  @override
-  Future<List<DayInterval>> dayIntervals({DateTime? day}) =>
-      _run(() => store.dayIntervals(day: day));
-
-  @override
   Future<Map<int, Duration>> workedOn(List<int> taskIds) =>
       _run(() => store.workedOn(taskIds));
 
   @override
-  Future<WorkInterval?> runningTimer() => _run(store.runningTimer);
-
-  @override
   Future<List<DueRevision>> dueRevisions(DueTarget target) =>
       _run(() => store.dueRevisions(target));
-
-  @override
-  Future<({int inHand, int waiting})> holding() => _run(store.holding);
 
   @override
   Future<List<String?>> lanes() => _run(store.lanes);
@@ -481,9 +394,6 @@ class SyncCatalogueReader implements CatalogueReader {
   archived() => _run(store.archived);
 
   @override
-  Future<bool> hasGroupOrder() => _run(() => store.hasGroupOrder);
-
-  @override
   Future<List<RoleRow>> roles() => _run(store.roles);
 
   @override
@@ -572,11 +482,6 @@ class SyncCatalogueReader implements CatalogueReader {
     ),
     reuse: (fresh, previous) => fresh.reusing(previous),
   );
-
-  @override
-  Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
-    CalendarBasis basis = CalendarBasis.work,
-  }) => _run(() => store.calendarLayout(basis: basis));
 
   @override
   Future<void> close() async => _closed = true;

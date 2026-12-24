@@ -8,9 +8,6 @@ mixin LaneWrites on PlaceWrites {
   // The lane count and names live in the settings (parallel_lanes,
   // lane_names); these keep them, and the pins, in step.
 
-  /// Lets one bar be placed automatically again.
-  void unpinLane(String key) => writePin(key, null);
-
   /// Lets every bar be placed automatically again.
   void clearLanePins() => db
     ..execute('DELETE FROM lane_pins;')

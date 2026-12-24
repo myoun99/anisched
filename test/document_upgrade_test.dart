@@ -9,6 +9,8 @@ import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 /// Opening a document an older app wrote (유저 2026-11-28 bug: a v18 file
 /// from the tablet would not open in the v20 app), and what a file that
 /// is not a document says about itself.
