@@ -7,6 +7,7 @@
 - タイマーはどの画面にも浮いていて、ドラッグで好きな場所に動かせます。
 - 複数選択、会社と作品の名前の変更は、左上のメニューにあります。
 - 日本・韓国では朝9時まで「今日」が前日になっていた問題を直しました。
+- 大切な修正：別の端末の保存を読み込む間や、別の文書を開く間に入力した内容が消えることがある問題を直しました。
 
 ## ko
 - 화면을 전부 새로 만들었습니다. 아래(가로에서는 왼쪽)에 「오늘 · 스케줄 · ＋ · 작업 예정 · 통계」 다섯 칸이 있고, 저장 버튼은 늘 위에 있습니다.
@@ -17,6 +18,7 @@
 - 타이머는 어느 화면에나 떠 있고, 끌어서 원하는 곳으로 옮길 수 있습니다.
 - 여러 개 고르기, 회사와 작품 이름 고치기는 왼쪽 위 메뉴에 있습니다.
 - 한국 · 일본에서 아침 9시까지 「오늘」이 어제로 잡히던 문제를 고쳤습니다.
+- 중요한 수정: 다른 기기의 저장을 읽어 오거나 다른 문서를 여는 동안 입력한 것이 사라질 수 있던 문제를 고쳤습니다.
 
 ## en
 - Every screen is new. Five tabs at the bottom (on the left in landscape): Today, Schedule, ＋, My plan, Stats. The save button is always at the top.
@@ -27,6 +29,7 @@
 - The timer floats on every screen; drag it wherever you like.
 - Picking several cuts, and renaming companies and titles, are in the menu at the top left.
 - Fixed "today" showing the day before until 9 a.m. in Japan and Korea.
+- Important fix: something typed while another device's save was being read in, or while another document was opening, could be lost.
 
 ## fr
 - Tous les écrans sont nouveaux. Cinq onglets en bas (à gauche en paysage) : aujourd'hui, planning, ＋, mon plan, stats. Le bouton d'enregistrement est toujours en haut.
@@ -37,6 +40,7 @@
 - Le minuteur flotte sur tous les écrans ; faites-le glisser où vous voulez.
 - La sélection multiple et les noms des sociétés et des œuvres sont dans le menu en haut à gauche.
 - Corrigé : au Japon et en Corée, « aujourd'hui » indiquait la veille jusqu'à 9 h.
+- Correction importante : une saisie faite pendant la lecture de l'enregistrement d'un autre appareil, ou pendant l'ouverture d'un autre document, pouvait être perdue.
 
 ## zhHans
 - 界面全部重新设计。底部(横屏时在左侧)有五个标签：今天、日程、＋、工作计划、统计。保存按钮始终在顶部。
@@ -47,3 +51,4 @@
 - 计时器浮在每个画面上，可以拖到任意位置。
 - 多选以及修改公司和作品名称，都在左上角的菜单里。
 - 修复了在日本和韩国早上 9 点前「今天」显示为前一天的问题。
+- 重要修复：在读取其他设备的保存内容或打开其他文档期间输入的内容可能丢失的问题。
