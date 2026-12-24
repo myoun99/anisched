@@ -11,7 +11,6 @@ import 'catalogue_browser.dart';
 import 'fit_text.dart';
 import 'format.dart';
 import 'frame.dart';
-import 'palette.dart';
 import 'plan_actions.dart';
 import 'text/strings.dart';
 import 'theme.dart';
@@ -256,12 +255,7 @@ class _Now extends StatelessWidget {
     final id = target?.$1.id;
     final finish = id == null
         ? null
-        : actions.when(
-            () => actions.setTaskStatus(
-              id,
-              done ? TaskStatus.inProgress : TaskStatus.submitted,
-            ),
-          );
+        : actions.when(() => actions.finish([target!.$1]));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
@@ -302,7 +296,7 @@ class _Now extends StatelessWidget {
           spacing: 8,
           children: [
             Expanded(
-              child: _Do(
+              child: WideButton(
                 key: const Key('timer-window-toggle'),
                 main: true,
                 icon: run ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -311,7 +305,7 @@ class _Now extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: _Do(
+              child: WideButton(
                 key: Key(done ? 'timer-back' : 'timer-finish'),
                 icon: done ? Icons.undo : Icons.check_circle_outline,
                 word: done ? S.undoDone.t : S.stSubmitted.t,
@@ -319,87 +313,18 @@ class _Now extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: _Do(
+              child: WideButton(
                 key: const Key('timer-record'),
                 icon: Icons.edit_calendar_outlined,
                 word: S.fixRecord.t,
-                onTap: target == null ? null : () => _fix(context, target.$1),
+                onTap: target == null
+                    ? null
+                    : () => fixRecord(context, cut, target.$1),
               ),
             ),
           ],
         ),
       ],
-    );
-  }
-
-  void _fix(BuildContext context, TaskRow task) {
-    final timer = cut.timer;
-    final reader = cut.data.reader;
-    if (timer == null || reader == null) return;
-    unawaited(
-      showTimeEditor(
-        context,
-        title: taskLabel(task),
-        now: now(),
-        edits: TimeEdits(
-          load: () => reader.intervalsOf(task.id),
-          edit: (i, {start, stop}) {
-            timer.editInterval(i, start: start, stop: stop);
-            cut.data.touch();
-          },
-          add: (a, b) {
-            timer.addInterval(taskId: task.id, start: a, stop: b);
-            cut.data.touch();
-          },
-          delete: (i) {
-            timer.deleteInterval(i);
-            cut.data.touch();
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// A button of the window, its word fitted: three share a phone's width.
-class _Do extends StatelessWidget {
-  const _Do({
-    super.key,
-    required this.icon,
-    required this.word,
-    required this.onTap,
-    this.main = false,
-  });
-
-  final IconData icon;
-  final String word;
-  final VoidCallback? onTap;
-  final bool main;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final c = AppColors.of(context);
-    return FilledButton(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        backgroundColor: main ? scheme.onSurface : c.panelAlt,
-        foregroundColor: main ? scheme.surface : scheme.onSurface,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        minimumSize: const Size(0, 44),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: main ? BorderSide.none : BorderSide(color: c.line),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 5,
-        children: [
-          Icon(icon, size: 18),
-          Flexible(child: FitText(word, tooltip: false)),
-        ],
-      ),
     );
   }
 }
@@ -468,15 +393,7 @@ class _Others extends StatelessWidget {
               Row(
                 spacing: 8,
                 children: [
-                  // Edged: a pale stage's colour shows too.
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: stageColor(group.stageName),
-                      border: Border.all(color: c.line),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: const SizedBox.square(dimension: 12),
-                  ),
+                  StageMark(group.stageName),
                   Expanded(
                     child: FitText(
                       unitLine(group),
@@ -517,4 +434,33 @@ class _Others extends StatelessWidget {
       },
     );
   }
+}
+
+/// The recorded stretches of [task], to fix by hand.
+void fixRecord(BuildContext context, TimerCut cut, TaskRow task) {
+  final timer = cut.timer;
+  final reader = cut.data.reader;
+  if (timer == null || reader == null) return;
+  unawaited(
+    showTimeEditor(
+      context,
+      title: taskLabel(task),
+      now: cut.data.clock(),
+      edits: TimeEdits(
+        load: () => reader.intervalsOf(task.id),
+        edit: (i, {start, stop}) {
+          timer.editInterval(i, start: start, stop: stop);
+          cut.data.touch();
+        },
+        add: (a, b) {
+          timer.addInterval(taskId: task.id, start: a, stop: b);
+          cut.data.touch();
+        },
+        delete: (i) {
+          timer.deleteInterval(i);
+          cut.data.touch();
+        },
+      ),
+    ),
+  );
 }

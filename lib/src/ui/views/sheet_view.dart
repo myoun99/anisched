@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../opens_cards.dart';
+import '../../controllers/chart_window.dart';
 import '../../controllers/unit_bundles.dart';
 import '../frame.dart';
 import '../hold_drag.dart';
@@ -13,8 +14,9 @@ import '../part_line.dart';
 import '../../controllers/selection.dart';
 import '../text/strings.dart';
 
-/// One line per part × stage: name, progress and one date signal. Everything
-/// else (dates, plan, pace, time, cuts) opens under the line on demand.
+/// One line per part × stage: name, progress and one date signal; a press
+/// opens its card ([open], the frame shows it). A bundle's line opens its
+/// stages' lines under it instead.
 class SheetView extends StatefulWidget {
   const SheetView({
     super.key,
@@ -24,20 +26,20 @@ class SheetView extends StatefulWidget {
     this.dayStartMinutes = 0,
     this.wiring = const UnitWiring(),
     this.onReorder,
-    this.reveal,
+    this.open,
   });
 
-  /// A unit to bring forward (the dashboard's 「go to the card」): its
-  /// line opens and scrolls into sight.
-  final ValueListenable<String?>? reveal;
+  /// The open card; null: the view keeps its own.
+  final OpenCard? open;
 
-  /// What the lines and their opened details act through (the shell's).
+  /// What the lines are drawn with and act through (the shell's).
   final UnitWiring wiring;
 
   /// Units to list, as given: filtered, in the user's order.
   final List<PartGroup> parts;
 
-  /// Rows held and dragged take another place; gets the shown keys in their new order.
+  /// Rows held and dragged take another place; gets the shown keys in their
+  /// new order.
   final ValueChanged<List<String>>? onReorder;
 
   /// The instant deadlines count from.
@@ -51,64 +53,36 @@ class SheetView extends StatefulWidget {
   State<SheetView> createState() => _SheetViewState();
 }
 
-class _SheetViewState extends State<SheetView> {
-  /// Which lines are open and which was tapped last; a toggle rebuilds
-  /// the lines it touches only, not the whole list.
-  final _lines = _LineState();
+class _SheetViewState extends State<SheetView> with OpensCards<SheetView> {
+  @override
+  OpenCard? get given => widget.open;
+
+  /// Bundles opened into their stages' lines.
+  final _expanded = <String>{};
   final _rows = ScrollController();
 
   @override
-  void initState() {
-    super.initState();
-    widget.reveal?.addListener(_onReveal);
-  }
-
-  @override
   void dispose() {
-    widget.reveal?.removeListener(_onReveal);
     _rows.dispose();
-    _lines.dispose();
     super.dispose();
   }
 
-  void _onReveal() {
-    final key = widget.reveal?.value;
-    if (key == null) return;
-    final bundles = bundleUnits(widget.parts);
-    final i = bundles.indexWhere(
-      (b) => b.key == key || b.stages.any((g) => g.key == key),
-    );
-    if (i < 0) return;
-    final line = bundles[i].key;
-    if (!_lines.expanded.contains(line)) _lines.toggle(line);
-    // Closed lines above are one height; scroll there once laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_rows.hasClients) return;
-      final p = _rows.position;
-      _rows.jumpTo((i * 52.0).clamp(0, p.maxScrollExtent));
-    });
-  }
-
-  void _toggle(String key) => _lines.toggle(key);
-
   /// Everything [b]'s line shows ([Kept]): its cards as the document
-  /// handed them back, their signals and clients, whether it is tapped
-  /// or picked, the minute and the screen's language. An open line also
-  /// shows its details, which read more: built every time.
+  /// handed them back, their signals and clients, whether it is open or
+  /// picked, the minute and the screen's language.
   List<Object?> _madeOf(UnitBundle b) {
     final sel = widget.wiring.selection;
-    final keys = [b.key, for (final g in b.stages) g.key];
     final now = widget.now;
     return [
-      if (keys.any(_lines.expanded.contains)) Kept.always(),
       for (final g in b.stages) ...[
         g,
         stageColor(g.stageName),
         widget.wiring.signals[g.key],
         widget.wiring.clientOf?.call(g),
+        opened.value == g.key,
+        sel?.of(g),
       ],
-      keys.contains(_lines.selected),
-      sel?.of(b.together),
+      _expanded.contains(b.key),
       sel == null,
       widget.wiring.onDue == null,
       DateTime(now.year, now.month, now.day, now.hour, now.minute),
@@ -117,79 +91,101 @@ class _SheetViewState extends State<SheetView> {
     ];
   }
 
-  /// One unit's line, and its details when open.
-  /// [row]: the list's item, carried by its line to another place; null
-  /// for a bundle's stage.
+  /// [p]'s line; [bundle]'s, with its stages under it when open. [row]: the
+  /// list's item, carried by its line to another place; null for a
+  /// bundle's stage.
   Widget _unit(PartGroup p, {UnitBundle? bundle, int? row}) {
     final sel = widget.wiring.selection;
-    final key = bundle?.key ?? p.key;
-    final open = _lines.expanded.contains(key);
     final whole = bundle?.together ?? p;
+    final open = bundle == null
+        ? opened.value == p.key
+        : _expanded.contains(bundle.key);
+    final line = PartLine(
+      group: p,
+      bundle: bundle,
+      client: widget.wiring.clientOf?.call(p),
+      now: widget.now,
+      dayStartMinutes: widget.dayStartMinutes,
+      expanded: open,
+      selected: open,
+      signals: widget.wiring.signals[p.key],
+      picked: sel?.of(whole) ?? Picked.none,
+      onDue: widget.wiring.onDue == null
+          ? null
+          : (d) => widget.wiring.onDue!(p, d),
+      onTap: () {
+        if (sel != null && (sel.picking || pickKeyHeld)) {
+          sel.toggleGroup(whole);
+        } else if (bundle == null) {
+          opened.toggle(p.key);
+        } else {
+          setState(() {
+            if (!_expanded.remove(bundle.key)) _expanded.add(bundle.key);
+          });
+        }
+      },
+    );
+    final carried = row == null || widget.onReorder == null
+        ? line
+        : HoldDragRow(index: row, child: line);
+    if (!open || bundle == null) return carried;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _carried(
-          row,
-          PartLine(
-            group: p,
-            bundle: bundle,
-            client: widget.wiring.clientOf?.call(p),
-            now: widget.now,
-            dayStartMinutes: widget.dayStartMinutes,
-            expanded: open,
-            selected: _lines.selected == key,
-            signals: widget.wiring.signals[p.key],
-            picked: sel?.of(whole) ?? Picked.none,
-            onDue: widget.wiring.onDue == null
-                ? null
-                : (d) => widget.wiring.onDue!(p, d),
-            onTap: () => sel != null && (sel.picking || pickKeyHeld)
-                ? sel.toggleGroup(whole)
-                : _toggle(key),
-          ),
-        ),
-        if (open && bundle == null) widget.wiring.details(p),
-        // An open bundle lists its stages, each opening on its own.
-        if (open && bundle != null)
-          for (final s in bundle.stages)
-            Padding(padding: const EdgeInsets.only(left: 16), child: _unit(s)),
+        carried,
+        for (final s in bundle.stages)
+          Padding(padding: const EdgeInsets.only(left: 16), child: _unit(s)),
       ],
     );
   }
 
-  Widget _carried(int? row, Widget line) =>
-      row == null || widget.onReorder == null
-      ? line
-      : HoldDragRow(index: row, child: line);
+  /// How far down the open card's line is; null: none is in the list.
+  double? _openTop(List<UnitBundle> bundles) {
+    var lines = 0;
+    for (final b in bundles) {
+      if (b.single) {
+        if (b.lead.key == opened.value) return lines * PartLine.height;
+        lines++;
+        continue;
+      }
+      lines++;
+      if (!_expanded.contains(b.key)) continue;
+      for (final s in b.stages) {
+        if (s.key == opened.value) return lines * PartLine.height;
+        lines++;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
     final bundles = bundleUnits(widget.parts);
     return ColoredBox(
-      color: c.panel,
+      color: AppColors.of(context).panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const PartHeader(),
           Expanded(
-            child: ListenableBuilder(
-              listenable: widget.wiring.selection ?? const _Never(),
-              builder: (context, _) => _list(bundles, (context, i) {
-                final b = bundles[i];
-                final body = _LineItem(
-                  key: ValueKey(b.key),
-                  lines: _lines,
-                  keys: {b.key, for (final g in b.stages) g.key},
-                  build: () => Kept(
+            child: RowInSight(
+              top: _openTop(bundles),
+              extent: PartLine.height,
+              controller: _rows,
+              under: PillArea.room(context),
+              child: ListenableBuilder(
+                listenable: widget.wiring.selection ?? const _Never(),
+                builder: (context, _) => _list(bundles, (context, i) {
+                  final b = bundles[i];
+                  return Kept(
+                    key: ValueKey(b.key),
                     of: [..._madeOf(b), i],
                     builder: (_) => b.single
                         ? _unit(b.lead, row: i)
                         : _unit(b.lead, bundle: b, row: i),
-                  ),
-                );
-                return body;
-              }),
+                  );
+                }),
+              ),
             ),
           ),
         ],
@@ -226,70 +222,6 @@ class _SheetViewState extends State<SheetView> {
       },
     );
   }
-}
-
-/// Open lines and the last tapped one, telling which lines changed.
-class _LineState extends ChangeNotifier {
-  final expanded = <String>{};
-  String? selected;
-
-  /// The lines the last change touched.
-  Set<String> changed = const {};
-
-  void toggle(String key) {
-    changed = {key, ?selected};
-    selected = key;
-    if (!expanded.remove(key)) expanded.add(key);
-    notifyListeners();
-  }
-}
-
-/// One item of the list, rebuilt by itself when a toggle touches one of
-/// its [keys] (its line, or a bundle's stage lines).
-class _LineItem extends StatefulWidget {
-  const _LineItem({
-    super.key,
-    required this.lines,
-    required this.keys,
-    required this.build,
-  });
-
-  final _LineState lines;
-  final Set<String> keys;
-  final Widget Function() build;
-
-  @override
-  State<_LineItem> createState() => _LineItemState();
-}
-
-class _LineItemState extends State<_LineItem> {
-  @override
-  void initState() {
-    super.initState();
-    widget.lines.addListener(_changed);
-  }
-
-  @override
-  void didUpdateWidget(_LineItem old) {
-    super.didUpdateWidget(old);
-    if (old.lines != widget.lines) {
-      old.lines.removeListener(_changed);
-      widget.lines.addListener(_changed);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.lines.removeListener(_changed);
-    super.dispose();
-  }
-
-  void _changed() {
-    if (widget.lines.changed.any(widget.keys.contains)) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.build();
 }
 
 /// A listenable that never fires, for views used without a selection.

@@ -1,7 +1,6 @@
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
-import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -150,8 +149,6 @@ void main() {
   testWidgets('unarchiving over a live task says why and restores nothing', (
     t,
   ) async {
-    Folds.cutsInDetails.value = true;
-    addTearDown(() => Folds.cutsInDetails.value = false);
     final store = sampleCatalogue(now);
     final g = openPart(store);
     final old = g.tasks.first;
@@ -162,10 +159,7 @@ void main() {
     await toggleArchived(t);
     await t.tap(find.byKey(Key('line-${g.key}')).first);
     await t.pump();
-    final chip = find.byKey(Key('cut-${old.id}'));
-    await t.ensureVisible(chip);
-    await t.longPress(chip);
-    await t.pump();
+    await pickCuts(t, [old.id]);
     await act(t, 'pick-archive');
     expect(find.byKey(const Key('restore-blocked')), findsOneWidget);
     expect(find.textContaining('되돌릴 수 없음'), findsOneWidget);

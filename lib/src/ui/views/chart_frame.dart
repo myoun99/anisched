@@ -152,29 +152,6 @@ class _ChartFrameState extends State<ChartFrame> {
   }
 }
 
-/// A chart view that opens cards: which one is open is [OpenCard]'s,
-/// handed in by the shell ([given]) or, without one, the view's own.
-mixin OpensCards<T extends StatefulWidget> on State<T> {
-  OpenCard? get given;
-
-  late final OpenCard opened = given ?? OpenCard();
-
-  @override
-  void initState() {
-    super.initState();
-    opened.addListener(_openedMoved);
-  }
-
-  void _openedMoved() => setState(() {});
-
-  @override
-  void dispose() {
-    opened.removeListener(_openedMoved);
-    if (given == null) opened.dispose();
-    super.dispose();
-  }
-}
-
 /// The month in sight on a chart, for the head: the first day shown's,
 /// its year small above it. A banded view holds many: the chart's [word].
 class ChartMonth extends StatefulWidget {

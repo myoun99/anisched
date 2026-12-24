@@ -131,3 +131,87 @@ class AppWindow extends StatelessWidget {
     );
   }
 }
+
+/// A line of a window pressed: [LineFace] on the window's ground; no
+/// [onTap]: faint.
+class MenuLine extends StatelessWidget {
+  const MenuLine({
+    super.key,
+    required this.icon,
+    required this.word,
+    required this.onTap,
+    this.note,
+    this.color,
+  });
+
+  final IconData? icon;
+  final String word;
+  final String? note;
+  final Color? color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(8),
+    child: Opacity(
+      opacity: onTap == null ? 0.45 : 1,
+      child: LineFace(icon: icon, word: word, note: note, color: color),
+    ),
+  );
+}
+
+/// An icon (null keeps its room), a word, a small [note] at the right.
+class LineFace extends StatelessWidget {
+  const LineFace({
+    super.key,
+    required this.icon,
+    required this.word,
+    this.note,
+    this.color,
+  });
+
+  final IconData? icon;
+  final String word;
+  final String? note;
+
+  /// A dangerous line's.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+      child: Row(
+        spacing: 12,
+        children: [
+          SizedBox(
+            width: 20,
+            child: icon == null
+                ? null
+                : Icon(icon, size: 20, color: color ?? c.muted),
+          ),
+          Expanded(
+            child: Text(
+              word,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color),
+            ),
+          ),
+          if (note case final n?)
+            Expanded(
+              child: Text(
+                n,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

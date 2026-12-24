@@ -445,8 +445,12 @@ class _ChartBoardState extends State<ChartBoard> {
     );
     final rows = RepaintBoundary(
       child: OwnScroll(
-        builder: (controller) => _RowInSight(
-          row: widget.sightRow,
+        builder: (controller) => RowInSight(
+          top: switch (widget.sightRow) {
+            final r? => r * ChartBoard.rowExtent,
+            null => null,
+          },
+          extent: ChartBoard.rowExtent,
           controller: controller,
           under: PillArea.room(context),
           child: Scrollbar(
@@ -636,54 +640,4 @@ class _MarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MarkPainter old) =>
       old.window != window || old.day != day || old.color != color;
-}
-
-/// Scrolls [controller]'s rows just enough to have [row] in sight, clear
-/// of what floats [under] them, when it is named or the room changes.
-class _RowInSight extends StatefulWidget {
-  const _RowInSight({
-    required this.row,
-    required this.controller,
-    required this.under,
-    required this.child,
-  });
-
-  final int? row;
-  final ScrollController controller;
-  final double under;
-  final Widget child;
-
-  @override
-  State<_RowInSight> createState() => _RowInSightState();
-}
-
-class _RowInSightState extends State<_RowInSight> {
-  (int, double)? _kept;
-
-  void _bring() {
-    if (!mounted || !widget.controller.hasClients) return;
-    final p = widget.controller.position;
-    final top = widget.row! * ChartBoard.rowExtent;
-    final room = p.viewportDimension - widget.under;
-    final low = top + ChartBoard.rowExtent - room;
-    final to = p.pixels > top ? top : (p.pixels < low ? low : p.pixels);
-    if (to != p.pixels) p.jumpTo(to.clamp(0.0, p.maxScrollExtent));
-  }
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final now = switch (widget.row) {
-        final r? => (r, box.maxHeight),
-        null => null,
-      };
-      if (now != _kept) {
-        _kept = now;
-        if (now != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _bring());
-        }
-      }
-      return widget.child;
-    },
-  );
 }

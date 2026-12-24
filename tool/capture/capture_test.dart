@@ -221,34 +221,50 @@ final scenarios = <String, (AppView, Scenario)>{
       await t.pump();
     },
   ),
-  // A card's cut chips: numbers in their status colours, a shared pair.
-  'cut-chips': (
+  // A card opened from the list, its 「더 보기」 open; a cut's own window.
+  'card-open': (
     AppView.list,
     (t, size) async {
       await t.tap(byKeyPrefix('line-').at(1));
       await t.pump();
-      await t.tap(byKeyPrefix('fold-cuts-').first);
-      await t.pump();
     },
   ),
-  'details-open': (
+  'card-more': (
     AppView.list,
     (t, size) async {
-      final lines = byKeyPrefix('line-');
-      await t.tap(lines.at(0));
+      Folds.cardMore.value = true;
+      await t.tap(byKeyPrefix('line-').at(0));
       await t.pump();
-      final fold = byKeyPrefix('fold-cuts-');
-      await t.tap(fold.first);
       await t.pump();
-      final chip = byKeyPrefix('cut-');
-      if (chip.evaluate().isNotEmpty) {
-        await t.tap(chip.first);
-        await t.pump();
-      }
-      await t.tap(fold.first);
+      await t.ensureVisible(find.byKey(const Key('card-more')));
       await t.pump();
     },
   ),
+  'card-today': (
+    AppView.dashboard,
+    (t, size) async {
+      final due = byKeyPrefix('dash-due-part:').first;
+      await t.ensureVisible(due);
+      await t.pump();
+      await t.tap(due);
+      await t.pump();
+    },
+  ),
+  'cut-window': (
+    AppView.timeline,
+    (t, size) async {
+      final store = t.widget<AppShell>(find.byType(AppShell)).store!;
+      final g = store.partGroups().firstWhere((g) => g.handed > 0);
+      await t.tap(find.byKey(Key('tl-label-${g.key}')));
+      await t.pump();
+      final done = g.tasks.firstWhere((x) => x.handedIn.isNotEmpty);
+      await t.ensureVisible(find.byKey(Key('cut-${done.id}')));
+      await t.pump();
+      await t.tap(find.byKey(Key('cut-${done.id}')));
+      await t.pump();
+    },
+  ),
+
   // A card of the work chart's strip carried over lane 1's third day, its
   // landing shown on the board.
   'strip-drag': (
@@ -460,8 +476,7 @@ final scenarios = <String, (AppView, Scenario)>{
   'holds': (
     AppView.list,
     (t, size) async {
-      Folds.dueRounds.value = true;
-      Folds.cutsInDetails.value = true;
+      Folds.cardMore.value = true;
       final lines = byKeyPrefix('line-');
       final extended = find.ancestor(
         of: find.byWidgetPredicate((w) => w is RoundBadge && w.revision == 2),
@@ -477,7 +492,6 @@ final scenarios = <String, (AppView, Scenario)>{
   'dropped': (
     AppView.list,
     (t, size) async {
-      Folds.cutsInDetails.value = true;
       await setView(t, ['filter-dropped']);
       final lines = byKeyPrefix('line-');
       await t.tap(lines.at(1));
@@ -703,7 +717,6 @@ final scenarios = <String, (AppView, Scenario)>{
   'add-cuts': (
     AppView.list,
     (t, size) async {
-      Folds.cutsInDetails.value = true;
       await t.tap(byKeyPrefix('line-').at(1));
       await t.pump();
       final add = byKeyPrefix('cut-add-').first;
@@ -916,11 +929,10 @@ Future<void> shoot(
   DocumentSessionBase? session,
   Map<File, Finder> crops = const {},
 }) async {
-  Folds.cutsInDetails.value = false;
   chartPeriod.value = ChartPeriod.running;
   statsAsTable.value = false;
   rulerRows.value = defaultRulerRows;
-  Folds.dueRounds.value = false;
+  Folds.cardMore.value = false;
   chartView.value = const ChartView();
   chartPeriod.value = ChartPeriod.running;
   appLang.value = lang;

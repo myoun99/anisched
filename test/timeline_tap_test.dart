@@ -45,13 +45,9 @@ void main() {
       await t.pump();
       await t.pump();
       expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.startsWith('fold-cuts-'),
-        ),
-        findsWidgets,
-        reason: 'the details opened',
+        find.byKey(Key('details-$key')),
+        findsOneWidget,
+        reason: 'the card opened',
       );
     });
   }

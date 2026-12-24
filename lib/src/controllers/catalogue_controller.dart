@@ -147,6 +147,60 @@ class CatalogueController extends ChangeNotifier {
   /// The client of [g]'s work, if it has one.
   ClientRow? clientOf(PartGroup g) => _clients[_works[g.workId]?.clientId];
 
+  // ---- what the filter hides ---------------------------------------------
+  //
+  // The cut on the timer and an open card stay in sight when the filter
+  // hides them (just finished): their rows are then read from the
+  // document, off the main isolate, once after each change.
+
+  List<TaskRow> _hidden = const [];
+  int? _hiddenOf;
+
+  /// Every task, the ones the cards leave out too; the last ones read,
+  /// until the document answers.
+  List<TaskRow> _all() {
+    if (_hiddenOf != _loads) {
+      _hiddenOf = _loads;
+      unawaited(_readHidden(_loads));
+    }
+    return _hidden;
+  }
+
+  Future<void> _readHidden(int of) async {
+    final rows = await reader?.taskRows(
+      includeDone: true,
+      includeHandedOff: true,
+      includeArchived: true,
+    );
+    if (_disposed || rows == null || _hiddenOf != of) return;
+    _hidden = rows;
+    notifyListeners();
+  }
+
+  /// Task [id] and its card, whatever the filter shows.
+  (TaskRow, PartGroup)? taskOf(int id) {
+    for (final g in _groups) {
+      for (final t in g.tasks) {
+        if (t.id == id) return (t, g);
+      }
+    }
+    final row = _all().where((t) => t.id == id).firstOrNull;
+    return row == null ? null : (row, cardOf(row.groupKey) ?? PartGroup([row]));
+  }
+
+  /// Card [key], whatever the filter shows; null: there is none (or not
+  /// read yet).
+  PartGroup? cardOf(String key) {
+    for (final g in _groups) {
+      if (g.key == key) return g;
+    }
+    final rows = [
+      for (final t in _all())
+        if (t.groupKey == key && !t.archived && !t.handedOff) t,
+    ];
+    return rows.isEmpty ? null : PartGroup(rows);
+  }
+
   // ---- reading -----------------------------------------------------------
 
   /// The last board read and the document's stamp then ([load]).

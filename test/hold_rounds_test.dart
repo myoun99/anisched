@@ -2,6 +2,7 @@ import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/fold.dart';
+import 'package:anisched/src/ui/format.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -47,10 +48,22 @@ Future<void> pickDay(WidgetTester t, String day) async {
   await t.pump();
 }
 
+/// A line of the open card's 「더 보기」.
+Future<void> more(WidgetTester t, String key) async {
+  if (!Folds.cardMore.value) {
+    await t.ensureVisible(find.byKey(const Key('card-more')));
+    await t.tap(find.byKey(const Key('card-more')));
+    await t.pump();
+    await t.pump();
+  }
+  await t.ensureVisible(find.byKey(Key(key)));
+  await t.tap(find.byKey(Key(key)));
+  await t.pump();
+}
+
 void main() {
   setUp(() {
-    Folds.cutsInDetails.value = true;
-    Folds.dueRounds.value = false;
+    Folds.cardMore.value = false;
   });
 
   testWidgets('picked lines go on hold with a reason, then come off', (
@@ -84,16 +97,17 @@ void main() {
     expect(after.inHand, g.inHand);
   });
 
-  testWidgets('the details show 보유 · 대기 and hold the unit', (t) async {
+  testWidgets('the card says what is left and puts the unit on hold', (
+    t,
+  ) async {
     final store = await pumpShell(t);
     final g = store.partGroups().firstWhere(
       (g) => g.kind == GroupKind.part && g.inHand > 0,
     );
     await t.tap(find.byKey(Key('line-${g.key}')));
     await t.pump();
-    expect(find.textContaining('보유 ${g.inHand}'), findsOneWidget);
-    await t.tap(find.byKey(Key('hold-${g.key}')));
-    await t.pump();
+    expect(find.textContaining('${cutsLeftLabel(g)} 남음'), findsOneWidget);
+    await more(t, 'hold-${g.key}');
     await t.tap(find.byKey(const Key('hold-ok')));
     await t.pump();
     await t.pump();
@@ -120,15 +134,18 @@ void main() {
     expect(find.text('${before + 1}'), findsWidgets);
     await t.tap(find.byKey(Key('line-${g.key}')));
     await t.pump();
-    await t.tap(find.byKey(Key('fold-rounds-${g.key}')));
-    await t.pump();
-    await t.pump();
-    await t.tap(find.byKey(Key('due-round-${before + 1}')));
-    await t.pump();
+    await more(t, 'due-round-${before + 1}');
     await pickDay(t, '29');
     after = partOf(store, g.key);
     expect(after.dueRevision, before + 1, reason: 'a correction, not a round');
     expect(after.dueAt!.toLocal().day, 29);
+
+    // A round written by mistake goes, and the one before holds again.
+    await more(t, 'due-round-remove-${before + 1}');
+    await t.pump();
+    after = partOf(store, g.key);
+    expect(after.dueRevision, before);
+    expect(after.dueAt, g.dueAt);
   });
 
   testWidgets('holds and rounds lay out on a small phone', (t) async {

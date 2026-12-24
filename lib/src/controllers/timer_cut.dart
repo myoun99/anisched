@@ -48,38 +48,28 @@ class TimerCut extends ChangeNotifier {
     }
   }
 
-  /// The bar's cut when the cards hide it, and the read it came from.
-  TaskRow? _row;
-  ({int id, int loads})? _asked;
+  /// The bar's cut and its card, also when the filter hides it.
+  (TaskRow, PartGroup)? get target => switch (taskId) {
+    final id? => data.taskOf(id),
+    null => null,
+  };
 
-  Future<void> _read(({int id, int loads}) ask) async {
-    final rows = await data.reader?.taskRows(includeDone: true);
-    final row = rows?.where((t) => t.id == ask.id).firstOrNull;
-    if (!_disposed && _asked == ask && row != null) {
-      _row = row;
-      notifyListeners();
-    }
+  /// The timer runs on one of [tasks].
+  bool runsOn(Iterable<TaskRow> tasks) {
+    final id = timer?.running()?.taskId;
+    return id != null && tasks.any((t) => t.id == id);
   }
 
-  /// The bar's cut and its unit — from the cards, or (when the filter
-  /// hides it, e.g. just submitted) from the document, read off the main
-  /// isolate: the bar keeps its cut (the last one read, until the answer
-  /// comes).
-  (TaskRow, PartGroup)? get target {
-    final id = taskId;
-    if (id == null) return null;
-    for (final g in data.groups) {
-      for (final t in g.tasks) {
-        if (t.id == id) return (t, g);
-      }
-    }
-    final ask = (id: id, loads: data.loads);
-    if (_asked != ask) {
-      _asked = ask;
-      unawaited(_read(ask));
-    }
-    final row = _row;
-    return row == null || row.id != id ? null : (row, PartGroup([row]));
+  /// Puts [taskId] on the bar and starts recording it.
+  void start(int taskId) {
+    if (timer == null) return;
+    if (this.taskId != taskId) pick(taskId);
+    if (timer!.running()?.taskId != taskId) toggle();
+  }
+
+  /// Stops recording if it is one of [tasks] (they were finished).
+  void stopOn(Iterable<int> tasks) {
+    if (timer?.running() case final r? when tasks.contains(r.taskId)) toggle();
   }
 
   /// Starts or stops the timer on the bar's cut.
