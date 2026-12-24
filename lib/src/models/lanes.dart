@@ -2,6 +2,8 @@
 /// parallel lanes. Pure Dart.
 library;
 
+import 'work_day.dart';
+
 /// One bar: a schedule unit's [key] over local dates [start]..[end]
 /// (both included). A plan span's bar (유저 2026-11-29: a card has
 /// several) has its own key (`span:<id>`) and names its card in [group];
@@ -9,8 +11,8 @@ library;
 class Span {
   Span(this.key, DateTime start, DateTime end, {String? group})
     : group = group ?? key,
-      start = _date(start),
-      end = _date(end) {
+      start = calendarDay(start),
+      end = calendarDay(end) {
     if (this.end.isBefore(this.start)) {
       throw ArgumentError('A span cannot end before it starts: $key.');
     }
@@ -32,11 +34,6 @@ class Span {
 /// adjusted onto another goes there and stays until dragged back) — past
 /// any lane count, so adding lanes never turns it into a lane's bar.
 const overflowPin = 1 << 30;
-
-DateTime _date(DateTime t) {
-  final l = t.isUtc ? t.toLocal() : t;
-  return DateTime.utc(l.year, l.month, l.day);
-}
 
 /// Where each bar goes and where the lanes run out.
 class LaneLayout {

@@ -98,7 +98,11 @@ GROUP BY s.name ORDER BY s.name;''',
   /// of [now], by group key.
   @protected
   Map<String, GroupSignals> signalsOf(List<PartGroup> groups, DateTime now) {
-    final calendar = workCalendar(from: now);
+    // From the working day, not the date: before the day start it is
+    // still yesterday, a day off or not.
+    final calendar = workCalendar(
+      from: workDayOf(now, settings.dayStartMinutes),
+    );
     final dayStart = calendar.dayStartMinutes;
     final paceEnd = settings.paceEnd;
     // The speed the plan signal compares against.

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/size_class.dart';
 import '../services/device_settings.dart';
+import '../models/work_day.dart';
 
 /// The days a chart draws: [days] columns from [start], of which [shown]
 /// fit the width at once. A running window draws one spare column past
@@ -235,10 +236,7 @@ class FixedWindow implements ValueListenable<ChartWindow> {
 }
 
 /// Local calendar day as a UTC midnight, so day differences are exact.
-DateTime chartDay(DateTime t) {
-  final l = t.isUtc ? t.toLocal() : t;
-  return DateTime.utc(l.year, l.month, l.day);
-}
+DateTime chartDay(DateTime t) => calendarDay(t);
 
 /// The card opened in a chart, by its key; null: none.
 class OpenCard extends ValueNotifier<String?> {

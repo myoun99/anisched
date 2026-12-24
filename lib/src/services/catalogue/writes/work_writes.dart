@@ -118,10 +118,4 @@ mixin WorkWrites on Transactions, WorkReads, PresetReads, StageWrites {
     'UPDATE parts SET label = ?, sort_key = ? WHERE id = ?;',
     [label, naturalSortKey(label), partId],
   );
-
-  /// Sets or clears how many cuts the part is expected to have.
-  void setPlannedCutCount(int partId, int? count) => db.execute(
-    'UPDATE parts SET planned_cut_count = ? WHERE id = ?;',
-    [count, partId],
-  );
 }

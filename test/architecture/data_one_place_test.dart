@@ -81,7 +81,10 @@ final rules = <Rule>[
     name:
         'a working day begins in one place (workDayStart · workDayOf · '
         'dayRange)',
-    by: RegExp(r'Duration\(\s*minutes:\s*[\w.]*[dD]ayStart\w*\s*\)'),
+    by: RegExp(
+      r'Duration\(\s*minutes:\s*[\w.]*[dD]ayStart\w*\s*\)'
+      r'|,\s*0,\s*[\w.]*[dD]ayStart\w*,?\s*\)',
+    ),
     within: null,
     home: {'src/models/work_day.dart'},
     owed: {},
@@ -113,6 +116,53 @@ final rules = <Rule>[
     },
     planted: 'final t = DateTime.fromMillisecondsSinceEpoch(a, isUtc: true);',
     plantedIn: 'src/services/new_read.dart',
+  ),
+  (
+    name:
+        'the wall clock is read in one place (systemClock), in the user\'s '
+        'zone',
+    by: RegExp(r'DateTime\.now\(\)'),
+    within: null,
+    home: {'src/core/clock.dart'},
+    owed: {
+      'src/services/document_files_io.dart': (
+        1,
+        'A number no other temporary file has, not a time',
+      ),
+      'src/services/schema.dart': (1, _migrations),
+      'src/ui/due_button.dart': (
+        1,
+        'The scope\'s own default, when no ClockScope is above (tests)',
+      ),
+    },
+    planted: 'final today = DateTime.now();',
+    plantedIn: 'src/services/new_read.dart',
+  ),
+  (
+    name:
+        'an instant becomes the user\'s date in one place (calendarDay; '
+        'dateOf for what is a date already)',
+    // UTC midnight of a year, month and day read off another value; and
+    // that value taken to local time only if it is UTC.
+    by: RegExp(
+      r'DateTime\.utc\(\s*(\w+)\.year,\s*\1\.month,\s*\1\.day,?\s*\)'
+      r'|isUtc\s*\?\s*\w+\.toLocal\(\)',
+    ),
+    within: null,
+    home: {'src/models/work_day.dart'},
+    owed: {'src/services/schema.dart': (2, _migrations)},
+    planted: 'final d = DateTime.utc(a.year, a.month, a.day);',
+    plantedIn: 'src/controllers/new_rule.dart',
+  ),
+  (
+    name: 'days are counted by dates (daysBetween), not by hours over 24',
+    // The day the clocks change has 23 or 25 of them.
+    by: RegExp(r'\.inHours\s*(~/|/)\s*24'),
+    within: null,
+    home: {},
+    owed: {},
+    planted: 'final n = b.difference(a).inHours ~/ 24;',
+    plantedIn: 'src/ui/new_view.dart',
   ),
   (
     name: 'a card\'s key is written in one place (cardKey)',
