@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -39,7 +40,7 @@ class SettingsView extends StatefulWidget {
   final PlanActions act;
 
   /// Fires to bring 「쉬는 날」 into sight (the menu's line).
-  final Listenable? toDaysOff;
+  final ValueListenable<int>? toDaysOff;
 
   final DateTime now;
 
@@ -58,6 +59,8 @@ class _SettingsViewState extends State<SettingsView> {
   void initState() {
     super.initState();
     widget.toDaysOff?.addListener(_goToDaysOff);
+    // The press that first opened the settings came before they were built.
+    if ((widget.toDaysOff?.value ?? 0) > 0) _goToDaysOff();
     unawaited(_loadPresets());
   }
 

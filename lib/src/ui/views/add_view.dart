@@ -42,6 +42,9 @@ class AddView extends StatefulWidget {
 class _AddViewState extends State<AddView> {
   AddKind _kind = AddKind.work;
 
+  /// The forms seen so far: one is built when it is first opened.
+  late final _seen = {_kind};
+
   @override
   Widget build(BuildContext context) {
     final host = context.dependOnInheritedWidgetOfExactType<PillHost>();
@@ -65,7 +68,7 @@ class _AddViewState extends State<AddView> {
                       key: Key('add-${k.name}'),
                       label: w.t,
                       selected: _kind == k,
-                      onTap: () => setState(() => _kind = k),
+                      onTap: () => setState(() => _seen.add(_kind = k)),
                     ),
                 ],
               ),
@@ -81,6 +84,7 @@ class _AddViewState extends State<AddView> {
                   PillHost(
                     pill: k == _kind ? host?.pill : null,
                     child: switch (k) {
+                      _ when !_seen.contains(k) => const SizedBox.shrink(),
                       AddKind.work => RegisterView(
                         now: widget.now,
                         layout: widget.layout,

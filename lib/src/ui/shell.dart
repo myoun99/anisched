@@ -616,7 +616,8 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-/// A tab of the shell's stack: built again only while [shown]. Hidden,
+/// A tab of the shell's stack: built when it is first [shown], and again
+/// only while it is. Hidden,
 /// it keeps the widgets it last built — a write rebuilds the tab in
 /// sight alone, and a hidden one catches up the moment it is shown.
 class _WhenShown extends StatefulWidget {
@@ -633,6 +634,7 @@ class _WhenShownState extends State<_WhenShown> {
   Widget? _last;
 
   @override
-  Widget build(BuildContext context) =>
-      widget.shown ? _last = widget.builder() : _last ??= widget.builder();
+  Widget build(BuildContext context) => widget.shown
+      ? _last = widget.builder()
+      : _last ?? const SizedBox.shrink();
 }
