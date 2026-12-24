@@ -1,6 +1,6 @@
 import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
-import 'package:anisched/src/ui/selection.dart';
+import 'package:anisched/src/controllers/selection.dart';
 import 'package:anisched/src/ui/selection_bar.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';

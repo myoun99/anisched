@@ -13,7 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/size_class.dart';
+import '../../controllers/chart_days.dart';
+import '../../controllers/chart_window.dart';
 import '../kept.dart';
 import '../../models/progress.dart';
 import '../../services/device_settings.dart';
@@ -24,22 +25,18 @@ import '../fit_text.dart';
 import '../format.dart';
 import '../palette.dart';
 
+// The charts' days and shared state are the controllers'.
+export '../../controllers/chart_days.dart';
+export '../../controllers/chart_window.dart';
 // The charts' span is the device's choice: its enum comes with the charts.
 export '../../services/device_settings.dart' show ChartPeriod;
 
-part 'chart_window.dart';
 part 'chart_controls.dart';
 part 'chart_days.dart';
 part 'chart_board.dart';
 part 'chart_bar.dart';
 part 'chart_month.dart';
 part 'chart_slide.dart';
-
-/// Local calendar day as a UTC midnight, so day differences are exact.
-DateTime chartDay(DateTime t) {
-  final l = t.isUtc ? t.toLocal() : t;
-  return DateTime.utc(l.year, l.month, l.day);
-}
 
 /// Paint counts per chart layer, for tests that pin which layer redraws.
 @visibleForTesting

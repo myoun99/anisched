@@ -654,59 +654,6 @@ class _WorkViewState extends State<WorkView> {
   }
 }
 
-/// Where [key]'s bar is held in [l]: its lane, or the overflow rows.
-int _heldLane(LaneLayout l, String key) {
-  final lane = l.laneOf[key]!;
-  return lane < l.lanes ? lane : overflowPin;
-}
-
-/// The layout the document will answer with after a change, drawn
-/// ahead of it: [spans] on [l]'s lanes with [pinned], the bars in
-/// [moved] giving way — by [settledPins] and [layoutLanes], the
-/// document's own rule (no copy of it here).
-LaneLayout _settled(
-  LaneLayout l,
-  List<Span> spans,
-  Map<String, int> pinned,
-  String moved,
-) => layoutLanes(
-  spans,
-  l.lanes,
-  pinned: settledPins(
-    spans,
-    l.lanes,
-    pinned: pinned,
-    moved: {moved},
-    trailing: l.trailing,
-  ),
-  trailing: l.trailing,
-);
-
-/// [l] once [key]'s bar runs [start]..[end]: a change of dates holds
-/// every bar where it shows, and the changed one gives way.
-LaneLayout lanesWithDates(
-  LaneLayout l,
-  String key,
-  DateTime start,
-  DateTime end,
-) => _settled(
-  l,
-  [
-    for (final s in l.spans)
-      if (s.key == key) Span(key, start, end, group: s.group) else s,
-  ],
-  {for (final s in l.spans) s.key: _heldLane(l, s.key)},
-  key,
-);
-
-/// [l] once [key]'s bar is dropped on [lane] (past the lanes: the
-/// overflow rows).
-LaneLayout lanesWithPin(LaneLayout l, String key, int lane) =>
-    _settled(l, l.spans, {
-      for (final k in l.pinned) k: _heldLane(l, k),
-      key: lane < l.lanes ? lane : overflowPin,
-    }, key);
-
 /// 「별빛 정류장 #07 · 4 cut」, after the bar's stage name.
 String workBarLabel(PartGroup g) =>
     '${g.workTitle} ${g.episodeNumber} · '

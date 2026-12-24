@@ -124,67 +124,6 @@ double chartLabelWidth(BuildContext context, {required bool weekdays}) {
   return w;
 }
 
-/// What a day is to the chart's background and header.
-enum DayKind { plain, rest, off, holiday }
-
-/// The days a chart marks: the usual rest weekdays, the user's own days
-/// off and public holidays (by UTC midnight, with their names). One rule
-/// for every chart's background and header: a day off wins over a
-/// holiday, a holiday over a rest weekday.
-@immutable
-class ChartDays {
-  const ChartDays({
-    this.restWeekdays = const {DateTime.saturday, DateTime.sunday},
-    this.daysOff = const [],
-    this.holidays = const {},
-    this.events = const [],
-  });
-
-  final Set<int> restWeekdays;
-  final List<DaysOff> daysOff;
-  final Map<DateTime, String> holidays;
-
-  /// Events on no episode (the date ruler's): days off and the user's
-  /// own dated notes, titled on the ruler.
-  final List<EventRow> events;
-
-  /// The ruler's events on [day].
-  List<EventRow> eventsOn(DateTime day) => [
-    for (final e in events)
-      if (e.date.year == day.year &&
-          e.date.month == day.month &&
-          e.date.day == day.day)
-        e,
-  ];
-
-  static DateTime _key(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-
-  DayKind kindOf(DateTime day) {
-    if (daysOff.any((o) => o.contains(day))) return DayKind.off;
-    if (holidays.containsKey(_key(day))) return DayKind.holiday;
-    if (restWeekdays.contains(day.weekday)) return DayKind.rest;
-    return DayKind.plain;
-  }
-
-  /// The holiday's name on [day], if it is one.
-  String? holidayName(DateTime day) => holidays[_key(day)];
-
-  @override
-  bool operator ==(Object other) =>
-      other is ChartDays &&
-      setEquals(other.restWeekdays, restWeekdays) &&
-      listEquals(
-        [for (final o in other.daysOff) (o.start, o.end)],
-        [for (final o in daysOff) (o.start, o.end)],
-      ) &&
-      mapEquals(other.holidays, holidays) &&
-      listEquals(other.events, events);
-
-  @override
-  int get hashCode =>
-      Object.hash(restWeekdays.length, daysOff.length, holidays.length);
-}
-
 /// Marked days' colours: their numbers, and (faintly) their columns —
 /// one colour for every kind of day off (the user's rule).
 Map<DayKind, Color> dayMarkColors(BuildContext context) {
@@ -451,17 +390,6 @@ class _DayLayers extends StatelessWidget {
     );
   }
 }
-
-/// Which ruler rows each chart tab shows (this device's; the main file
-/// keeps them in DeviceSettings). The day numbers and the events' line
-/// always show.
-final rulerRows = {
-  for (final tab in RulerTab.values)
-    tab: ValueNotifier<RulerRows>(defaultRulerRows),
-};
-
-/// The ruler rows before a tab is tuned: all of them (유저 2026-11-28).
-const RulerRows defaultRulerRows = (year: true, month: true, weekday: true);
 
 /// The date ruler, top to bottom: the year and the month (each a merged
 /// cell on plain ground, its name centred in the cell), the day

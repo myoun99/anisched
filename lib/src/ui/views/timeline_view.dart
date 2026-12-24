@@ -9,7 +9,7 @@ import '../../models/progress.dart';
 import '../due_button.dart';
 import '../hold.dart';
 import '../format.dart';
-import '../selection.dart';
+import '../../controllers/selection.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../client_chip.dart';
