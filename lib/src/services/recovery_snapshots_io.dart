@@ -27,6 +27,15 @@ class RecoverySnapshots implements SnapshotShelf {
     return (path: path, takenAt: at, reason: reason, size: content.size);
   }
 
+  /// [takeOf] at once, holding the calling isolate: nothing is written
+  /// between asking for it and having it.
+  RecoverySnapshot takeNow(String databasePath, SnapshotReason reason) {
+    final at = clock();
+    final path = _pathFor(at, reason);
+    final content = exportDocumentSync(databasePath, path);
+    return (path: path, takenAt: at, reason: reason, size: content.size);
+  }
+
   /// Keeps the document file at [documentPath] (already in the app
   /// container) as a snapshot, moving it.
   RecoverySnapshot keep(String documentPath, SnapshotReason reason) {

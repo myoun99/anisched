@@ -1,14 +1,11 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:anisched/src/models/document.dart';
-import 'package:anisched/src/services/catalogue_store.dart';
-import 'package:anisched/src/services/database.dart';
-import 'package:anisched/src/services/document_files.dart';
 import 'package:anisched/src/services/document_session.dart';
 import 'package:anisched/src/services/recovery_snapshots.dart';
-import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/device.dart';
 
 /// Two devices with one document (유저 2026-12-02): a save never writes
 /// over what it has not seen — another device's newer version comes in
@@ -23,35 +20,12 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  Future<_Device> device(String name, {Duration? watchEvery}) async {
-    final folder = '${tmp.path}/$name';
-    Directory(folder).createSync();
-    final d = _Device();
-    final working = '$folder/anisched.db';
-    d.db = openAppDatabase(working);
-    d.log = UndoHistory.attach(d.db, clock: () => d.now);
-    d.session = await DocumentSession.open(
-      writer: d.db,
-      workingPath: working,
-      folder: folder,
-      files: const PathDocumentFiles(),
-      clock: () => d.now,
-      autosaveDelay: const Duration(hours: 1),
-      device: (id: name, name: name, platform: 'test'),
-      watchEvery: watchEvery,
-    );
-    d.store = CatalogueStore(d.db, clock: () => d.now);
-    d.changes = d.session.changes.listen(d.seen.add);
-    addTearDown(d.stop);
-    return d;
-  }
-
   /// A saves a client; B opens the document.
-  Future<(_Device, _Device, int)> pair({Duration? watchEvery}) async {
-    final a = await device('a', watchEvery: watchEvery);
+  Future<(TestDevice, TestDevice, int)> pair({Duration? watchEvery}) async {
+    final a = await TestDevice.open(tmp, 'a', watchEvery: watchEvery);
     final client = a.store.addClient('회사');
     await a.session.saveAs(ref);
-    final b = await device('b');
+    final b = await TestDevice.open(tmp, 'b');
     await b.session.openDocument(ref);
     a.seen.clear();
     return (a, b, client);
@@ -144,9 +118,12 @@ void main() {
       watchEvery: const Duration(milliseconds: 40),
     );
     await b.turn(() => b.store.renameClient(client, 'B사'));
+    final came = a.session.changes.firstWhere(
+      (c) => c == DocumentChange.merged,
+    );
     await b.session.save();
-    await _until(() => a.store.clients().single.name == 'B사');
-    expect(a.seen, contains(DocumentChange.merged));
+    await came;
+    expect(a.store.clients().single.name, 'B사');
     await a.session.flush();
     a.seen.clear();
     await b.turn(() => b.store.renameClient(client, 'B사 2'));
@@ -156,34 +133,4 @@ void main() {
     await a.session.resume();
     expect(a.store.clients().single.name, 'B사 2');
   });
-}
-
-Future<void> _until(bool Function() done) async {
-  for (var i = 0; i < 100 && !done(); i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-  }
-  expect(done(), isTrue);
-}
-
-class _Device {
-  DateTime now = DateTime(2026, 12, 2, 9);
-  late AppDatabase db;
-  late UndoHistory log;
-  late DocumentSession session;
-  late CatalogueStore store;
-  late StreamSubscription<DocumentChange> changes;
-  final seen = <DocumentChange>[];
-
-  Future<void> turn(void Function() writes) async {
-    now = now.add(const Duration(minutes: 1));
-    writes();
-    await Future<void>.value();
-  }
-
-  Future<void> stop() async {
-    await changes.cancel();
-    await session.close();
-    await log.detach();
-    db.close();
-  }
 }
