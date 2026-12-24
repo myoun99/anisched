@@ -1,7 +1,6 @@
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
-import 'package:anisched/src/ui/fold.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -33,17 +32,6 @@ Future<CatalogueStore> pumpShell(WidgetTester t, {Size? size}) async {
   return store;
 }
 
-/// A picked-task action, from the bar or from ⋯ when it did not fit.
-/// Taps a pick action: every one is on the bar, slid into sight if the
-/// screen is narrow (유저 2026-11-29: nothing behind ⋯).
-Future<void> act(WidgetTester t, String key) async {
-  await t.ensureVisible(find.byKey(Key(key)));
-  await t.pump();
-  await t.tap(find.byKey(Key(key)));
-  await t.pump();
-  await t.pump();
-}
-
 PartGroup openPart(CatalogueStore s) =>
     s.partGroups().firstWhere((g) => g.kind == GroupKind.part && g.inHand > 0);
 
@@ -64,7 +52,7 @@ void main() {
     final store = await pumpShell(t);
     final g = openPart(store);
     await pick(t, g);
-    await act(t, 'pick-archive');
+    await pickDo(t, 'pick-archive');
     expect(store.partGroups().where((x) => x.key == g.key), isEmpty);
     expect(find.byKey(Key('line-${g.key}')), findsNothing);
     expect(
@@ -99,8 +87,7 @@ void main() {
     );
     await pick(t, g);
     expect(find.text('되돌리기'), findsOneWidget);
-    expect(find.text('완전 삭제'), findsOneWidget);
-    await act(t, 'pick-archive');
+    await pickDo(t, 'pick-archive');
     expect(store.partGroups().where((x) => x.key == g.key), hasLength(1));
   });
 
@@ -109,7 +96,7 @@ void main() {
     final g = openPart(store);
     final cuts = {for (final x in g.tasks) x.cutId}.length;
     await pick(t, g);
-    await act(t, 'pick-delete');
+    await pickDo(t, 'pick-delete');
     expect(find.byKey(const Key('delete-confirm')), findsOneWidget);
     expect(find.textContaining('컷 $cuts'), findsOneWidget);
     expect(find.text('되돌릴 수 없습니다.'), findsOneWidget);
@@ -118,7 +105,7 @@ void main() {
     expect(find.byKey(const Key('delete-confirm')), findsNothing);
     expect(store.partGroups().where((x) => x.key == g.key), hasLength(1));
 
-    await act(t, 'pick-delete');
+    await pickDo(t, 'pick-delete');
     await t.tap(find.byKey(const Key('delete-ok')));
     await t.pump();
     await t.pump();
@@ -139,7 +126,7 @@ void main() {
     final ids = [for (final x in g.tasks) x.id];
     final sum = store.deletionSummary(ids);
     await pick(t, g);
-    await act(t, 'pick-delete');
+    await pickDo(t, 'pick-delete');
     expect(
       find.byKey(const Key('delete-time')),
       sum.timerMinutes > 0 ? findsOneWidget : findsNothing,
@@ -150,8 +137,6 @@ void main() {
   testWidgets('unarchiving over a live task says why and restores nothing', (
     t,
   ) async {
-    Folds.cutsInDetails.value = true;
-    addTearDown(() => Folds.cutsInDetails.value = false);
     final store = sampleCatalogue(now);
     final g = openPart(store);
     final old = g.tasks.first;
@@ -162,11 +147,8 @@ void main() {
     await toggleArchived(t);
     await t.tap(find.byKey(Key('line-${g.key}')).first);
     await t.pump();
-    final chip = find.byKey(Key('cut-${old.id}'));
-    await t.ensureVisible(chip);
-    await t.longPress(chip);
-    await t.pump();
-    await act(t, 'pick-archive');
+    await pickCuts(t, [old.id]);
+    await pickDo(t, 'pick-archive');
     expect(find.byKey(const Key('restore-blocked')), findsOneWidget);
     expect(find.textContaining('되돌릴 수 없음'), findsOneWidget);
     final row = store

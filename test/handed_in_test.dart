@@ -10,11 +10,13 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/sample_data.dart';
 import 'package:anisched/src/services/undo_history.dart';
-import 'package:anisched/src/ui/fold.dart';
+import 'package:anisched/src/ui/app_window.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/hands.dart';
 
 final start = DateTime(2026, 11, 27, 14);
 
@@ -125,14 +127,8 @@ void main() {
   });
 
   group('on screen', () {
-    setUp(() {
-      Folds.cutsInDetails.value = true;
-      Folds.handedIn.value = true;
-    });
-    tearDown(() {
-      Folds.cutsInDetails.value = false;
-      Folds.handedIn.value = false;
-    });
+    setUp(() {});
+    tearDown(() {});
 
     Future<CatalogueStore> pump(WidgetTester t, CatalogueStore store) async {
       t.view.physicalSize = const Size(1280, 900);
@@ -165,7 +161,7 @@ void main() {
     String groupOf(CatalogueStore s, int id) =>
         s.partGroups().firstWhere((g) => g.tasks.any((x) => x.id == id)).key;
 
-    testWidgets('the details list each take\'s date; a tap corrects it', (
+    testWidgets('the cut window lists each take\'s date; a tap corrects it', (
       t,
     ) async {
       final (:store, :at) = moving();
@@ -174,6 +170,8 @@ void main() {
       store.setStatus(c.id, TaskStatus.submitted);
       await pump(t, store);
       await t.tap(find.byKey(Key('line-${groupOf(store, c.id)}')));
+      await t.pump();
+      await t.tap(find.byKey(Key('cut-${c.id}')));
       await t.pump();
       final date = find.byKey(Key('handed-${c.id}-1'));
       expect(date, findsOneWidget);
@@ -196,22 +194,17 @@ void main() {
       await pump(t, store);
       await t.tap(find.byKey(Key('line-${groupOf(store, open.id)}')));
       await t.pump();
-      await t.longPress(find.byKey(Key('cut-${open.id}')));
-      await t.pump();
-      final button = find.byKey(const Key('pick-handed-in'));
+      await pickCuts(t, [open.id]);
       expect(
-        t
-            .widget<InkWell>(
-              find.descendant(of: button, matching: find.byType(InkWell)),
-            )
-            .onTap,
+        t.widget<MenuLine>(await pickTool(t, 'pick-handed-in')).onTap,
         isNull,
         reason: 'nothing picked is handed in',
       );
+      await t.tap(find.byKey(const Key('window-close')));
+      await t.pump();
       await t.tap(find.byKey(Key('cut-${done.id}')));
       await t.pump();
-      await t.tap(button);
-      await t.pump();
+      await pickDo(t, 'pick-handed-in');
       await pickDay(t, '18');
       expect(
         row(store, done.id).handedIn[1],

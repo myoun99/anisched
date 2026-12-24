@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/catalogue.dart';
 import '../models/progress.dart';
 import 'format.dart';
+import 'palette.dart';
 import 'theme.dart';
 import 'fit_text.dart';
 
@@ -599,4 +600,65 @@ class ChoicePill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A wide button, its icon and word fitted: three share a phone's width.
+/// [main]: the dark one.
+class WideButton extends StatelessWidget {
+  const WideButton({
+    super.key,
+    required this.icon,
+    required this.word,
+    required this.onTap,
+    this.main = false,
+  });
+
+  final IconData icon;
+  final String word;
+  final VoidCallback? onTap;
+  final bool main;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final c = AppColors.of(context);
+    return FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: main ? scheme.onSurface : c.panelAlt,
+        foregroundColor: main ? scheme.surface : scheme.onSurface,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(0, 44),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: main ? BorderSide.none : BorderSide(color: c.line),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 5,
+        children: [
+          Icon(icon, size: 18),
+          Flexible(child: FitText(word, tooltip: false)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A stage's colour as a small square, edged: a pale one shows too.
+class StageMark extends StatelessWidget {
+  const StageMark(this.stage, {super.key});
+
+  final String stage;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: stageColor(stage),
+      border: Border.all(color: AppColors.of(context).line),
+      borderRadius: BorderRadius.circular(3),
+    ),
+    child: const SizedBox.square(dimension: 12),
+  );
 }

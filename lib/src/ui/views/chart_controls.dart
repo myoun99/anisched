@@ -13,11 +13,15 @@ class ChartViewport extends StatefulWidget {
     super.key,
     required this.days,
     required this.labelWidth,
+    this.share = 1,
     required this.child,
   });
 
   /// Days in view now (for the pixel-to-day scale).
   final int days;
+
+  /// How much of them is in sight (a card open over the rest).
+  final double share;
 
   /// Width left of the dates (row labels), not part of the scale.
   final double labelWidth;
@@ -29,6 +33,7 @@ class ChartViewport extends StatefulWidget {
 
 class _ChartViewportState extends State<ChartViewport>
     with SingleTickerProviderStateMixin {
+  /// The width [ChartViewport.days] take, in sight or not.
   double _width = 1;
   late final _fling = AnimationController.unbounded(vsync: this)
     ..addListener(_flingTick);
@@ -119,7 +124,10 @@ class _ChartViewportState extends State<ChartViewport>
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        _width = (box.maxWidth - widget.labelWidth).clamp(1, double.infinity);
+        _width = ((box.maxWidth - widget.labelWidth) / widget.share).clamp(
+          1,
+          double.infinity,
+        );
         return Listener(
           onPointerDown: (e) {
             _fling.stop();

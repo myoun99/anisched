@@ -8,7 +8,6 @@ import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/frame.dart';
-import 'package:anisched/src/ui/part_line.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
@@ -87,7 +86,9 @@ void main() {
 
         void check(String state, {bool window = false}) {
           final e = t.takeException();
-          final where = e is FlutterError ? e.toStringDeep() : '';
+          final where = e is FlutterError
+              ? '${e.toStringDeep()} ${e.diagnostics}'
+              : '';
           expect(e, isNull, reason: '$state $where');
           expect(
             layoutTroubles(t, safe: safe, window: window),
@@ -150,7 +151,26 @@ void main() {
         );
         await t.pump();
         check('picking');
+        await tap('pick-more');
+        check('picking, the rest', window: true);
+        await tap('window-close');
         await tap('pick-clear');
+
+        // ＋: its forms; the names behind the menu.
+        await tap('view-tab-register');
+        for (final k in ['event', 'dayOff', 'work']) {
+          await tap('add-$k');
+          check('add $k');
+        }
+        await tap('file-menu');
+        await t.ensureVisible(find.byKey(const Key('menu-names')));
+        await tap('menu-names');
+        await t.pump();
+        check('names', window: true);
+        await tap('names-clients');
+        await t.pump();
+        check('names, the clients', window: true);
+        await tap('window-close');
 
         // The pill put elsewhere: still inside, still pressable, a notice
         // beside it.
@@ -202,13 +222,7 @@ void main() {
         }
         // Low by the card, it goes back down once there is room.
         final low = t.getRect(find.byKey(const Key('timer-pill'))).bottom;
-        await t.tap(
-          find.descendant(
-            of: find.byKey(const Key('card-panel')),
-            matching: find.byType(PartLine),
-          ),
-        );
-        await t.pump();
+        await tap('card-close');
         check('card closed, pill low');
         if (size.height > size.width) {
           expect(
@@ -221,6 +235,28 @@ void main() {
           await t.tapAt(r.centerLeft + const Offset(24, 0));
           await t.pump();
         }
+        // The card is every screen's; its fold, and a cut's own window.
+        for (final v in ['dashboard', 'timeline', 'work']) {
+          await tap('view-tab-$v');
+          expect(find.byKey(const Key('card-panel')), findsOneWidget);
+          check('card on $v');
+        }
+        await t.ensureVisible(find.byKey(const Key('card-more')));
+        await tap('card-more');
+        check('card, more');
+        final chip = find.byWidgetPredicate(
+          (w) => RegExp(r"'cut-\d+'").hasMatch('${w.key}'),
+        );
+        await t.ensureVisible(chip.first);
+        await t.pump();
+        await t.tap(chip.first);
+        await t.pump();
+        expect(find.byKey(const Key('cut-window')), findsOneWidget);
+        check('cut window', window: true);
+        await tap('window-close');
+        await t.ensureVisible(find.byKey(const Key('card-more')));
+        await t.pump();
+        await tap('card-more');
         await tap('view-button');
         check('work, view window', window: true);
         await tap('window-close');

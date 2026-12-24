@@ -129,7 +129,7 @@ final scenes = <String, Scene>{
     ],
   ),
   'list': (
-    base: 'details-open',
+    base: 'card-open',
     view: null,
     act: null,
     prepare: dressed,

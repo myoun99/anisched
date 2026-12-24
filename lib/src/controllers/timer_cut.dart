@@ -16,7 +16,8 @@ final pillPlace = ValueNotifier<PillPlace>(defaultPillPlace);
 class TimerCut extends ChangeNotifier {
   TimerCut(this.data, this.timer) {
     _task = timer?.running()?.taskId;
-    if (_task == null) unawaited(_restore());
+    _known = _task != null;
+    if (!_known) unawaited(_restore());
   }
 
   final CatalogueController data;
@@ -29,8 +30,37 @@ class TimerCut extends ChangeNotifier {
   /// The task the timer last ran on, for resume.
   int? _task;
 
-  /// The bar's task: the running one, else the last.
-  int? get taskId => timer?.running()?.taskId ?? _task;
+  /// The document was asked which it was.
+  late bool _known;
+
+  /// The bar's task: the running one, else the last; before any was ever
+  /// chosen, the one to go on with ([_first], written nowhere).
+  int? get taskId => timer?.running()?.taskId ?? _task ?? _first;
+
+  (List<PartGroup>, DateTime, int?)? _firstOf;
+
+  /// The first cut left of what is planned today, else of the nearest
+  /// deadline.
+  int? get _first {
+    if (!_known) return null;
+    final today = startOfDay(data.clock());
+    final at = _firstOf;
+    if (at != null && identical(at.$1, data.groups) && at.$2 == today) {
+      return at.$3;
+    }
+    final cards = cutsToGoOn(data.groups).where((x) => x.group.inHand > 0);
+    final planned = cards.where(
+      (x) => x.group.planSpans.any(
+        (s) =>
+            !startOfDay(s.start).isAfter(today) &&
+            !startOfDay(s.end).isBefore(today),
+      ),
+    );
+    final card = planned.firstOrNull ?? cards.firstOrNull;
+    final id = card?.units.expand((u) => u).firstWhere((t) => t.inHand).id;
+    _firstOf = (data.groups, today, id);
+    return id;
+  }
 
   bool get running => timer?.running() != null;
 
@@ -42,44 +72,34 @@ class TimerCut extends ChangeNotifier {
 
   Future<void> _restore() async {
     final id = await data.reader?.timerTarget();
-    if (id != null && !_disposed && _task == null) {
-      _task = id;
-      notifyListeners();
-    }
+    if (_disposed) return;
+    _known = true;
+    _task ??= id;
+    notifyListeners();
   }
 
-  /// The bar's cut when the cards hide it, and the read it came from.
-  TaskRow? _row;
-  ({int id, int loads})? _asked;
+  /// The bar's cut and its card, also when the filter hides it.
+  (TaskRow, PartGroup)? get target => switch (taskId) {
+    final id? => data.taskOf(id),
+    null => null,
+  };
 
-  Future<void> _read(({int id, int loads}) ask) async {
-    final rows = await data.reader?.taskRows(includeDone: true);
-    final row = rows?.where((t) => t.id == ask.id).firstOrNull;
-    if (!_disposed && _asked == ask && row != null) {
-      _row = row;
-      notifyListeners();
-    }
+  /// The timer runs on one of [tasks].
+  bool runsOn(Iterable<TaskRow> tasks) {
+    final id = timer?.running()?.taskId;
+    return id != null && tasks.any((t) => t.id == id);
   }
 
-  /// The bar's cut and its unit — from the cards, or (when the filter
-  /// hides it, e.g. just submitted) from the document, read off the main
-  /// isolate: the bar keeps its cut (the last one read, until the answer
-  /// comes).
-  (TaskRow, PartGroup)? get target {
-    final id = taskId;
-    if (id == null) return null;
-    for (final g in data.groups) {
-      for (final t in g.tasks) {
-        if (t.id == id) return (t, g);
-      }
-    }
-    final ask = (id: id, loads: data.loads);
-    if (_asked != ask) {
-      _asked = ask;
-      unawaited(_read(ask));
-    }
-    final row = _row;
-    return row == null || row.id != id ? null : (row, PartGroup([row]));
+  /// Puts [taskId] on the bar and starts recording it.
+  void start(int taskId) {
+    if (timer == null) return;
+    if (_task != taskId) pick(taskId);
+    if (timer!.running()?.taskId != taskId) toggle();
+  }
+
+  /// Stops recording if it is one of [tasks] (they were finished).
+  void stopOn(Iterable<int> tasks) {
+    if (timer?.running() case final r? when tasks.contains(r.taskId)) toggle();
   }
 
   /// Starts or stops the timer on the bar's cut.
@@ -87,6 +107,7 @@ class TimerCut extends ChangeNotifier {
     final id = taskId;
     if (timer == null || id == null) return;
     timer!.toggle(taskId: id);
+    if (_task != id) data.store?.setTimerTarget(id);
     _task = id;
     notifyListeners();
   }

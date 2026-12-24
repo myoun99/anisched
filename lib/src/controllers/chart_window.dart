@@ -13,8 +13,9 @@ import '../models/work_day.dart';
 /// the right edge, so a part-day scroll slides it in ([DaySlide]).
 @immutable
 class ChartWindow {
-  const ChartWindow(this.start, this.days, {int? shown})
-    : shown = shown ?? days;
+  const ChartWindow(this.start, this.days, {int? shown, double share = 1})
+    : shown = shown ?? days,
+      across = (shown ?? days) * share;
 
   /// Today placed about a third in from the left, scrolled by [shift]
   /// whole days; [days] columns (zoom), or a count by size when null.
@@ -40,22 +41,37 @@ class ChartWindow {
   static int _before(int n) => (n * 0.3).round();
 
   /// The window for the shared [view] at [size]: its whole days, plus
-  /// the spare column the part day slides in.
-  factory ChartWindow.of(DateTime now, SizeClass size, ChartView view) {
+  /// the spare column the part day slides in; [share] of them in sight
+  /// (a card open over the rest).
+  factory ChartWindow.of(
+    DateTime now,
+    SizeClass size,
+    ChartView view, {
+    double share = 1,
+  }) {
     final w = ChartWindow.around(
       now,
       size,
       shift: view.shift.floor(),
       days: view.days,
     );
-    return ChartWindow(w.start, w.days + 1, shown: w.days);
+    return ChartWindow(w.start, w.days + 1, shown: w.days, share: share);
   }
 
   final DateTime start;
   final int days;
 
-  /// Columns across the width (the scale); [days] may hold a spare one.
+  /// Columns across the chart's whole width (the zoom); [days] may hold a
+  /// spare one.
   final int shown;
+
+  /// Columns in sight: [shown], or the share a card open beside the chart
+  /// leaves of them. The card takes days, never the width of one.
+  final double across;
+
+  /// The same days with only [share] of them in sight.
+  ChartWindow seen(double share) =>
+      ChartWindow(start, days, shown: shown, share: share);
 
   /// Column of the date [day] (may fall outside 0..days-1).
   int indexOf(DateTime day) => dateOf(day).difference(start).inDays;
@@ -71,10 +87,11 @@ class ChartWindow {
       other is ChartWindow &&
       other.start == start &&
       other.days == days &&
-      other.shown == shown;
+      other.shown == shown &&
+      other.across == across;
 
   @override
-  int get hashCode => Object.hash(start, days, shown);
+  int get hashCode => Object.hash(start, days, shown, across);
 }
 
 /// Where the date area is scrolled to and how far it is zoomed, shared by
@@ -113,11 +130,13 @@ class ChartView {
     DateTime to, {
     required DateTime now,
     required SizeClass size,
+    double share = 1,
   }) {
-    final w = ChartWindow.of(now, size, this);
+    final w = ChartWindow.of(now, size, this, share: share);
     final (a, b) = (w.indexOf(from), w.indexOf(to));
-    if (a >= 0 && b < w.shown) return this;
-    final by = a < 0 || b - a >= w.shown ? a : b - w.shown + 1;
+    final seen = w.across.floor();
+    if (a >= 0 && b < seen) return this;
+    final by = a < 0 || b - a >= seen ? a : b - seen + 1;
     return ChartView(shift: (shift + by).floorToDouble(), days: days);
   }
 
@@ -145,6 +164,19 @@ class ChartView {
 /// The shared scroll and zoom of the date area.
 final chartView = ValueNotifier<ChartView>(const ChartView());
 
+/// Asks for days to be brought into sight ([RunningWindow] knows how many
+/// of its own are).
+class ChartSight extends ChangeNotifier {
+  (DateTime, DateTime)? _days;
+
+  void bring(DateTime from, DateTime to) {
+    _days = (from, to);
+    notifyListeners();
+  }
+}
+
+final chartSight = ChartSight();
+
 /// The charts' span. The month and year views are bands ([PeriodStack]).
 final chartPeriod = ValueNotifier<ChartPeriod>(ChartPeriod.running);
 
@@ -167,6 +199,7 @@ class RunningWindow extends ChangeNotifier
     implements ValueListenable<ChartWindow> {
   RunningWindow(this._now, this._size) {
     chartView.addListener(_moved);
+    chartSight.addListener(_bring);
     _value = _compute();
     slide.value = chartView.value.slide;
     shown.value = _value.shown;
@@ -181,9 +214,23 @@ class RunningWindow extends ChangeNotifier
 
   DateTime _now;
   SizeClass _size;
+  double _share = 1;
   late ChartWindow _value;
 
-  ChartWindow _compute() => ChartWindow.of(_now, _size, chartView.value);
+  ChartWindow _compute() =>
+      ChartWindow.of(_now, _size, chartView.value, share: _share);
+
+  void _bring() {
+    if (chartSight._days case (final from, final to)?) {
+      chartView.value = chartView.value.bringing(
+        from,
+        to,
+        now: _now,
+        size: _size,
+        share: _share,
+      );
+    }
+  }
 
   @override
   ChartWindow get value => _value;
@@ -197,16 +244,19 @@ class RunningWindow extends ChangeNotifier
     notifyListeners();
   }
 
-  /// Today or the screen size changed (the view's own rebuild).
-  void update(DateTime now, SizeClass size) {
+  /// Today, the screen size, or how much of the days an open card leaves
+  /// in sight changed (the view's own rebuild).
+  void update(DateTime now, SizeClass size, {double share = 1}) {
     _now = now;
     _size = size;
+    _share = share;
     _moved();
   }
 
   @override
   void dispose() {
     chartView.removeListener(_moved);
+    chartSight.removeListener(_bring);
     slide.dispose();
     shown.dispose();
     super.dispose();
@@ -216,10 +266,14 @@ class RunningWindow extends ChangeNotifier
 /// A window that never moves: one month of the month view.
 @immutable
 class FixedWindow implements ValueListenable<ChartWindow> {
-  const FixedWindow(this.value);
+  const FixedWindow(this.value, {this.slide});
 
   @override
   final ChartWindow value;
+
+  /// The days scrolled past its start: an open card leaves it less than
+  /// its whole width. Null: all of it in sight.
+  final ValueListenable<double>? slide;
 
   @override
   void addListener(VoidCallback listener) {}
@@ -229,10 +283,10 @@ class FixedWindow implements ValueListenable<ChartWindow> {
 
   @override
   bool operator ==(Object other) =>
-      other is FixedWindow && other.value == value;
+      other is FixedWindow && other.value == value && other.slide == slide;
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => Object.hash(value, slide);
 }
 
 /// The day of a chart the instant [t] falls on. A chart deals in dates

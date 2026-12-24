@@ -79,6 +79,18 @@ enum S {
   menu('Menu', 'メニュー', '메뉴', 'Menu', '菜单'),
   close('Close', '閉じる', '닫기', 'Fermer', '关闭'),
   back('Back', '戻る', '뒤로', 'Retour', '返回'),
+  companiesWorks(
+    'Clients and titles',
+    '会社と作品',
+    '회사와 작품',
+    'Clients et œuvres',
+    '公司与作品',
+  ),
+  workNoun('Work', '作業', '작업', 'Travail', '工作'),
+  eventNoun('Event', 'イベント', '이벤트', 'Événement', '事件'),
+  chooseX('Choose: {x}', '{x}を選んでください', '{x} 고르기', 'Choisir : {x}', '选择{x}'),
+  putInPlan('Plan it', '予定に入れる', '예정에 놓기', 'Planifier', '排入计划'),
+  offPlan('Off plan', '予定から外す', '예정에서 빼기', 'Déplanifier', '移出计划'),
   pickSeveral('Pick several', '複数選択', '여러 개 고르기', 'Choisir plusieurs', '多选'),
   archiveBox('Archive', '保管箱', '보관함', 'Archives', '归档箱'),
   shapeBars('Bars', 'バー', '막대', 'Barres', '条形'),
@@ -97,6 +109,21 @@ enum S {
   otherCuts('Other cuts', '他のカット', '다른 컷 고르기', 'Autres cuts', '其他 cut'),
   findCut('Find a cut', 'カットを探す', '컷 찾기', 'Chercher un cut', '查找 cut'),
   fixRecord('Fix time', '記録を直す', '기록 고치기', 'Corriger', '修改记录'),
+  finishAll('All done', 'すべて完了', '전부 완료', 'Tout terminer', '全部完成'),
+  startWork('Start', '作業開始', '작업 시작', 'Commencer', '开始工作'),
+  gotRetake('Retake came', 'リテイク受取', '리테이크 받음', 'Retake reçu', '收到返修'),
+  changePart('Change part', 'パートを変更', '파트 바꾸기', 'Changer de partie', '更换部分'),
+  editNames('Edit names', '名前を編集', '이름 고치기', 'Modifier les noms', '修改名称'),
+  fitToDue(
+    'Place to the deadline',
+    '締切に合わせて置く',
+    '마감에 맞춰 놓기',
+    "Caler sur l'échéance",
+    '按截止安排',
+  ),
+  leftN('{n} left', '残り {n}', '{n} 남음', '{n} restants', '剩 {n}'),
+  perDayN('{n} a day', '1日 {n}', '하루 {n}', '{n} par jour', '每天 {n}'),
+  allFinished('All done', 'すべて終わりました', '모두 끝났습니다', 'Tout est terminé', '全部完成'),
   undoDone('Not done', '完了を取消', '완료 취소', 'Rouvrir', '取消完成'),
 
   // Task status.
@@ -732,8 +759,8 @@ enum S {
   // When a cut was handed in (유저 2026-12-13: corrected afterwards).
   handedIn('Handed in', '完了日', '완료일', 'Rendu le', '完成日期'),
   pickKickoff('Start date', '着手日', '착수일', 'Date de début', '开工日期'),
-  pickPlanStart('Work starts', '作業開始日', '작업 시작', 'Début du travail', '开始工作'),
-  pickPlanEnd('Work ends', '作業終了日', '작업 끝', 'Fin du travail', '结束工作'),
+  pickPlanStart('Work starts', '作業開始日', '작업 시작일', 'Début du travail', '工作开始日'),
+  pickPlanEnd('Work ends', '作業終了日', '작업 종료일', 'Fin du travail', '工作结束日'),
   pickHoldUntil('Expected back', '待ち明け予定', '대기 예상일', 'Retour prévu', '预计恢复'),
 
   // On hold (waiting on someone else's material).

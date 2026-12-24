@@ -50,7 +50,7 @@ Future<void> showMainMenu(
               ),
             ),
           for (final p in places)
-            _MenuRow(
+            MenuLine(
               key: Key('menu-${p.key}'),
               icon: p.icon,
               word: p.word,
@@ -125,7 +125,7 @@ class _FilePart extends StatelessWidget {
         if (recents.isNotEmpty) ...[
           _MenuHead(S.recentFiles.t, key: const Key('file-recent')),
           for (final (i, r) in recents.indexed)
-            _MenuRow(
+            MenuLine(
               key: Key('file-recent-$i'),
               icon: r.needsReconnect
                   ? Icons.link_off
@@ -211,42 +211,4 @@ class _MenuHead extends StatelessWidget {
       style: TextStyle(fontSize: 12, color: AppColors.of(context).muted),
     ),
   );
-}
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    super.key,
-    required this.icon,
-    required this.word,
-    required this.onTap,
-    this.note,
-  });
-
-  final IconData icon;
-  final String word;
-  final String? note;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-        child: Row(
-          spacing: 12,
-          children: [
-            Icon(icon, size: 20, color: c.muted),
-            Expanded(
-              child: Text(word, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            if (note case final n?)
-              Text('— $n', style: TextStyle(fontSize: 12, color: c.muted)),
-          ],
-        ),
-      ),
-    );
-  }
 }

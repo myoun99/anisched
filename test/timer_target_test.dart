@@ -37,12 +37,24 @@ String cutOnBar(WidgetTester t) {
 }
 
 void main() {
-  testWidgets('an empty time bar picks its cut; the next start has it', (
-    t,
-  ) async {
+  testWidgets('before any was chosen, the first cut to go on with', (t) async {
     final store = sampleCatalogue(now);
     await pumpApp(t, store);
-    expect(cutOnBar(t), '컷 고르기');
+    // The first cut left of today's plan with the nearest deadline.
+    expect(cutOnBar(t), 'C012');
+    final reader = SyncCatalogueReader(store);
+    expect(await reader.timerTarget(), isNull, reason: 'shown, not written');
+    expect(WorkTimerStore(store.db, clock: () => now).running(), isNull);
+    await t.tap(find.byKey(const Key('timer-toggle')));
+    await t.pump();
+    expect(await reader.timerTarget(), isNotNull);
+    expect(WorkTimerStore(store.db, clock: () => now).running(), isNotNull);
+  });
+
+  testWidgets('a cut picked for the bar: the next start has it', (t) async {
+    final store = sampleCatalogue(now);
+    await pumpApp(t, store);
+    final first = cutOnBar(t);
     await t.tap(find.byKey(const Key('timer-cut')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('timer-browse')));
@@ -61,7 +73,7 @@ void main() {
       await t.pumpAndSettle();
     }
     final picked = cutOnBar(t);
-    expect(picked, isNot('컷 고르기'));
+    expect(picked, isNot(first));
     final id = await SyncCatalogueReader(store).timerTarget();
     expect(id, isNotNull);
     // Not started by itself.

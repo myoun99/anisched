@@ -143,20 +143,61 @@ class WithCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => Flex(
-      direction: lying ? Axis.horizontal : Axis.vertical,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: child),
-        if (card case final c?)
-          SizedBox(
-            width: lying ? (box.maxWidth * 0.42).clamp(240.0, 420.0) : null,
-            height: lying ? null : box.maxHeight * 0.5,
-            child: c,
+    builder: (context, box) {
+      final side = lying ? (box.maxWidth * 0.42).clamp(240.0, 420.0) : 0.0;
+      return Flex(
+        direction: lying ? Axis.horizontal : Axis.vertical,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: CardSide(
+              full: box.maxWidth,
+              side: side,
+              open: card != null,
+              child: child,
+            ),
           ),
-      ],
-    ),
+          if (card case final c?)
+            SizedBox(
+              width: lying ? side : null,
+              height: lying ? null : box.maxHeight * 0.5,
+              child: c,
+            ),
+        ],
+      );
+    },
   );
+}
+
+/// How the room of a screen is shared with a card beside it: a chart keeps
+/// the width of its days when one opens and shows fewer of them.
+class CardSide extends InheritedWidget {
+  const CardSide({
+    super.key,
+    required this.full,
+    required this.side,
+    required this.open,
+    required super.child,
+  });
+
+  /// The screen's width with no card.
+  final double full;
+
+  /// What a card takes of it: none when it opens under the screen.
+  final double side;
+  final bool open;
+
+  /// How much of the days, [before] in from the left, a card leaves in
+  /// sight.
+  double leaves(double before) =>
+      ((full - side - before) / (full - before)).clamp(0.05, 1.0);
+
+  static CardSide? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CardSide>();
+
+  @override
+  bool updateShouldNotify(CardSide old) =>
+      old.full != full || old.side != side || old.open != open;
 }
 
 /// One tab: its icon over its word.

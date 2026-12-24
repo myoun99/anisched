@@ -1,368 +1,284 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controllers/unit_actions.dart';
 import '../models/catalogue.dart';
+import '../models/progress.dart';
+import 'app_window.dart';
+import 'fit_text.dart';
 import 'format.dart';
-import '../controllers/selection.dart';
-import 'sliding_row.dart';
-import 'theme.dart';
+import 'plan_actions.dart';
 import 'text/strings.dart';
+import 'theme.dart';
 
-/// The picked-task bar's actions, most used first: as many as fit stand
-/// on the bar with their words, the rest go under ⋯ (the user's order,
-/// 2026-11-28). Status actions by their stored name.
-const pickPriority = [
-  'submitted',
-  'edit',
-  'share',
-  'in_progress',
-  'due',
-  'handed_in',
-  'hold',
-  'retake',
-  'received',
-  'drop',
-  'rename',
-  'takeout',
-  'archive',
-  'delete',
-];
+/// One thing to do with what is picked; no [go]: not with these.
+typedef _Tool = ({
+  String key,
+  IconData icon,
+  String word,
+  VoidCallback? go,
+  bool danger,
+});
 
-/// The strip for acting on picked tasks: the count, the actions and
-/// clear. As many actions as fit stand with their icon and words, most
-/// used first ([pickPriority]); the rest open from ⋯ as a list with
-/// words — never icons alone (a touch screen shows no tooltips).
+/// What to do with the picked tasks, along the screen's foot while
+/// picking (docs/redesign): how many, the four things done most by their
+/// names — done, the deadline, into the plan or off it, away — and the
+/// rest in 「더 보기」; ✕ lets go. The same on every screen.
 class SelectionBar extends StatelessWidget {
-  const SelectionBar({
-    super.key,
-    required this.selection,
-    required this.onApply,
-    this.onHold,
-    this.allWaiting,
-    this.onHandOff,
-    this.allHandedOff,
-    this.onDue,
-    this.onHandedIn,
-    this.anyHandedIn,
-    this.onArchive,
-    this.allArchived,
-    this.onDelete,
-    this.onEdit,
-    this.canEdit,
-    this.onShare,
-    this.share,
-    this.onRename,
-    this.onTakeOut,
-    this.cutCount,
-  });
+  const SelectionBar({super.key, required this.act});
 
-  /// The picked cuts' own tools (were the register screen's): join them
-  /// as shared or take their group apart ([share] says which, null:
-  /// neither applies); rename one; take out. Null hides.
-  final VoidCallback? onShare;
-  final ShareAction? Function()? share;
-  final VoidCallback? onRename;
-  final VoidCallback? onTakeOut;
+  final PlanActions act;
 
-  /// How many cuts are picked (storyboards are none).
-  final int Function()? cutCount;
+  static _Tool _tool(
+    String key,
+    IconData icon,
+    String word,
+    VoidCallback? go, {
+    bool danger = false,
+  }) => (key: key, icon: icon, word: word, go: go, danger: danger);
 
-  /// Edits the picked bundle's names (work, episode, part, client); only
-  /// when [canEdit] (one bundle picked). Null hides it.
-  final VoidCallback? onEdit;
-  final bool Function()? canEdit;
-
-  /// Puts the picked tasks away (보관), or brings back ones already put
-  /// away; null hides it.
-  final VoidCallback? onArchive;
-  final bool Function()? allArchived;
-
-  /// Deletes the picked tasks for good (asks first); null hides it.
-  final VoidCallback? onDelete;
-
-  /// Moves the picked cuts' first hand-in to one day (the ones not
-  /// handed in are skipped); usable when [anyHandedIn]. Null hides it.
-  final VoidCallback? onHandedIn;
-  final bool Function()? anyHandedIn;
-
-  /// Gives the picked cuts their own deadline (a new round each); null
-  /// hides it.
-  final VoidCallback? onDue;
-
-  /// Takes the picked tasks off the user (引き上げ), or brings back ones
-  /// already pulled; null hides it.
-  final VoidCallback? onHandOff;
-  final bool Function()? allHandedOff;
-
-  /// Puts the picked tasks on hold (or takes them off); null hides it.
-  final VoidCallback? onHold;
-
-  /// Whether every picked open task already waits (the button then
-  /// releases them).
-  final bool Function()? allWaiting;
-
-  final TaskSelection selection;
-
-  /// Moves the picked tasks to a status; null hides the action buttons'
-  /// effect (read-only app).
-  final ValueChanged<TaskStatus>? onApply;
-
-  /// The icon a status action shows.
-  static IconData iconOf(TaskStatus s) => switch (s) {
-    TaskStatus.inProgress => Icons.brush_outlined,
-    TaskStatus.submitted => Icons.check_circle_outline,
-    TaskStatus.received => Icons.inbox_outlined,
-    TaskStatus.retake => Icons.replay,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: selection,
-      builder: (context, _) {
-        final n = selection.count;
-        final on = n > 0 && onApply != null;
-        final waiting = allWaiting?.call() ?? false;
-        final pulled = allHandedOff?.call() ?? false;
-        final archived = allArchived?.call() ?? false;
-        final sharing = share?.call();
-        final cuts = cutCount?.call() ?? 0;
-        final danger = Theme.of(context).colorScheme.error;
-        final actions =
-            <_Action>[
-              for (final st in pickActions)
-                _Action(
-                  st.dbName,
-                  Key('apply-${st.dbName}'),
-                  iconOf(st),
-                  st.label,
-                  on ? () => onApply!(st) : null,
-                ),
-              if (onEdit != null)
-                _Action(
-                  'edit',
-                  const Key('pick-edit'),
-                  Icons.edit_outlined,
-                  S.edit.t,
-                  n > 0 && (canEdit?.call() ?? true) ? onEdit : null,
-                ),
-              if (onShare != null)
-                _Action(
-                  'share',
-                  const Key('pick-share'),
-                  sharing == ShareAction.unlink ? Icons.link_off : Icons.link,
-                  sharing == ShareAction.unlink ? S.unshare.t : S.shared.t,
-                  sharing == null ? null : onShare,
-                ),
-              if (onRename != null)
-                _Action(
-                  'rename',
-                  const Key('pick-rename'),
-                  Icons.drive_file_rename_outline,
-                  S.name.t,
-                  cuts == 1 ? onRename : null,
-                ),
-              if (onTakeOut != null)
-                _Action(
-                  'takeout',
-                  const Key('pick-takeout'),
-                  Icons.remove_circle_outline,
-                  S.takeOut.t,
-                  cuts > 0 ? onTakeOut : null,
-                ),
-              if (onDue != null)
-                _Action(
-                  'due',
-                  const Key('pick-due'),
-                  Icons.event_outlined,
-                  S.due.t,
-                  n > 0 ? onDue : null,
-                ),
-              if (onHandedIn != null)
-                _Action(
-                  'handed_in',
-                  const Key('pick-handed-in'),
-                  Icons.event_available_outlined,
-                  S.handedIn.t,
-                  n > 0 && (anyHandedIn?.call() ?? false) ? onHandedIn : null,
-                ),
-              if (onHold != null)
-                _Action(
-                  'hold',
-                  const Key('pick-hold'),
-                  waiting
-                      ? Icons.play_circle_outline
-                      : Icons.pause_circle_outline,
-                  waiting ? S.unhold.t : S.hold.t,
-                  n > 0 ? onHold : null,
-                ),
-              if (onHandOff != null)
-                _Action(
-                  'drop',
-                  const Key('pick-drop'),
-                  pulled ? Icons.undo : Icons.person_remove_outlined,
-                  pulled ? S.undoDrop.t : S.dropped.t,
-                  n > 0 ? onHandOff : null,
-                ),
-              if (onArchive != null)
-                _Action(
-                  'archive',
-                  const Key('pick-archive'),
-                  archived ? Icons.unarchive_outlined : Icons.archive_outlined,
-                  archived ? S.unarchive.t : S.archive.t,
-                  n > 0 ? onArchive : null,
-                ),
-              if (onDelete != null)
-                _Action(
-                  'delete',
-                  const Key('pick-delete'),
-                  Icons.delete_outline,
-                  S.deleteForever.t,
-                  n > 0 ? onDelete : null,
-                  color: danger,
-                ),
-            ]..sort(
-              (a, b) => pickPriority
-                  .indexOf(a.id)
-                  .compareTo(pickPriority.indexOf(b.id)),
-            );
-        // Every action by its name, on every screen: a narrow one slides
-        // the row sideways rather than hide any (유저 2026-11-29).
-        // ✕ stays at the right end; the count and the actions before it.
-        return Row(
-          spacing: _gap,
-          children: [
-            Expanded(
-              child: SlidingRow(
-                alignEnd: true,
-                spacing: _gap,
-                children: [
-                  _count(context, n),
-                  for (final a in actions)
-                    _ActionButton(
-                      key: a.key,
-                      icon: a.icon,
-                      label: a.label,
-                      onTap: a.onTap,
-                      color: a.color,
-                    ),
-                ],
-              ),
-            ),
-            _ActionButton(
-              key: const Key('pick-clear'),
-              icon: Icons.close,
-              label: S.clear.t,
-              iconOnly: true,
-              onTap: n > 0 ? selection.clear : null,
-            ),
-          ],
-        );
-      },
-    );
+  /// The four on the bar.
+  List<_Tool> _most(List<TaskRow> picked) {
+    final any = picked.isNotEmpty && act.data.writable;
+    final done = any && picked.every((t) => t.status == TaskStatus.submitted);
+    final away = any && picked.every((t) => t.archived);
+    final cards = _cards(picked);
+    final placed = any && !cards.any((g) => g.unplanned);
+    final keys = [for (final g in cards) g.key];
+    return [
+      _tool(
+        'apply-submitted',
+        done ? Icons.undo : Icons.check_circle_outline,
+        done ? S.undoDone.t : S.stSubmitted.t,
+        any
+            ? () {
+                act.finish(picked, say: true);
+                act.data.selection.clear();
+              }
+            : null,
+      ),
+      _tool(
+        'pick-due',
+        Icons.event_outlined,
+        S.due.t,
+        any ? () => unawaited(act.dueForPicked()) : null,
+      ),
+      _tool(
+        'pick-plan',
+        placed ? Icons.event_busy_outlined : Icons.event_available_outlined,
+        placed ? S.offPlan.t : S.putInPlan.t,
+        any
+            ? () {
+                placed ? act.unplan(keys) : act.placeInPlan(keys);
+                act.data.selection.clear();
+              }
+            : null,
+      ),
+      _tool(
+        'pick-archive',
+        away ? Icons.unarchive_outlined : Icons.archive_outlined,
+        away ? S.unarchive.t : S.archive.t,
+        any ? act.archive : null,
+      ),
+    ];
   }
 
-  static const _gap = 6.0;
+  /// The picked tasks' cards.
+  List<PartGroup> _cards(List<TaskRow> picked) {
+    final ids = {for (final t in picked) t.id};
+    return [
+      for (final g in act.data.groups)
+        if (g.tasks.any((t) => ids.contains(t.id))) g,
+    ];
+  }
 
-  /// A square icon button (⋯, ✕).
-  static const _square = 34.0;
-
-  static const _countWidth = 56.0;
-
-  Widget _count(BuildContext context, int n) {
-    final c = AppColors.of(context);
-    return SizedBox(
-      width: _countWidth,
-      child: Text(
-        S.items.f({'n': n}),
-        key: const Key('picked-count'),
-        textAlign: TextAlign.right,
-        style: TextStyle(
-          color: n > 0 ? null : c.faint,
-          fontFeatures: const [FontFeature.tabularFigures()],
+  /// The rest, most used first.
+  List<_Tool> _rest(List<TaskRow> picked) {
+    final any = picked.isNotEmpty && act.data.writable;
+    final cuts = pickedCuts(picked).length;
+    final share = shareActionFor(picked);
+    final open = picked.where((t) => t.status.isOpen);
+    final held = open.isNotEmpty && open.every((t) => t.waiting);
+    final pulled = any && picked.every((t) => t.handedOff);
+    final apart = share == ShareAction.unlink;
+    VoidCallback? when(bool can, void Function() go) => can && any ? go : null;
+    return [
+      _tool(
+        'pick-edit',
+        Icons.edit_outlined,
+        S.editNames.t,
+        when(oneBundle(picked), () => unawaited(act.edit())),
+      ),
+      _tool(
+        'pick-share',
+        apart ? Icons.link_off : Icons.link,
+        apart ? S.unshare.t : S.shared.t,
+        when(share != null, act.share),
+      ),
+      _tool(
+        'pick-hold',
+        held ? Icons.play_circle_outline : Icons.pause_circle_outline,
+        held ? S.unhold.t : S.hold.t,
+        when(open.isNotEmpty, () => unawaited(act.toggleHold(picked))),
+      ),
+      for (final (st, icon) in const [
+        (TaskStatus.inProgress, Icons.brush_outlined),
+        (TaskStatus.retake, Icons.replay),
+        (TaskStatus.received, Icons.inbox_outlined),
+      ])
+        _tool(
+          'apply-${st.dbName}',
+          icon,
+          st.label,
+          when(true, () => act.setStatus(st)),
+        ),
+      _tool(
+        'pick-handed-in',
+        Icons.event_available_outlined,
+        S.handedIn.t,
+        when(
+          picked.any((t) => t.handedIn[1] != null),
+          () => unawaited(act.handedInForPicked()),
         ),
       ),
-    );
+      _tool(
+        'pick-rename',
+        Icons.drive_file_rename_outline,
+        S.cutName.t,
+        when(cuts == 1, () => unawaited(act.renameCut())),
+      ),
+      _tool(
+        'pick-drop',
+        pulled ? Icons.undo : Icons.person_remove_outlined,
+        pulled ? S.undoDrop.t : S.dropped.t,
+        when(true, act.handOff),
+      ),
+      _tool(
+        'pick-takeout',
+        Icons.remove_circle_outline,
+        S.takeOut.t,
+        when(cuts > 0, act.takeOut),
+      ),
+      _tool(
+        'pick-delete',
+        Icons.delete_outline,
+        S.deleteForever.t,
+        when(true, () => unawaited(act.delete())),
+        danger: true,
+      ),
+    ];
   }
-}
 
-class _Action {
-  const _Action(
-    this.id,
-    this.key,
-    this.icon,
-    this.label,
-    this.onTap, {
-    this.color,
-  });
-
-  /// Its place in [pickPriority].
-  final String id;
-  final Key key;
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  /// A dangerous action's colour.
-  final Color? color;
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    super.key,
-    required this.label,
-    required this.icon,
-    this.onTap,
-    this.iconOnly = false,
-    this.color,
-  });
-
-  /// Icon and words in this colour (a dangerous action), when enabled.
-  final Color? color;
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  /// Just the icon; the word becomes its tooltip.
-  final bool iconOnly;
+  void _more(BuildContext context, List<TaskRow> picked) => unawaited(
+    showAppWindow<void>(
+      context,
+      key: const Key('pick-window'),
+      title: S.items.f({'n': picked.length}),
+      builder: (window) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final t in _rest(picked))
+            MenuLine(
+              key: Key(t.key),
+              icon: t.icon,
+              word: t.word,
+              color: t.danger ? Theme.of(window).colorScheme.error : null,
+              onTap: t.go == null
+                  ? null
+                  : () {
+                      Navigator.of(window).pop();
+                      t.go!();
+                    },
+            ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final enabled = onTap != null;
-    final ink = enabled ? color : c.faint;
-    final face = DecoratedBox(
+    return DecoratedBox(
+      key: const Key('pick-bar'),
       decoration: BoxDecoration(
-        border: Border.all(color: c.line),
-        borderRadius: BorderRadius.circular(8),
+        color: c.panel,
+        border: Border(top: BorderSide(color: c.line)),
       ),
-      child: SizedBox(
-        height: 34,
-        width: iconOnly ? SelectionBar._square : null,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: iconOnly ? 0 : 10),
-          child: Center(
-            widthFactor: iconOnly ? null : 1,
+      child: ListenableBuilder(
+        listenable: act.data.selection,
+        builder: (context, _) {
+          final picked = act.data.picked;
+          return SizedBox(
+            height: 52,
             child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
               children: [
-                Icon(icon, size: 16, color: ink),
-                if (!iconOnly) Text(label, style: TextStyle(color: ink)),
+                IconButton(
+                  key: const Key('pick-clear'),
+                  tooltip: S.clear.t,
+                  onPressed: act.data.selection.clear,
+                  icon: const Icon(Icons.close, size: 20),
+                ),
+                SizedBox(
+                  width: 40,
+                  child: FitText(
+                    S.items.f({'n': picked.length}),
+                    key: const Key('picked-count'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: picked.isEmpty ? c.faint : null,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                for (final t in _most(picked))
+                  Expanded(child: _BarButton(tool: t)),
+                Expanded(
+                  child: _BarButton(
+                    tool: _tool(
+                      'pick-more',
+                      Icons.more_horiz,
+                      S.more.t,
+                      picked.isEmpty ? null : () => _more(context, picked),
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// An icon over its word, as the tabs below it.
+class _BarButton extends StatelessWidget {
+  const _BarButton({required this.tool});
+
+  final _Tool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = tool.go == null ? AppColors.of(context).faint : null;
+    return InkWell(
+      key: Key(tool.key),
+      onTap: tool.go,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 2,
+          children: [
+            Icon(tool.icon, size: 20, color: ink),
+            FitText(
+              tool.word,
+              tooltip: false,
+              style: TextStyle(fontSize: 11, color: ink),
+            ),
+          ],
         ),
       ),
     );
-    final button = InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: face,
-    );
-    return iconOnly && label.isNotEmpty
-        ? Tooltip(message: label, child: button)
-        : button;
   }
 }

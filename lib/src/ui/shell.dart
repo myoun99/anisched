@@ -6,10 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../controllers/catalogue_controller.dart';
 import '../controllers/timer_cut.dart';
-import '../controllers/unit_actions.dart';
 import '../core/clock.dart';
 import '../core/size_class.dart';
-import '../models/progress.dart';
 import '../services/catalogue_reader.dart';
 import '../services/catalogue_store.dart';
 import '../services/device_settings.dart';
@@ -20,12 +18,11 @@ import 'empty_start.dart';
 import 'other_devices.dart';
 import 'due_button.dart';
 import 'selection_bar.dart';
-import 'theme.dart';
 import 'undo.dart';
 import 'view_window.dart';
 import 'views/chart.dart';
 import 'views/dashboard_view.dart';
-import 'views/register_view.dart';
+import 'views/add_view.dart';
 import 'views/settings_view.dart';
 import 'views/sheet_view.dart';
 import 'views/stats_view.dart';
@@ -39,8 +36,7 @@ import 'plan_actions.dart';
 import 'timer_pill.dart';
 import 'frame.dart';
 import 'main_menu.dart';
-import 'card_panel.dart';
-import 'part_line.dart';
+import 'work_card.dart';
 
 /// The app's screens. Five have a tab ([tabs]); the list is the schedule
 /// tab's other shape, the settings open from the menu.
@@ -72,6 +68,9 @@ enum AppView {
 
   /// A chart of days: the head names its month and goes to today.
   bool get isChart => this == timeline || this == work;
+
+  /// A card pressed here opens beside it.
+  bool get hasCards => this == dashboard || tab == timeline || this == work;
 
   /// What of it the 「보기」 window changes; null: nothing.
   Viewed? get viewed => switch (this) {
@@ -146,7 +145,11 @@ class _AppShellState extends State<AppShell> {
     clock: widget.clock,
   );
   late final _cut = TimerCut(_data, widget.timer);
-  late final _do = PlanActions(data: _data, context: context);
+  late final _do = PlanActions(
+    data: _data,
+    context: context,
+    onFinished: _cut.stopOn,
+  );
 
   StreamSubscription<DocumentChange>? _doc;
 
@@ -173,7 +176,6 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
-    _reveal.dispose();
     _toDaysOff.dispose();
     unawaited(_doc?.cancel());
     widget.remote?.removeListener(_onRemote);
@@ -275,6 +277,12 @@ class _AppShellState extends State<AppShell> {
           },
         ),
         (
+          key: 'names',
+          icon: Icons.business_outlined,
+          word: S.companiesWorks.t,
+          go: () => unawaited(_do.openNames()),
+        ),
+        (
           key: 'days-off',
           icon: Icons.event_busy_outlined,
           word: S.daysOff.t,
@@ -364,33 +372,24 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// The card opened on a chart, in the frame's place for it.
+  /// The open card, in the frame's place for it — the same on today, the
+  /// schedule and the work plan.
   Widget? _card(DateTime now, {required bool beside}) {
-    if (!_view.isChart) return null;
+    if (!_view.hasCards) return null;
     final open = _data.opened;
-    final g = _data.visible(now).where((g) => g.key == open.value).firstOrNull;
+    final g = switch (open.value) {
+      final key? => _data.cardOf(key),
+      null => null,
+    };
     if (g == null) return null;
-    return CardPanel(
+    return WorkCard(
       group: g,
+      cut: _cut,
+      act: _do,
       now: now,
-      wiring: _wiring(),
       beside: beside,
       onClose: open.close,
     );
-  }
-
-  /// One wiring for every view that opens a card's details.
-  UnitWiring _wiring() =>
-      _do.wiring(onPickCut: widget.timer == null ? null : _cut.pick);
-
-  /// A unit for the list to open and bring into sight.
-  final _reveal = ValueNotifier<String?>(null);
-
-  /// The dashboard's 「go to the card」: the list, that card open.
-  void _openCard(PartGroup g) {
-    _select(AppView.list);
-    _reveal.value = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal.value = g.key);
   }
 
   /// [v] with the filters on over it and, on the work chart, the units
@@ -404,11 +403,11 @@ class _AppShellState extends State<AppShell> {
         UnplannedStrip(
           groups: _data.unplanned(now),
           now: now,
-          onPlace: _do.when((g) => _place([g.key], layout)),
+          onPlace: _do.when((g) => _place([g.key])),
           onPlaceAll: _do.when(
             () => _place([
               for (final g in _data.unplanned(widget.clock())) g.key,
-            ], layout),
+            ]),
           ),
           onUnfold: _data.opened.value == null || layout.landscape
               ? null
@@ -418,15 +417,10 @@ class _AppShellState extends State<AppShell> {
   );
 
   /// Cards of the strip pressed: planned, the first brought into sight.
-  void _place(List<String> keys, ScreenLayout layout) {
+  void _place(List<String> keys) {
     final p = _do.placeInPlan(keys);
     if (p == null) return;
-    chartView.value = chartView.value.bringing(
-      p.start,
-      p.end,
-      now: widget.clock(),
-      size: layout.size,
-    );
+    chartSight.bring(p.start, p.end);
   }
 
   Widget _viewFor(AppView v, ScreenLayout layout) {
@@ -445,7 +439,7 @@ class _AppShellState extends State<AppShell> {
     }
     final now = widget.clock();
     final shown = _data.visible(now);
-    final wiring = _wiring();
+    final wiring = _do.wiring();
     return switch (v) {
       AppView.dashboard => DashboardView(
         now: now,
@@ -454,7 +448,7 @@ class _AppShellState extends State<AppShell> {
         visible: _view == AppView.dashboard,
         refresh: _data.refresh,
         clientOf: _do.clientOf,
-        onOpen: _openCard,
+        onOpen: (g) => _data.opened.value = g.key,
         onWorked: () {
           workTimeDay.value = now;
           _select(AppView.stats);
@@ -465,8 +459,8 @@ class _AppShellState extends State<AppShell> {
         now: now,
         layout: layout,
         wiring: wiring,
+        open: _data.opened,
         onReorder: _do.when(_do.reorder),
-        reveal: _reveal,
       ),
       AppView.timeline => TimelineView(
         open: _data.opened,
@@ -505,21 +499,11 @@ class _AppShellState extends State<AppShell> {
         onAddLane: _do.when(_do.addLane),
         onEditLane: _do.when(_do.editLane),
       ),
-      AppView.register => RegisterView(
+      AppView.register => AddView(
         now: now,
         layout: layout,
-        reader: widget.reader,
-        roles: _data.roles,
-        onCreateClient: _do.when(_do.createClient),
-        onCreateWork: _do.when(_do.createWork),
+        act: _do,
         onEditPresets: () => _select(AppView.settings),
-        onCreateEpisode: _do.when(_do.createEpisode),
-        onClientColor: _do.when(_do.setClientColor),
-        onWorkColor: _do.when(_do.setWorkColor),
-        onWrite: _do.when(_data.write),
-        onUndo: _do.undo,
-        onRegister: _do.when(_do.registerAll),
-        preview: _do.when(_do.preview),
       ),
       AppView.stats => StatsView(
         now: now,
@@ -543,34 +527,6 @@ class _AppShellState extends State<AppShell> {
         onUndo: _do.when(_do.undo),
       ),
     };
-  }
-
-  /// The picked tasks' tools.
-  Widget _selectionBar() {
-    bool every(Iterable<TaskRow> tasks, bool Function(TaskRow t) test) =>
-        tasks.isNotEmpty && tasks.every(test);
-    return SelectionBar(
-      selection: _data.selection,
-      onApply: _do.when(_do.setStatus),
-      onHold: _do.when(() => unawaited(_do.toggleHold(_data.picked))),
-      onHandOff: _do.when(_do.handOff),
-      onDue: _do.when(() => unawaited(_do.dueForPicked())),
-      onHandedIn: _do.when(() => unawaited(_do.handedInForPicked())),
-      anyHandedIn: () => _data.picked.any((t) => t.handedIn[1] != null),
-      onArchive: _do.when(_do.archive),
-      allArchived: () => every(_data.picked, (t) => t.archived),
-      onDelete: _do.when(() => unawaited(_do.delete())),
-      onEdit: _do.when(() => unawaited(_do.edit())),
-      canEdit: () => oneBundle(_data.picked),
-      onShare: _do.when(_do.share),
-      share: () => shareActionFor(_data.picked),
-      onRename: _do.when(() => unawaited(_do.renameCut())),
-      onTakeOut: _do.when(_do.takeOut),
-      cutCount: () => pickedCuts(_data.picked).length,
-      allHandedOff: () => every(_data.picked, (t) => t.handedOff),
-      allWaiting: () =>
-          every(_data.picked.where((t) => t.status.isOpen), (t) => t.waiting),
-    );
   }
 
   @override
@@ -653,7 +609,7 @@ class _AppShellState extends State<AppShell> {
                 strip: ListenableBuilder(
                   listenable: _data.selection,
                   builder: (context, _) => _data.selection.picking
-                      ? _PickBar(child: _selectionBar())
+                      ? SelectionBar(act: _do)
                       : const SizedBox.shrink(),
                 ),
               ),
@@ -661,29 +617,6 @@ class _AppShellState extends State<AppShell> {
           ),
         );
       },
-    );
-  }
-}
-
-/// The bar of the picked items' tools, along the screen's foot.
-class _PickBar extends StatelessWidget {
-  const _PickBar({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return DecoratedBox(
-      key: const Key('pick-bar'),
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border(top: BorderSide(color: c.line)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        child: child,
-      ),
     );
   }
 }

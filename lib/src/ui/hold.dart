@@ -170,7 +170,11 @@ class DueRevisionList extends StatefulWidget {
     required this.load,
     required this.current,
     this.onEdit,
+    this.onRemove,
   });
+
+  /// Drops round n (「이 차수 지우기」), when there is more than one.
+  final ValueChanged<int>? onRemove;
 
   final Future<List<DueRevision>> Function() load;
 
@@ -212,33 +216,48 @@ class _DueRevisionListState extends State<DueRevisionList> {
       runSpacing: 4,
       children: [
         for (final r in _rounds)
-          DueButton(
-            key: Key('due-round-${r.revision}'),
-            title: '${dueRoundLabel(r.revision)} · ${S.pickDue.t}',
-            due: r.dueAt,
-            onPicked: widget.onEdit == null
-                ? null
-                : (d) => widget.onEdit!(r.revision, d),
-            child: Text.rich(
-              TextSpan(
-                children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DueButton(
+                key: Key('due-round-${r.revision}'),
+                title: '${dueRoundLabel(r.revision)} · ${S.pickDue.t}',
+                due: r.dueAt,
+                onPicked: widget.onEdit == null
+                    ? null
+                    : (d) => widget.onEdit!(r.revision, d),
+                child: Text.rich(
                   TextSpan(
-                    text: '${dueRoundLabel(r.revision)}  ',
-                    style: TextStyle(fontSize: 12, color: c.muted),
+                    children: [
+                      TextSpan(
+                        text: '${dueRoundLabel(r.revision)}  ',
+                        style: TextStyle(fontSize: 12, color: c.muted),
+                      ),
+                      TextSpan(
+                        text: formatDate(r.dueAt),
+                        style: TextStyle(
+                          fontWeight: r == _rounds.last
+                              ? FontWeight.w700
+                              : null,
+                          decoration: widget.onEdit == null
+                              ? null
+                              : TextDecoration.underline,
+                          decorationColor: c.faint,
+                        ),
+                      ),
+                    ],
                   ),
-                  TextSpan(
-                    text: formatDate(r.dueAt),
-                    style: TextStyle(
-                      fontWeight: r == _rounds.last ? FontWeight.w700 : null,
-                      decoration: widget.onEdit == null
-                          ? null
-                          : TextDecoration.underline,
-                      decorationColor: c.faint,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              if (widget.onRemove case final drop? when _rounds.length > 1)
+                IconButton(
+                  key: Key('due-round-remove-${r.revision}'),
+                  tooltip: S.remove.t,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => drop(r.revision),
+                  icon: Icon(Icons.close, size: 16, color: c.muted),
+                ),
+            ],
           ),
       ],
     );

@@ -193,7 +193,7 @@ class _ChartBarState extends State<ChartBar> {
     // The edges in sight move with the part-day slide.
     final slide = _slide;
     final lo = slide == null ? 0.0 : slide.value * dw;
-    final hi = slide == null ? row : window.shown * dw + lo;
+    final hi = slide == null ? row : window.across * dw + lo;
     final from = left < lo ? lo : left;
     final to = left + width > hi ? hi : left + width;
     return (
