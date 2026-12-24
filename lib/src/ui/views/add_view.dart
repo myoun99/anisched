@@ -198,10 +198,12 @@ class _EventFormState extends State<_EventForm> {
     final ready = widget.act.data.writable && _made != null;
     return FormScreen(
       foot: FormFoot(
-        sum: [
-          daysText(_from, _to),
-          if (_card case final g?) unitLine(g),
-        ].join(' · '),
+        sum: _made == null
+            ? S.writeX.f({'x': S.eventTitle.t})
+            : [
+                daysText(_from, _to),
+                if (_card case final g?) unitLine(g),
+              ].join(' · '),
         onDone: ready ? _add : null,
         onReset: _clear,
       ),

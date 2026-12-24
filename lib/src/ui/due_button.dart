@@ -26,23 +26,29 @@ class ClockScope extends InheritedWidget {
 /// chips, timeline); without [onPicked] it shows [child] as is.
 /// The one date picker: it opens on [value]'s month with that day marked;
 /// without one on [near] (the paired date: a deadline's start, a start's
-/// deadline); without either on [today] (now).
+/// deadline); without either on [today] (now). No day past [last] can be
+/// picked (a start past its deadline).
 Future<DateTime?> pickDay(
   BuildContext context, {
   required String title,
   DateTime? value,
   DateTime? near,
   DateTime? today,
+  DateTime? last,
 }) {
   final now = (today ?? ClockScope.nowOf(context)).toLocal();
   final at = (value ?? near ?? now).toLocal();
-  final open = DateTime(at.year, at.month, at.day);
+  final end = last?.toLocal();
+  final from = end != null && at.isAfter(end) ? end : at;
+  final open = DateTime(from.year, from.month, from.day);
   final low = open.isBefore(now) ? open : now;
   final high = open.isAfter(now) ? open : now;
   return showInstantDatePicker(
     context: context,
     firstDate: DateTime(low.year - 2),
-    lastDate: DateTime(high.year + 3, 12, 31),
+    lastDate: end == null
+        ? DateTime(high.year + 3, 12, 31)
+        : DateTime(end.year, end.month, end.day),
     initialDate: open,
     title: title,
   );
@@ -63,7 +69,11 @@ class DueButton extends StatelessWidget {
     required this.child,
     required this.title,
     this.near,
+    this.last,
   });
+
+  /// The latest day that can be picked ([pickDay]).
+  final DateTime? last;
 
   /// The date paired with this one (a deadline's start, a start's
   /// deadline): where the picker opens while [due] is empty.
@@ -79,7 +89,13 @@ class DueButton extends StatelessWidget {
   Future<void> pick(BuildContext context) async {
     final cb = onPicked;
     if (cb == null) return;
-    final d = await pickDay(context, title: title, value: due, near: near);
+    final d = await pickDay(
+      context,
+      title: title,
+      value: due,
+      near: near,
+      last: last,
+    );
     if (d != null) cb(endOfDay(d));
   }
 

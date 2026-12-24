@@ -10,6 +10,11 @@ import 'shell.dart';
 import 'text/strings.dart';
 import 'theme.dart';
 
+/// The device's letters are followed up to this: the rows of the frame, the
+/// charts and the lists are as high as they are, and hold letters no
+/// larger (frame_layout_test walks every screen with them).
+const largestLetters = 1.3;
+
 class AnischedApp extends StatefulWidget {
   const AnischedApp({
     super.key,
@@ -101,6 +106,10 @@ class _AnischedAppState extends State<AnischedApp> with WidgetsBindingObserver {
         theme: AppTheme.light(appLang.value),
         darkTheme: AppTheme.dark(appLang.value),
         scrollBehavior: const AlwaysScrollbarBehavior(),
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          maxScaleFactor: largestLetters,
+          child: child!,
+        ),
         home: AppShell(
           // The app opens on the dashboard (유저 2026-11-28).
           initialView: AppView.dashboard,

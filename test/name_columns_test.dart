@@ -2,6 +2,7 @@
 // nothing is squeezed (유저 2026-11-29, a Japanese PC: 「LO/…」 cut short
 // beside empty space). Seeded roles follow the screen's language.
 import 'package:anisched/src/models/catalogue.dart';
+import 'package:anisched/src/ui/card_row.dart';
 import 'package:anisched/src/ui/fit_text.dart';
 import 'package:anisched/src/ui/format.dart';
 import 'package:anisched/src/ui/text/strings.dart';
@@ -124,7 +125,7 @@ void main() {
     await t.pumpAndSettle();
     final lines = find.byWidgetPredicate(
       (w) =>
-          w is InkWell &&
+          w is CardRow &&
           w.key is ValueKey<String> &&
           RegExp('^dash-(due|plan)-')
               .hasMatch((w.key! as ValueKey<String>).value),

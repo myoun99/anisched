@@ -89,6 +89,7 @@ enum S {
   workNoun('Work', '作業', '작업', 'Travail', '工作'),
   eventNoun('Event', 'イベント', '이벤트', 'Événement', '事件'),
   chooseX('Choose: {x}', '{x}を選んでください', '{x} 고르기', 'Choisir : {x}', '选择{x}'),
+  writeX('Write: {x}', '{x}を書いてください', '{x} 적기', 'Écrire : {x}', '填写{x}'),
   putInPlan('Plan it', '予定に入れる', '예정에 놓기', 'Planifier', '排入计划'),
   offPlan('Off plan', '予定から外す', '예정에서 빼기', 'Déplanifier', '移出计划'),
   pickSeveral('Pick several', '複数選択', '여러 개 고르기', 'Choisir plusieurs', '多选'),

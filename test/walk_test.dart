@@ -160,6 +160,25 @@ void main() {
         PartGroup card() => store.partGroups(includeDone: true).first;
         await settle();
 
+        /// Every screen and the windows over them, as they are now.
+        Future<void> look(String at) async {
+          for (final v in AppView.tabs) {
+            await tap('view-tab-${v.name}');
+            check('$at: ${v.name}');
+          }
+          await tap('stats-table');
+          check('$at: the table');
+          await tap('stats-summary');
+          await tap('file-menu');
+          check('$at: the menu', window: true);
+          await tap('menu-settings');
+          check('$at: the settings');
+          await tap('head-back');
+        }
+
+        // ---- opened for the first time: nothing there ----
+        await look('empty');
+
         // ---- registered ----
         await tap('view-tab-register');
         check('an empty form');
@@ -261,6 +280,7 @@ void main() {
 
         // ---- saved, another begun, the first opened again ----
         await tap('save');
+        expect(t.takeException(), isNull, reason: 'asking where to save');
         await t.enterText(find.byKey(const Key('name-input')), 'walk');
         await t.pump();
         await forReal(
@@ -289,8 +309,19 @@ void main() {
         expect(after.planSpans.length, before.planSpans.length);
         expect(after.handed, 1);
         expect(after.worked, const Duration(minutes: 90));
-        await tap('view-tab-dashboard');
-        check('opened again');
+        await look('opened again');
+
+        // ---- the last of it done: nothing left in hand ----
+        await tap('view-tab-timeline');
+        if (find.byKey(const Key('card-finish')).evaluate().isEmpty) {
+          await tapOn(
+            find.byWidgetPredicate((w) => '${w.key}'.contains("'tl-label-")),
+          );
+        }
+        await tap('card-finish');
+        expect(card().handed, 4);
+        await tap('card-close');
+        await look('all done');
 
         await t.pumpWidget(const SizedBox());
         var closed = false;
