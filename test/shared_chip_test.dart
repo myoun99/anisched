@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/store_reads.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
@@ -27,9 +28,8 @@ void main() {
     );
     final [a, b, ...] = g.tasks;
     store.linkSharedCuts([a.cutId!, b.cutId!]);
-    // The pair has no length: its chip shows none.
-    store.setCutLength(a.cutId!, null);
-    store.setCutLength(b.cutId!, null);
+    // An older document's cut with a length still shows it.
+    store.oldCutLength(g.tasks[2].cutId!, 3500);
     await t.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -50,6 +50,13 @@ void main() {
       find.descendant(of: one, matching: find.textContaining('/')),
       findsOneWidget,
       reason: 'both numbers on it',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(Key('cut-${g.tasks[2].id}')),
+        matching: find.textContaining('3+12'),
+      ),
+      findsOneWidget,
     );
     // Shared or not, a chip looks the same: no link mark, no accent edge,
     // no status dot — the number itself takes the status colour.

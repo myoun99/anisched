@@ -54,14 +54,13 @@ extension StoreFixtures on CatalogueStore {
     String episodeNumber,
     String cuts, {
     String? partLabel,
-    int? lengthMs,
   }) => batch(() {
     final numbers = parseCutNumbers(cuts).numbers;
     final ep = addEpisode(workId, episodeNumber);
     final part = partLabel == null
         ? null
         : addPart(ep, partLabel, plannedCutCount: numbers.length);
-    final added = addCuts(ep, numbers, partId: part, lengthMs: lengthMs).added;
+    final added = addCuts(ep, numbers, partId: part).added;
     return (episodeId: ep, partId: part, cutIds: added);
   });
 
@@ -78,6 +77,13 @@ extension StoreFixtures on CatalogueStore {
       ))
         addTask(stageId, cutId: r['id'] as int),
     ],
+  );
+
+  /// A length on a cut, as documents of before 2026-12 may have one: the
+  /// app shows it, and has no way to set it.
+  void oldCutLength(int cutId, int? lengthMs) => db.execute(
+    'UPDATE cuts SET length_ms = ? WHERE id = ?;',
+    [lengthMs, cutId],
   );
 
   /// One task's own waiting setting ([setWaitingMany] of one).
