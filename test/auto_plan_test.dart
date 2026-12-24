@@ -175,6 +175,59 @@ void main() {
       );
     });
 
+    test('no deadline ahead and no room now: the first days there is', () {
+      expect(
+        plan(
+          days: 2,
+          bars: [
+            [(8, 8)],
+          ],
+        ),
+        at(9, 10, 0),
+      );
+      // Over the weekend, and on whichever lane is free first.
+      expect(
+        plan(
+          days: 2,
+          bars: [
+            [(7, 20)],
+            [(7, 10)],
+          ],
+        ),
+        at(11, 14, 1),
+      );
+      // A deadline past is no deadline; no speed is a single day.
+      expect(
+        plan(
+          days: 2,
+          due: 4,
+          bars: [
+            [(7, 11)],
+          ],
+        ),
+        at(14, 15, 0),
+      );
+      expect(
+        plan(
+          bars: [
+            [(7, 7)],
+          ],
+        ),
+        at(8, 8, 0),
+      );
+      // Due today is still ahead.
+      expect(
+        plan(
+          days: 1,
+          due: 7,
+          bars: [
+            [(7, 7)],
+          ],
+        ),
+        at(7, 7, null),
+      );
+    });
+
     test('nowhere before the deadline: the overflow rows', () {
       expect(
         plan(
@@ -195,15 +248,6 @@ void main() {
           ],
         ),
         at(7, 9, null),
-      );
-      expect(
-        plan(
-          days: 2,
-          bars: [
-            [(8, 8)],
-          ],
-        ),
-        at(7, 8, null),
       );
     });
   });
