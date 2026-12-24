@@ -50,7 +50,7 @@ class TestDevice {
     );
     d.store = CatalogueStore(d.db, clock: () => d.now);
     d._changes = d.session.changes.listen(d.seen.add);
-    addTearDown(d._stop);
+    addTearDown(d.stop);
     return d;
   }
 
@@ -61,7 +61,12 @@ class TestDevice {
     await Future<void>.value();
   }
 
-  Future<void> _stop() async {
+  bool _stopped = false;
+
+  /// At the end of the test at the latest.
+  Future<void> stop() async {
+    if (_stopped) return;
+    _stopped = true;
     await _changes.cancel();
     await session.close();
     await log.detach();

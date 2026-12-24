@@ -30,8 +30,9 @@ import 'undo_history.dart';
 /// them: a job hands the thread back at every `await`, and what is typed
 /// there is as good as any other edit. So a job that puts other rows in
 /// place looks for unsaved work after its last `await`, and replaces them
-/// without another ([_bringIn], [_keepUnsavedWork]); and one still
-/// waiting when the user leaves the screen starts nothing more ([_left]).
+/// without another; [_replaceRows], the one way to do it, keeps what one
+/// overlooked. And a job still waiting when the user leaves the screen
+/// starts nothing more ([_left]).
 ///
 /// Lives below the UI: no widgets.
 class DocumentSession implements DocumentSessionBase {
@@ -174,6 +175,9 @@ class DocumentSession implements DocumentSessionBase {
   Object? _lastSaveError;
 
   int _edits = 0;
+
+  /// The [_edits] the newest snapshot of the working rows holds.
+  int? _keptEdits;
   int _mismatches = 0;
   bool _importing = false;
   int _staged = 0;
@@ -623,8 +627,9 @@ class DocumentSession implements DocumentSessionBase {
         );
       }
       final theirs = snapshots.keep(incoming.path, SnapshotReason.mergedIn);
-      final mine = await _snapshotOfAll(SnapshotReason.beforeMerge);
-      _notAnEdit(
+      var mine = await _snapshotOfAll(SnapshotReason.beforeMerge);
+      if (_unkept) mine = _snapshotNow(SnapshotReason.beforeMerge);
+      _replaceRows(
         () => rebaseOnto(_writer, remotePath: work, localPath: mine.path),
       );
       // Theirs is what this device's changes now sit on.
@@ -646,9 +651,18 @@ class DocumentSession implements DocumentSessionBase {
   Future<RecoverySnapshot> _snapshotOfAll(SnapshotReason reason) async {
     final at = _edits;
     final snapshot = await snapshots.takeOf(workingPath, reason);
-    if (_edits == at) return snapshot;
-    _delete(snapshot.path);
-    return snapshots.takeNow(workingPath, reason);
+    if (_edits != at) {
+      _delete(snapshot.path);
+      return _snapshotNow(reason);
+    }
+    _keptEdits = at;
+    return snapshot;
+  }
+
+  RecoverySnapshot _snapshotNow(SnapshotReason reason) {
+    final snapshot = snapshots.takeNow(workingPath, reason);
+    _keptEdits = _edits;
+    return snapshot;
   }
 
   /// Before writing over [ref]: when another device changed it since this
@@ -792,10 +806,20 @@ class DocumentSession implements DocumentSessionBase {
     if (_dirty) await _snapshotOfAll(SnapshotReason.beforeReplace);
   }
 
+  /// Edits that are neither in the document nor in a snapshot.
+  bool get _unkept => _dirty && _keptEdits != _edits;
+
+  /// The one way the working rows give way to others ([write]): what the
+  /// caller has not kept by now is kept here, before they do.
+  void _replaceRows(void Function() write) {
+    if (_unkept) _snapshotNow(SnapshotReason.beforeReplace);
+    _notAnEdit(write);
+  }
+
   void _replaceContent(String path) {
     _timer?.cancel();
     _timer = null;
-    _notAnEdit(() => importDocumentInto(_writer, path));
+    _replaceRows(() => importDocumentInto(_writer, path));
     _emit(DocumentChange.content);
   }
 

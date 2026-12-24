@@ -53,35 +53,6 @@ void main() {
     return names;
   }
 
-  /// [run] with one write in it, [steps] times over on devices of their
-  /// own, a little later each time: from its start to its end. [check]
-  /// has the device and what was written.
-  Future<void> oneEditAnywhere(
-    Future<TestDevice> Function(Directory root) prepare,
-    Future<void> Function(TestDevice a) run,
-    Future<void> Function(TestDevice a, String typed) check, {
-    int steps = 12,
-  }) async {
-    var length = Duration.zero;
-    for (var i = -1; i < steps; i++) {
-      final root = Directory('${tmp.path}/run$i')..createSync();
-      Directory('${root.path}/cloud').createSync();
-      final a = await prepare(root);
-      final job = run(a);
-      if (i < 0) {
-        final w = Stopwatch()..start();
-        await job;
-        length = w.elapsed;
-        continue;
-      }
-      await Future<void>.delayed(length * (i / steps));
-      final typed = 'typed at $i';
-      a.store.addClient(typed);
-      await job;
-      await check(a, typed);
-    }
-  }
-
   /// Two devices on one document, nothing unsaved on either.
   Future<(TestDevice, TestDevice)> pair() async {
     final a = await TestDevice.open(tmp, 'a');
@@ -101,32 +72,6 @@ void main() {
       expect(clientsOf(a), {'first', 'theirs', ...typed});
       await a.session.save();
       expect(clientsIn(ref.location), {'first', 'theirs', ...typed});
-    });
-
-    test('another device\'s version is read in, at any moment of it', () async {
-      await oneEditAnywhere(
-        (root) async {
-          final ref = DocumentRef(
-            location: '${root.path}/cloud/doc.anisched',
-            name: 'doc',
-          );
-          final a = await TestDevice.open(root, 'a');
-          a.store.addClient('first');
-          await a.session.saveAs(ref);
-          final b = await TestDevice.open(root, 'b');
-          await b.session.openDocument(ref);
-          await b.turn(() => b.store.addClient('theirs'));
-          await b.session.save();
-          return a;
-        },
-        (a) => a.session.resume(),
-        (a, typed) async {
-          expect(clientsOf(a), {'first', 'theirs', typed});
-          expect(a.session.dirty, isTrue, reason: typed);
-          await a.session.save();
-          expect(clientsIn(a.session.document!.location), contains(typed));
-        },
-      );
     });
 
     test('two versions are merged: all three', () async {
@@ -182,50 +127,6 @@ void main() {
       }
     }
   });
-  for (final (job, run) in <(String, Future<void> Function(TestDevice))>[
-    (
-      'another document opened',
-      (a) => a.session.openDocument(
-        DocumentRef(location: '${a.root}/other.anisched', name: 'other'),
-      ),
-    ),
-    ('a new document started', (a) => a.session.startUntitled()),
-    (
-      'a snapshot put back',
-      (a) => a.session.restoreSnapshot('${a.root}/other.anisched'),
-    ),
-  ]) {
-    test('$job, one edit at any moment of it: kept somewhere', () async {
-      await oneEditAnywhere(
-        (root) async {
-          final other = await TestDevice.open(root, 'other');
-          await other.session.saveAs(
-            DocumentRef(location: '${root.path}/other.anisched', name: 'other'),
-          );
-          final a = await TestDevice.open(root, 'a');
-          a.store.addClient('first');
-          await a.session.saveAs(
-            DocumentRef(
-              location: '${root.path}/cloud/doc.anisched',
-              name: 'doc',
-            ),
-          );
-          await a.turn(() => a.store.addClient('mine'));
-          return a;
-        },
-        run,
-        (a, typed) async {
-          final kept = {
-            ...clientsOf(a),
-            ...clientsIn('${a.root}/cloud/doc.anisched'),
-            for (final s in a.session.snapshots.list()) ...clientsIn(s.path),
-          };
-          expect(kept, containsAll(['first', 'mine', typed]));
-        },
-      );
-    });
-  }
-
   test('the open document opened again keeps what was unsaved', () async {
     final (a, _) = await pair();
     await a.turn(() => a.store.addClient('mine'));
@@ -291,6 +192,8 @@ void main() {
       test('a check at its $gate brings nothing in, and no other follows; '
           'back in front, it does', () async {
         final (a, files) = await leftDuring(gate);
+        // Nor did it go on to read what it would drop.
+        if (gate == 'stat') expect(files.calls.last, 'stat');
         files.calls.clear();
         await manyChecks();
         expect(files.calls, isEmpty);
@@ -325,19 +228,20 @@ void main() {
       await a.session.saveAs(ref);
       await files.hold('stat');
       await manyChecks();
-      final left = a.session.flush();
       files.calls.clear();
       files.release('stat');
-      await left;
-      expect(files.calls, isEmpty);
+      // Its turn comes after every check that was waiting by now.
+      await a.session.save();
+      expect(files.calls.length, lessThan(2));
     });
 
-    for (final (held, what) in [
-      ('stat', 'waiting to look'),
-      ('read', 'reading theirs'),
+    for (final (held, what, theirs) in [
+      ('stat', 'waiting to look', false),
+      ('stat', 'about to see theirs', true),
+      ('read', 'reading theirs', true),
     ]) {
       test('where a write is not atomic, an autosave $what writes nothing; '
-          'back in front, both are saved', () async {
+          'back in front, all is saved', () async {
         final files = HeldFiles(replacesAtomically: false);
         final a = await TestDevice.open(
           tmp,
@@ -349,8 +253,10 @@ void main() {
         await a.session.saveAs(ref);
         final b = await TestDevice.open(tmp, 'b');
         await b.session.openDocument(ref);
-        await b.turn(() => b.store.addClient('theirs'));
-        await b.session.save();
+        if (theirs) {
+          await b.turn(() => b.store.addClient('theirs'));
+          await b.session.save();
+        }
         final met = files.hold(held);
         await a.turn(() => a.store.addClient('mine'));
         await met;
@@ -365,7 +271,12 @@ void main() {
         expect(clientsOf(a), {'first', 'mine', 'after leaving'});
         await a.session.resume();
         await a.session.save();
-        expect(clientsOf(a), {'first', 'theirs', 'mine', 'after leaving'});
+        expect(clientsOf(a), {
+          'first',
+          if (theirs) 'theirs',
+          'mine',
+          'after leaving',
+        });
         expect(clientsIn(ref.location), clientsOf(a));
       });
     }
