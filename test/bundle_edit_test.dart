@@ -6,6 +6,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -66,11 +67,8 @@ void main() {
       find.descendant(of: line.first, matching: find.text('애니웍스')),
       findsOneWidget,
     );
-    await t.tap(find.byKey(const Key('filter-button')));
-    await t.pump();
-    await t.tap(find.text('애니웍스').last);
-    await t.pump();
-    await t.pump();
+    final made = store.clients().firstWhere((c) => c.name == '애니웍스').id;
+    await setView(t, ['filter-client-$made']);
     expect(line, findsWidgets);
   });
 

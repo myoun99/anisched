@@ -3,7 +3,6 @@ import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
-import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,7 +67,7 @@ void main() {
     });
   }
 
-  for (final view in [AppView.list, AppView.stats]) {
+  for (final view in [AppView.stats]) {
     testWidgets('${view.name}: the toolbar sits at the right end', (t) async {
       const size = Size(1280, 800);
       t.view.physicalSize = size;
@@ -101,58 +100,6 @@ void main() {
       // Its side padding is 12: the last control ends against it.
       expect(right, closeTo(size.width - 12, 0.5));
       expect(left, greaterThan(size.width / 2), reason: 'not on the left');
-    });
-  }
-
-  // Every view's tools: one toolbar row at the right, wrapped onto a
-  // second when they do not fit; the same tools on a phone as on a tablet
-  // (유저 2026-11-29: no phone layout of its own).
-  for (final view in [AppView.list, AppView.timeline, AppView.work]) {
-    testWidgets('${view.name}: the same tools at 390 and 1280, at the right', (
-      t,
-    ) async {
-      Future<Set<String>> toolsAt(Size size) async {
-        t.view.physicalSize = size;
-        t.view.devicePixelRatio = 1;
-        addTearDown(t.view.reset);
-        final store = sampleCatalogue(now);
-        await t.pumpWidget(const SizedBox());
-        await t.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light(),
-            home: AppShell(
-              initialView: view,
-              reader: SyncCatalogueReader(store),
-              store: store,
-              clock: () => now,
-            ),
-          ),
-        );
-        await t.pump();
-        await t.pump();
-        final bar = find.byKey(const Key('view-toolbar'));
-        final buttons = find.descendant(
-          of: bar,
-          matching: find.byType(ToolbarButton),
-        );
-        // Each inside the screen, the last against the right padding.
-        var right = 0.0;
-        for (final e in buttons.evaluate()) {
-          final r = t.getRect(find.byWidget(e.widget));
-          expect(r.left, greaterThanOrEqualTo(0));
-          expect(r.right, lessThanOrEqualTo(size.width));
-          if (r.right > right) right = r.right;
-        }
-        expect(right, closeTo(size.width - 12, 0.5));
-        return {
-          for (final e in buttons.evaluate()) (e.widget as ToolbarButton).label,
-        };
-      }
-
-      final phone = await toolsAt(const Size(390, 844));
-      final tablet = await toolsAt(const Size(1280, 800));
-      expect(phone, isNotEmpty);
-      expect(phone, tablet);
     });
   }
 }

@@ -266,6 +266,15 @@ String? spanLengthText(DateTime? start, DateTime? end) {
   ]);
 }
 
+/// The 「보기」 window's counts of days at once, by the round length each
+/// stands for: 「2주」 · 「1개월」 · 「3개월」 · 「1년」.
+Map<int, String> daysAtOnce() => {
+  14: unitsText([(2, S.lenWeeks)]),
+  31: unitsText([(1, S.lenMonths)]),
+  92: unitsText([(3, S.lenMonths)]),
+  365: unitsText([(1, S.lenYears)]),
+};
+
 /// A bar's whole words for a mouse resting on it: its stage, card, count,
 /// dates and length — 「원화 · 별빛 정류장 #07 · 4 cut · 11/27(금) → 12/3(목) ·
 /// 1주」. Every chart's bars say it the same way.

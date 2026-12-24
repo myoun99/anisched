@@ -82,6 +82,14 @@ enum S {
   pickSeveral('Pick several', '複数選択', '여러 개 고르기', 'Choisir plusieurs', '多选'),
   archiveBox('Archive', '保管箱', '보관함', 'Archives', '归档箱'),
   shapeBars('Bars', 'バー', '막대', 'Barres', '条形'),
+  // The 「보기」 window's groups.
+  view('View', '表示', '보기', 'Affichage', '显示'),
+  viewShape('Shape', '形', '모양', 'Forme', '样式'),
+  daysShown('Days at once', '一画面に', '한 화면에', 'Jours visibles', '一屏显示'),
+  dateLayout('Dates', '日付の並べ方', '날짜 펼치기', 'Dates', '日期排列'),
+  order('Order', '並び順', '순서', 'Ordre', '顺序'),
+  zoomIn('Zoom in', '拡大', '확대', 'Agrandir', '放大'),
+  zoomOut('Zoom out', '縮小', '축소', 'Réduire', '缩小'),
   timer('Timer', 'タイマー', '타이머', 'Minuteur', '计时器'),
   timerStart('Start', '開始', '시작', 'Démarrer', '开始'),
   timerPause('Pause', '一時停止', '멈추기', 'Pause', '暂停'),
@@ -163,7 +171,7 @@ enum S {
   ),
 
   // Top bar and list.
-  sortByDue('By deadline', '締切順', '마감 순 정렬', 'Par échéance', '按截止排序'),
+  sortByDue('By deadline', '締切が近い順', '마감 빠른 순', 'Par échéance', '按截止排序'),
   clear('Clear', '解除', '해제', 'Effacer', '取消'),
 
   // Filter.
@@ -172,15 +180,12 @@ enum S {
   fWithin3('Within 3 days', '3日以内', '3일 안', 'Sous 3 jours', '3天内'),
   fWithin14('Within 2 weeks', '2週間以内', '2주 안', 'Sous 2 semaines', '2周内'),
   fLater('Later', 'それ以降', '그 뒤', 'Plus tard', '之后'),
-  fWithDone('With done', '完了含む', '완료 포함', 'Avec terminés', '含已完成'),
-  fPeriod('Period', '期間', '기간', 'Période', '期间'),
   client('Client', '会社', '회사', 'Client', '公司'),
-  allClients('All clients', 'すべての会社', '모든 회사', 'Tous les clients', '所有公司'),
   title('Title', '作品', '작품', 'Titre', '作品'),
-  allTitles('All titles', 'すべての作品', '모든 작품', 'Tous les titres', '所有作品'),
-  showDone('Show done', '完了も表示', '완료한 것도 보기', 'Afficher terminés', '显示已完成'),
-  doneShown('Done shown', '完了表示', '완료 보임', 'Terminés visibles', '显示已完成'),
-  doneHidden('Done hidden', '完了非表示', '완료 숨김', 'Terminés masqués', '隐藏已完成'),
+  alsoShow('Also show', '一緒に表示', '함께 보기', 'Montrer aussi', '同时显示'),
+  alsoDone('Done', '完了したもの', '완료한 것도', 'Terminés', '已完成'),
+  alsoDropped('Pulled', '引き上げたもの', '빠진 것도', 'Retirés', '已收回'),
+  alsoArchived('Archived', '保管したもの', '보관한 것도', 'Archivés', '已归档'),
 
   // File menu.
   fileNew('New', '新規', '새로', 'Nouveau', '新建'),
@@ -188,6 +193,8 @@ enum S {
   fileSave('Save', '保存', '저장', 'Enregistrer', '保存'),
   recentFiles('Recent files', '最近のファイル', '최근 파일', 'Fichiers récents', '最近的文件'),
   fileSaveAs('Save as', '名前を付けて保存', '다른 이름으로 저장', 'Enregistrer sous', '另存为'),
+  // The same, on the menu's button.
+  saveAsShort('Save as', '別名保存', '다른 이름', 'Autre nom', '另存为'),
   fileExport(
     'Export to file',
     'ファイルに書き出す',
@@ -311,7 +318,23 @@ enum S {
   troubleRetry('Try again', '再試行', '다시 시도', 'Réessayer', '重试'),
 
   // Work lanes.
+  lanes('Lanes', 'ライン', '라인', 'Lignes', '通道'),
   autoPlace('Auto', '自動配置', '자동 배치', 'Auto', '自动排列'),
+  unplannedN(
+    'Not planned yet · {n}',
+    'まだ予定にない作業 {n}',
+    '아직 예정에 없는 작업 {n}',
+    'À planifier · {n}',
+    '尚未计划 {n}',
+  ),
+  placedOn('Put on {d}', '{d} に置きました', '{d}에 놓음', 'Placé : {d}', '已放到 {d}'),
+  placedOver(
+    'No free days: put under Over',
+    '空きがないので「あふれ」に置きました',
+    '빈 날이 없어 넘침에 놓음',
+    'Aucun jour libre : mis en excès',
+    '没有空档，已放入溢出',
+  ),
   overflow('Over', 'あふれ', '넘침', 'Excès', '溢出'),
   addLane('Add a lane', 'ラインを追加', '라인 추가', 'Ajouter une ligne', '添加通道'),
   deleteLane('Delete lane', 'ラインを削除', '라인 삭제', 'Supprimer la ligne', '删除通道'),
@@ -358,9 +381,9 @@ enum S {
     '每周休息日',
   ),
   daysOff('Days off', '休み', '쉬는 날', 'Congés', '休息日'),
-  viewYears('By year', '年ごと', '연 보기', 'Par année', '按年'),
-  viewMonths('By month', '月ごと', '달 보기', 'Par mois', '按月'),
-  viewRunning('Running days', '日の流れ', '날 흐름 보기', 'Jours en continu', '连续日期'),
+  viewYears('By year', '年ごと', '해마다', 'Par année', '按年'),
+  viewMonths('By month', '月ごと', '달마다', 'Par mois', '按月'),
+  viewRunning('In one line', '続けて', '이어서', 'En continu', '连续'),
   holidays('Holidays', '祝日', '공휴일', 'Jours fériés', '节假日'),
   showHolidays(
     'Show holidays',
@@ -536,7 +559,6 @@ enum S {
   rulerMonth('Month', '月', '월', 'Mois', '月'),
   rulerWeekday('Weekday', '曜日', '요일', 'Jour', '星期'),
   more('More', 'その他', '더 보기', 'Plus', '更多'),
-  cardTray('Cards', 'カード', '카드', 'Cartes', '卡片'),
   addSpan('Add a stretch', '期間を追加', '구간 추가', 'Ajouter une période', '添加时段'),
   numberClashes(
     '{n} numbers clash',
@@ -645,14 +667,6 @@ enum S {
     '此期间无数据',
   ),
 
-  zoomDrag(
-    'Drag sideways to zoom',
-    '左右にドラッグでズーム',
-    '좌우로 끌어 확대·축소',
-    'Glisser pour zoomer',
-    '左右拖动缩放',
-  ),
-
   editTime('Recorded time', '記録時間', '기록한 시간', 'Temps relevé', '记录时间'),
   timeOverlap(
     'Overlaps another stretch',
@@ -722,13 +736,6 @@ enum S {
   // Taken off the user (work moved to someone else, 引き上げ).
   dropped('Pulled', '引き上げ', '빠짐', 'Retiré', '收回'),
   undoDrop('Undo', '元に戻す', '되돌리기', 'Annuler', '撤销'),
-  showDropped(
-    'Show pulled',
-    '引き上げも表示',
-    '빠진 것도 보기',
-    'Afficher retirés',
-    '显示已收回',
-  ),
 
   // Editing a picked bundle (work, episode, part) and adding cuts to it.
   edit('Edit', '編集', '편집', 'Modifier', '编辑'),
@@ -764,13 +771,6 @@ enum S {
   // Put away (보관) and deleted for good (완전 삭제).
   archive('Archive', 'アーカイブ', '보관', 'Archiver', '归档'),
   unarchive('Unarchive', 'アーカイブ解除', '되돌리기', 'Désarchiver', '取消归档'),
-  showArchived(
-    'Show archived',
-    'アーカイブも表示',
-    '보관한 것 보기',
-    'Afficher archivés',
-    '显示已归档',
-  ),
   deleteForever('Delete', '完全に削除', '완전 삭제', 'Supprimer', '彻底删除'),
   deleteAsk(
     'Delete for good?',

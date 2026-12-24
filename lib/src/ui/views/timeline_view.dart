@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../controllers/unit_bundles.dart';
 import '../../core/size_class.dart';
 import '../../models/lanes.dart';
-import '../../services/device_settings.dart';
 import '../../models/progress.dart';
 import '../due_button.dart';
 import '../hold.dart';
@@ -34,7 +33,6 @@ class TimelineView extends StatefulWidget {
     this.days = const ChartDays(),
     this.onSchedule,
     this.selection,
-    this.toolbar,
     this.onReorder,
     this.onDue,
     this.details,
@@ -71,10 +69,6 @@ class TimelineView extends StatefulWidget {
 
   /// Turns on the rows' drag grips; gets the shown keys in their new order.
   final ValueChanged<List<String>>? onReorder;
-
-  /// Controls before the pager (the shell's sort and filter buttons);
-  /// null shows the row count.
-  final List<Widget>? toolbar;
 
   /// Units in display order.
   final List<PartGroup> parts;
@@ -148,9 +142,6 @@ class _TimelineViewState extends State<TimelineView>
 
   @override
   Widget build(BuildContext context) => ChartFrame(
-    tab: RulerTab.timeline,
-    // The shell's: sort, filter.
-    tools: [...?widget.toolbar],
     now: widget.now,
     size: widget.layout.size,
     labelWidth: _labelWidth,

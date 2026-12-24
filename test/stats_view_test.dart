@@ -6,6 +6,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -115,11 +116,7 @@ void main() {
   testWidgets('the shared filter narrows the statistics', (t) async {
     final reader = await pumpStats(t, const Size(1440, 900));
     final work = reader.store.partGroups().first;
-    await t.tap(find.byKey(const Key('filter-button')));
-    await t.pump();
-    await t.tap(find.text(work.workTitle).last);
-    await t.pump();
-    await t.pump();
+    await setView(t, ['filter-work-${work.workId}']);
     expect(reader.askedWorks.last, work.workId);
   });
 }

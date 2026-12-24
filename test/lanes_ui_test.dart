@@ -10,7 +10,7 @@ final now = DateTime(2026, 11, 27, 14);
 
 void main() {
   // The lane rules themselves (pins move, the last stays): lanes_test.
-  testWidgets('the work header adds a lane; a tap on its name edits it', (
+  testWidgets('the line under the lanes adds one; a tap on its name edits it', (
     t,
   ) async {
     t.view.physicalSize = const Size(1280, 800);

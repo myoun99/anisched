@@ -201,18 +201,16 @@ void main() {
     });
     await g.up();
     await t.pump();
-    // A tray card carried over a lane: only the preview layer should
+    // A card of the strip carried over a lane: only the preview layer should
     // redraw as it moves (round 3).
-    await t.tap(find.byKey(const Key('tray-toggle')));
-    await t.pump();
-    final chip = byPrefix('tray-chip-').first;
-    final lane = t.getRect(find.byKey(const Key('tray-lane-0')));
+    final chip = byPrefix('unplanned-part:').first;
+    final lane = t.getRect(find.byKey(const Key('drop-lane-0')));
     final carry = await t.startGesture(t.getCenter(chip));
-    await carry.moveBy(const Offset(0, 30));
+    await carry.moveBy(const Offset(0, -30));
     await t.pump();
     await carry.moveTo(Offset(lane.left + 200, lane.center.dy));
     await t.pump();
-    await measure(t, 'work: tray card over a lane (per move)', 20, (i) async {
+    await measure(t, 'work: strip card over a lane (per move)', 20, (i) async {
       await carry.moveBy(const Offset(6, 0));
       await t.pump();
     });

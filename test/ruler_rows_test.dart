@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:anisched/src/services/catalogue_reader.dart';
-import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
@@ -21,9 +20,7 @@ Future<void> pumpTimeline(WidgetTester t) async {
   chartView.value = const ChartView();
   addTearDown(() {
     chartPeriod.value = ChartPeriod.running;
-    for (final r in rulerRows.values) {
-      r.value = defaultRulerRows;
-    }
+    rulerRows.value = defaultRulerRows;
   });
   final store = sampleCatalogue(now);
   await t.pumpWidget(
@@ -99,18 +96,8 @@ void main() {
     expect(days.height, lessThan(all.height));
   });
 
-  testWidgets('a switch in the tab\'s ruler menu hides that row', (t) async {
-    await pumpTimeline(t);
-    double height() => t.getSize(find.byType(ChartHeader).first).height;
-    final before = height();
-    await t.tap(find.byKey(const Key('ruler-rows')));
-    await t.pump();
-    await t.tap(find.byKey(const Key('ruler-row-weekday')));
-    await t.pump();
-    expect(rulerRows[RulerTab.timeline]!.value.weekday, isFalse);
-    expect(rulerRows[RulerTab.work]!.value.weekday, isTrue, reason: 'per tab');
-    await t.pump();
-    expect(height(), before - ChartHeader.weekdayRow);
+  test('no year row until asked for: the head names the year', () {
+    expect(defaultRulerRows, (year: false, month: true, weekday: true));
   });
 
   testWidgets('each month band names its month over its row names', (t) async {

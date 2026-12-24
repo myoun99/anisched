@@ -15,16 +15,14 @@ import '../services/catalogue_store.dart';
 import '../services/device_settings.dart';
 import '../services/document_session.dart';
 import '../services/work_timer.dart';
-import 'client_chip.dart';
 import 'document_menu.dart';
 import 'empty_start.dart';
-import 'filter.dart';
 import 'other_devices.dart';
 import 'due_button.dart';
 import 'selection_bar.dart';
 import 'theme.dart';
 import 'undo.dart';
-import 'widgets.dart';
+import 'view_window.dart';
 import 'views/chart.dart';
 import 'views/dashboard_view.dart';
 import 'views/register_view.dart';
@@ -33,6 +31,7 @@ import 'views/sheet_view.dart';
 import 'views/stats_view.dart';
 import 'views/work_time_card.dart';
 import 'views/timeline_view.dart';
+import 'views/unplanned_strip.dart';
 import 'views/work_view.dart';
 import 'text/strings.dart';
 import 'notice.dart';
@@ -73,6 +72,14 @@ enum AppView {
 
   /// A chart of days: the head names its month and goes to today.
   bool get isChart => this == timeline || this == work;
+
+  /// What of it the 「보기」 window changes; null: nothing.
+  Viewed? get viewed => switch (this) {
+    timeline || list => Viewed.schedule,
+    work => Viewed.work,
+    stats => Viewed.stats,
+    dashboard || register || settings => null,
+  };
 }
 
 /// The app: [AppFrame] with the screens in it, its head and tabs, the
@@ -148,7 +155,7 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     _data.addListener(_changed);
     _cut.addListener(_changed);
-    _data.opened[RulerTab.work]!.addListener(_changed);
+    _data.opened.addListener(_changed);
     _doc = widget.session?.changes.listen(_onDocument);
     widget.remote?.addListener(_onRemote);
     unawaited(_data.load());
@@ -221,41 +228,6 @@ class _AppShellState extends State<AppShell> {
       ShortcutAction.fileSaveAs: () => run(menu.saveAs),
     };
   }
-
-  /// The shared filter: the list, both charts and the statistics.
-  Widget _filterButton() => FilterButton(
-    filter: _data.filter,
-    onChanged: (f) => _data.filter = f,
-    clients: _clientTags,
-    works: {
-      for (final w in _data.works.entries)
-        if (_data.groups.any((g) => g.workId == w.key)) w.key: w.value.title,
-    },
-  );
-
-  /// The schedule's tools, in both its shapes: the other shape first.
-  List<Widget> _toolbar() => [
-    ToolbarButton(
-      key: const Key('schedule-shape'),
-      label: _view == AppView.list ? S.shapeBars.t : S.viewList.t,
-      icon: _view == AppView.list ? AppView.timeline.icon : AppView.list.icon,
-      selected: false,
-      onTap: () =>
-          _select(_view == AppView.list ? AppView.timeline : AppView.list),
-    ),
-    ToolbarButton(
-      key: const Key('sort-by-due'),
-      label: S.sortByDue.t,
-      icon: Icons.sort,
-      selected: false,
-      onTap: _do.when(_do.sortByDue),
-    ),
-    _filterButton(),
-  ];
-
-  Map<int, ClientTag> get _clientTags => {
-    for (final e in _data.clients.entries) e.key: clientTag(e.value),
-  };
 
   /// The schedule tab's shape, bars or the list, as last left.
   late AppView _schedule = _view == AppView.list
@@ -369,7 +341,25 @@ class _AppShellState extends State<AppShell> {
             refresh: _data.refresh,
           ),
         if (_file case final f?) SaveButton(menu: f, remote: widget.remote),
-        if (_view.isChart) const TodayButton(),
+        if (_view.isChart) TodayButton(now: widget.clock()),
+        if (_view.viewed case final of?)
+          HeadButton(
+            key: const Key('view-button'),
+            icon: Icons.tune,
+            word: S.view.t,
+            onTap: () => unawaited(
+              showViewWindow(
+                context,
+                of: of,
+                data: _data,
+                act: _do,
+                size: layout.size,
+                asList: () => _view == AppView.list,
+                onShape: (list) =>
+                    _select(list ? AppView.list : AppView.timeline),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -377,7 +367,7 @@ class _AppShellState extends State<AppShell> {
   /// The card opened on the work chart, in the frame's place for it.
   Widget? _card(DateTime now, {required bool beside}) {
     if (_view != AppView.work) return null;
-    final open = _data.opened[RulerTab.work]!;
+    final open = _data.opened;
     final g = _data.visible(now).where((g) => g.key == open.value).firstOrNull;
     if (g == null) return null;
     return CardPanel(
@@ -403,6 +393,38 @@ class _AppShellState extends State<AppShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal.value = g.key);
   }
 
+  /// [v] with the filters on over it and, on the work chart, the units
+  /// not planned yet under it; the pill floats between.
+  Widget _screen(AppView v, ScreenLayout layout, DateTime now) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (v.viewed case final of?) FilterChips(of: of, data: _data, act: _do),
+      Expanded(child: PillArea(child: _viewFor(v, layout))),
+      if (v == AppView.work)
+        UnplannedStrip(
+          groups: unplanned(_data.visible(now)),
+          now: now,
+          lying: layout.landscape,
+          onPlace: _do.when((g) => _place(g, layout)),
+          onUnfold: _data.opened.value == null || layout.landscape
+              ? null
+              : _data.opened.close,
+        ),
+    ],
+  );
+
+  /// A card of the strip pressed: planned, and brought into sight.
+  void _place(PartGroup g, ScreenLayout layout) {
+    final p = _do.placeByDue(g);
+    if (p == null) return;
+    chartView.value = chartView.value.bringing(
+      p.start,
+      p.end,
+      now: widget.clock(),
+      size: layout.size,
+    );
+  }
+
   Widget _viewFor(AppView v, ScreenLayout layout) {
     const plans = {
       AppView.dashboard,
@@ -419,7 +441,6 @@ class _AppShellState extends State<AppShell> {
     }
     final now = widget.clock();
     final shown = _data.visible(now);
-    final toolbar = _toolbar();
     final wiring = _wiring();
     return switch (v) {
       AppView.dashboard => DashboardView(
@@ -439,16 +460,13 @@ class _AppShellState extends State<AppShell> {
         parts: shown,
         now: now,
         layout: layout,
-        showDone: _data.filter.showDone,
         wiring: wiring,
-        toolbar: toolbar,
         onReorder: _do.when(_do.reorder),
         reveal: _reveal,
       ),
       AppView.timeline => TimelineView(
-        open: _data.opened[RulerTab.timeline],
+        open: _data.opened,
         parts: shown,
-        toolbar: toolbar,
         onReorder: _do.when(_do.reorder),
         onDue: _do.when(_do.setDue),
         now: now,
@@ -464,19 +482,17 @@ class _AppShellState extends State<AppShell> {
         onRulerPress: _do.when(_do.newRulerEvent),
       ),
       AppView.work => WorkView(
-        open: _data.opened[RulerTab.work],
+        open: _data.opened,
         lanes: _data.lanes,
         wiring: wiring,
         // The same filter as the list's and the schedule chart's.
         parts: {for (final g in shown) g.key: g},
-        toolbar: [_filterButton()],
         now: now,
         layout: layout,
         days: _data.days,
         onRulerPress: _do.when(_do.newRulerEvent),
         onRulerEvent: _do.when(_do.editEvent),
         onPin: _do.when(_do.pinLane),
-        onClearPins: _do.when(_do.clearPins),
         onPlan: _do.when(_do.plan),
         onDropCard: _do.when(
           (g, lane, a, b) => _do.addSpan(g, a, b, lane: lane),
@@ -510,8 +526,7 @@ class _AppShellState extends State<AppShell> {
         refresh: _data.refresh,
         clientId: _data.filter.clientId,
         workId: _data.filter.workId,
-        clients: _clientTags,
-        filter: _filterButton(),
+        clients: _do.clientTags,
       ),
       AppView.settings => SettingsView(
         toDaysOff: _toDaysOff,
@@ -624,7 +639,7 @@ class _AppShellState extends State<AppShell> {
                             builder: () => v == AppView.register
                                 // Its foot stands under the pill.
                                 ? _viewFor(v, layout)
-                                : PillArea(child: _viewFor(v, layout)),
+                                : _screen(v, layout, now),
                           ),
                         ),
                       ),

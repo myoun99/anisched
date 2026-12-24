@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/size_class.dart';
-import '../../services/device_settings.dart';
+import '../../controllers/unit_actions.dart';
 import '../../models/lanes.dart';
 import '../../models/progress.dart';
 import '../format.dart';
@@ -10,7 +10,7 @@ import '../theme.dart';
 import '../instant.dart';
 import '../widgets.dart';
 import '../text/strings.dart';
-import 'card_tray.dart';
+import 'unplanned_strip.dart';
 import 'chart.dart';
 import '../palette.dart';
 import '../fit_text.dart';
@@ -30,7 +30,6 @@ class WorkView extends StatefulWidget {
     required this.layout,
     this.days = const ChartDays(),
     this.onPin,
-    this.onClearPins,
     this.onPlan,
     this.onDropCard,
     this.onSpan,
@@ -40,16 +39,11 @@ class WorkView extends StatefulWidget {
     this.wiring,
     this.onRulerPress,
     this.onRulerEvent,
-    this.toolbar,
     this.open,
   });
 
   /// The card whose bar was tapped open; null: the view keeps its own.
   final OpenCard? open;
-
-  /// The shell's tools for this chart (the shared filter), after the
-  /// tray's button.
-  final List<Widget>? toolbar;
 
   /// What a tapped bar's opened work acts through (the shell's); null
   /// keeps bars closed.
@@ -58,7 +52,7 @@ class WorkView extends StatefulWidget {
   /// The user's lane names (null = the number).
   final List<String?> laneNames;
 
-  /// Adds a lane at the bottom (the header's +).
+  /// Adds a lane at the bottom (the 「＋ 라인」 under the last).
   final VoidCallback? onAddLane;
 
   /// A lane's edit window answered: a new name (blank = number), or
@@ -78,13 +72,12 @@ class WorkView extends StatefulWidget {
   final ChartDays days;
 
   final void Function(String groupKey, int lane)? onPin;
-  final VoidCallback? onClearPins;
 
   /// Saves a dragged work start and end (local days).
   final void Function(PartGroup group, DateTime start, DateTime end)? onPlan;
 
-  /// A tray card dropped on [lane]'s day: a stretch of work for it there,
-  /// [start] to [end]; null leaves the tray out.
+  /// A card of the strip under the chart ([UnplannedStrip]) dropped on
+  /// [lane]'s day: a stretch of work for it there, [start] to [end].
   final void Function(PartGroup group, int lane, DateTime start, DateTime end)?
   onDropCard;
 
@@ -105,9 +98,6 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
   @override
   OpenCard? get given => widget.open;
 
-  /// The card tray shows (its tool toggles it).
-  bool _tray = false;
-
   double get _labelWidth => switch (widget.layout.size) {
     SizeClass.wide => 100,
     SizeClass.medium => 90,
@@ -121,14 +111,10 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
         ? 0
         : (lanes.usedLanes > lanes.lanes ? lanes.usedLanes : lanes.lanes);
     return ChartFrame(
-      tab: RulerTab.work,
-      tools: _tools(lanes),
       now: widget.now,
       size: widget.layout.size,
       labelWidth: _labelWidth,
       ends: () => [for (final s in lanes?.spans ?? const <Span>[]) s.end],
-      // The card tray opens right under the tools.
-      under: _trayShown ? _trayBar() : null,
       around: _closing,
       board: lanes == null
           ? null
@@ -138,13 +124,6 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
             ]),
     );
   }
-
-  bool get _trayShown => _tray && widget.onDropCard != null;
-
-  Widget _trayBar() => CardTray(
-    groups: widget.parts.values.toList(),
-    clientOf: widget.wiring?.clientOf,
-  );
 
   /// The day of [window] under [global] on a lane row [box] (its first
   /// [_labelWidth] the lane's name), the view's part day [slide] in.
@@ -160,14 +139,14 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
     return window.dayAt((x / dw + slide).floor());
   }
 
-  /// Lane [lane]'s row as a drop place for tray cards: where the card
+  /// Lane [lane]'s row as a drop place for the strip's cards: where one
   /// would land shows on the board's preview layer while it hovers.
-  Widget _trayTarget(int lane, ChartPlace place, Widget child) {
+  Widget _stripTarget(int lane, ChartPlace place, Widget child) {
     final drop = widget.onDropCard;
     if (drop == null) return child;
     (DateTime, DateTime) span(PartGroup g, DateTime start) {
       final pace = widget.wiring?.paces[g.stageName]?.overall.perDay;
-      final days = dropDays(g, pace);
+      final days = planDays(g, pace);
       return (start, start.add(Duration(days: days - 1)));
     }
 
@@ -175,7 +154,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       builder: (context) {
         final window = place.window;
         double slide() => place.slide?.value ?? 0;
-        void show(DragTargetDetails<TrayCard> d) {
+        void show(DragTargetDetails<UnplannedCard> d) {
           final preview = ChartBoard.previewOf(context);
           final box = context.findRenderObject() as RenderBox?;
           if (preview == null || box == null) return;
@@ -197,8 +176,8 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
         }
 
         void clear() => ChartBoard.previewOf(context)?.value = null;
-        return DragTarget<TrayCard>(
-          key: Key('tray-lane-$lane'),
+        return DragTarget<UnplannedCard>(
+          key: Key('drop-lane-$lane'),
           onMove: show,
           onLeave: (_) => clear(),
           onAcceptWithDetails: (d) {
@@ -237,6 +216,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       shrinkWrap: place.banded,
       ruler: place.ruler,
       corner: place.corner,
+      foot: place.banded || widget.onAddLane == null ? null : _addLane(),
       label: (context, i) => _laneLabel(context, lanes, rows[i]),
       // Bars never share days in a lane: one that would goes to the
       // overflow rows ([layoutLanes]).
@@ -249,7 +229,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       ],
       rowTint: (i) =>
           rows[i] >= lanes.lanes ? red.withValues(alpha: 0.06) : null,
-      rowWrap: (i, child) => _trayTarget(
+      rowWrap: (i, child) => _stripTarget(
         rows[i],
         place,
         DragTarget<String>(
@@ -295,38 +275,34 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
           child: board,
         );
 
-  /// The chart's own tools: the tray, the shell's (the filter), a new
-  /// lane, the lanes' auto placing (while some are pinned).
-  List<Widget> _tools(LaneLayout? lanes) => [
-    if (widget.onDropCard != null)
-      // The tray's button first, with its word (the user could not find
-      // it as a bare icon, 2026-11-29); filled while the tray is open.
-      ToolbarButton(
-        key: const Key('tray-toggle'),
-        label: S.cardTray.t,
-        icon: Icons.inventory_2_outlined,
-        showLabel: true,
-        selected: _tray,
-        onTap: () => setState(() => _tray = !_tray),
-      ),
-    ...?widget.toolbar,
-    if (widget.onAddLane case final add?)
-      ToolbarButton(
+  /// 「＋ 라인」, a row of its own under the lanes.
+  Widget _addLane() => Align(
+    alignment: Alignment.centerLeft,
+    child: Ink(
+      color: AppColors.of(context).panel,
+      child: InkWell(
         key: const Key('lane-add'),
-        label: S.addLane.t,
-        icon: Icons.add,
-        selected: false,
-        onTap: add,
+        onTap: widget.onAddLane,
+        child: SizedBox(
+          height: ChartBoard.rowExtent,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                Icon(Icons.add, size: 18, color: AppColors.of(context).muted),
+                Text(
+                  S.addLane.t,
+                  style: TextStyle(color: AppColors.of(context).muted),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-    if (lanes != null && lanes.pinned.isNotEmpty)
-      ToolbarButton(
-        key: const Key('lanes-auto'),
-        label: S.autoPlace.t,
-        icon: Icons.auto_fix_high,
-        selected: false,
-        onTap: widget.onClearPins,
-      ),
-  ];
+    ),
+  );
 
   String _laneName(int r) =>
       widget.laneNames.elementAtOrNull(r) ?? S.laneN.f({'n': r + 1});

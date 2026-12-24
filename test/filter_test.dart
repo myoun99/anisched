@@ -8,6 +8,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 import 'support/store_reads.dart';
 
@@ -89,9 +90,7 @@ void main() {
     expect(store.hasGroupOrder, isTrue);
     expect(store.partGroups().first.key, isNot(first));
 
-    await t.tap(find.byKey(const Key('sort-by-due')));
-    await t.pump();
-    await t.pump();
+    await setView(t, ['sort-by-due']);
     expect(store.hasGroupOrder, isFalse);
     expect(store.partGroups().first.key, first);
   });
