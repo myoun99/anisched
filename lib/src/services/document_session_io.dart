@@ -26,7 +26,15 @@ import 'undo_history.dart';
 /// Untitled = no document bound: the working database is the only copy
 /// until [saveAs].
 ///
-/// Jobs run one at a time in call order. Lives below the UI: no widgets.
+/// Jobs run one at a time in call order — but the user does not wait for
+/// them: a job hands the thread back at every `await`, and what is typed
+/// there is as good as any other edit. So a job that puts other rows in
+/// place looks for unsaved work after its last `await`, and replaces them
+/// without another; [_replaceRows], the one way to do it, keeps what one
+/// overlooked. And a job still waiting when the user leaves the screen
+/// starts nothing more ([_left]).
+///
+/// Lives below the UI: no widgets.
 class DocumentSession implements DocumentSessionBase {
   DocumentSession._(
     this._writer,
@@ -139,9 +147,22 @@ class DocumentSession implements DocumentSessionBase {
     _watch?.cancel();
     _watch = null;
     final every = watchEvery;
-    if (every == null || _ref == null) return;
-    _watch = Timer.periodic(every, (_) => unawaited(resume()));
+    if (every == null || _ref == null || _left) return;
+    _watch = Timer.periodic(every, (_) {
+      // One at a time: a slow place must not line them up.
+      if (_checking) return;
+      _checking = true;
+      unawaited(_serial(_check).whenComplete(() => _checking = false));
+    });
   }
+
+  /// A check of [_watch]'s is waiting or running.
+  bool _checking = false;
+
+  /// The app is off the screen ([flush]) or the session closed: until
+  /// [resume], nothing begins by itself — no check, no reading in, and
+  /// where a document is not replaced at once, no autosave.
+  bool _left = false;
 
   /// The change log keeps what the bound document lacks; untitled, only
   /// what undo needs.
@@ -154,6 +175,9 @@ class DocumentSession implements DocumentSessionBase {
   Object? _lastSaveError;
 
   int _edits = 0;
+
+  /// The [_edits] the newest snapshot of the working rows holds.
+  int? _keptEdits;
   int _mismatches = 0;
   bool _importing = false;
   int _staged = 0;
@@ -219,13 +243,19 @@ class DocumentSession implements DocumentSessionBase {
     }
   }
 
+  /// Whether an autosave may write now: always where the document is
+  /// replaced at once; elsewhere only in front ([flush]).
+  bool get _mayAutosave => !_closed && (!_left || _files.replacesAtomically);
+
+  bool _closed = false;
+
   void _scheduleAutosave() {
-    if (_ref == null) return;
+    if (_ref == null || !_mayAutosave) return;
     _timer?.cancel();
     _timer = Timer(autosaveDelay, () {
       _timer = null;
       unawaited(
-        save().catchError((Object e) {
+        _save(unless: () => !_mayAutosave).catchError((Object e) {
           _lastSaveError = e;
           _emit(DocumentChange.state);
         }),
@@ -241,6 +271,7 @@ class DocumentSession implements DocumentSessionBase {
   /// started.
   @override
   Future<void> flush() {
+    _left = true;
     _timer?.cancel();
     _timer = null;
     _watch?.cancel();
@@ -257,15 +288,20 @@ class DocumentSession implements DocumentSessionBase {
   /// Writes the working database to the bound document when dirty.
   /// No-op while untitled ([saveAs] picks the place).
   @override
-  Future<void> save({bool force = false}) => _serial(() async {
-    // Now, not after the autosave delay: the pending autosave has nothing
-    // left to do.
-    _timer?.cancel();
-    _timer = null;
-    final ref = _ref;
-    if (ref == null || !(_dirty || force)) return;
-    await _writeInPlace(ref);
-  });
+  Future<void> save({bool force = false}) => _save(force: force);
+
+  /// [save], but for one that waited until [unless] says it is too late.
+  Future<void> _save({bool force = false, bool Function()? unless}) =>
+      _serial(() async {
+        if (unless?.call() ?? false) return;
+        // Now, not after the autosave delay: the pending autosave has nothing
+        // left to do.
+        _timer?.cancel();
+        _timer = null;
+        final ref = _ref;
+        if (ref == null || !(_dirty || force)) return;
+        await _writeInPlace(ref, unless: unless);
+      });
 
   /// Writes to [ref] (a place the user just picked) and binds to it.
   /// "Save" of an untitled document is this too.
@@ -294,6 +330,8 @@ class DocumentSession implements DocumentSessionBase {
         _recents = touchRecent(_recents, ref, _clock());
         _persist();
         _emit(DocumentChange.state);
+        // Edited while the place was picked, with nowhere to save to yet.
+        if (_dirty) _scheduleAutosave();
         return true;
       });
 
@@ -373,10 +411,17 @@ class DocumentSession implements DocumentSessionBase {
   /// Writes to the bound [ref] in place — after another device's newer
   /// version, if there is one, came in under this device's changes
   /// ([_takeTheirs]): a write never overwrites what it has not seen.
-  Future<void> _writeInPlace(DocumentRef ref) async {
-    if (await _takeTheirs(ref) is RemoteReloaded) return; // nothing of ours
+  /// Nothing is written once [unless] says so.
+  Future<void> _writeInPlace(DocumentRef ref, {bool Function()? unless}) async {
+    switch (await _takeTheirs(ref, unless: unless)) {
+      case RemoteReloaded(): // nothing of ours
+      case RemoteSame(): // [unless]: theirs is there, not taken
+        return;
+      case _:
+    }
     await _writeTo(
       (staged, _) async {
+        if (unless?.call() ?? false) return null;
         await _files.replaceFrom(staged, ref);
         return ref;
       },
@@ -411,6 +456,7 @@ class DocumentSession implements DocumentSessionBase {
         _delete(seen.path);
       }
     }
+    if (_left) return false;
     await _files.replaceFrom(pin.path, ref);
     final after = await _files.stat(ref);
     _lastWritten.note(ref.location, (
@@ -461,7 +507,16 @@ class DocumentSession implements DocumentSessionBase {
     }
     try {
       await prepareImport(incoming.path);
+      final known = _fingerprint;
       await _keepUnsavedWork();
+      if (_ref?.location == reopened.location &&
+          !_dirty &&
+          !identical(known, _fingerprint)) {
+        // The open document again, and its unsaved work was just saved to
+        // it: [incoming] is from before that.
+        _bindClean(reopened, _fingerprint!);
+        return;
+      }
       _replaceContent(incoming.path);
     } finally {
       _delete(incoming.path);
@@ -473,10 +528,20 @@ class DocumentSession implements DocumentSessionBase {
   /// launch) and reloads it when another device changed it and nothing
   /// local is unsaved.
   @override
-  Future<RemoteCheck> resume() => _serial(() async {
+  Future<RemoteCheck> resume() {
+    // Now, not when its turn comes: by then the app may have left again.
+    _left = _closed;
+    if (_watch == null) _watchRemote();
+    return _serial(_check);
+  }
+
+  /// [resume]'s check, and [_watch]'s. Once the app has left the screen it
+  /// stops where it is, the rows untouched, and answers as if nothing had
+  /// changed: the next [resume] looks again.
+  Future<RemoteCheck> _check() async {
     final ref = _ref;
     if (ref == null) return const RemoteUnbound();
-    if (_watch == null) _watchRemote(); // back in front
+    if (_left) return const RemoteSame();
     final DocumentStat? stat;
     try {
       stat = await _files.stat(ref);
@@ -493,6 +558,7 @@ class DocumentSession implements DocumentSessionBase {
     } on Object catch (e) {
       return RemoteUnreachable(e);
     }
+    if (_left) return const RemoteSame();
     // Back on screen with work not yet written (flush did not write).
     if (_dirty) _scheduleAutosave();
     final known = _fingerprint;
@@ -505,13 +571,13 @@ class DocumentSession implements DocumentSessionBase {
     }
     if (_onlyTouched(incoming)) return const RemoteSame();
     try {
-      final check = await _bringIn(ref, incoming);
+      final check = await _bringIn(ref, incoming, unless: () => _left);
       if (check is! RemoteReloaded) _scheduleAutosave();
       return check;
     } on Object catch (e) {
       return RemoteUnreachable(e);
     }
-  });
+  }
 
   /// Whether [incoming] is what this device last read or wrote, only with
   /// a new time (a sync service rewrote it). Then the time is noted and
@@ -533,61 +599,86 @@ class DocumentSession implements DocumentSessionBase {
   /// are merged onto it ([rebaseOnto]) — both versions as they were kept
   /// as snapshots first; with unsaved work that is not changes (a snapshot
   /// put back) this version stays and theirs is kept. The caller saves
-  /// what is unsaved. Consumes [incoming].
-  Future<RemoteCheck> _bringIn(DocumentRef ref, _Fetched incoming) async {
-    final log = UndoHistory.of(_writer);
-    if (!_dirty) {
-      try {
-        await prepareImport(incoming.path);
-        _replaceContent(incoming.path);
-      } finally {
-        _delete(incoming.path);
-      }
-      _bindClean(ref, incoming.fingerprint);
-      _emit(DocumentChange.merged);
-      return const RemoteReloaded();
-    }
-    if (log == null || log.unsynced().isEmpty) {
-      return RemoteKeptLocal(
-        snapshots.keep(incoming.path, SnapshotReason.overwritten),
-      );
-    }
-    final theirs = snapshots.keep(incoming.path, SnapshotReason.mergedIn);
+  /// what is unsaved. Consumes [incoming]. Leaves everything as it is when
+  /// [unless] says so once it is ready.
+  Future<RemoteCheck> _bringIn(
+    DocumentRef ref,
+    _Fetched incoming, {
+    bool Function()? unless,
+  }) async {
     final work = _stagingPath('theirs');
-    File(theirs.path).copySync(work);
     try {
+      // As it came, for the snapshot; a copy is brought up to date.
+      File(incoming.path).copySync(work);
       await prepareImport(work);
-      final mine = await snapshots.takeOf(
-        workingPath,
-        SnapshotReason.beforeMerge,
-      );
-      _notAnEdit(
+      if (unless?.call() ?? false) return const RemoteSame();
+      // What is unsaved is asked only now: an edit made while theirs was
+      // being read and checked is this device's change like any other.
+      if (!_dirty) {
+        _replaceContent(work);
+        _bindClean(ref, incoming.fingerprint);
+        _emit(DocumentChange.merged);
+        return const RemoteReloaded();
+      }
+      final log = UndoHistory.of(_writer);
+      if (log == null || log.unsynced().isEmpty) {
+        return RemoteKeptLocal(
+          snapshots.keep(incoming.path, SnapshotReason.overwritten),
+        );
+      }
+      final theirs = snapshots.keep(incoming.path, SnapshotReason.mergedIn);
+      var mine = await _snapshotOfAll(SnapshotReason.beforeMerge);
+      if (_unkept) mine = _snapshotNow(SnapshotReason.beforeMerge);
+      _replaceRows(
         () => rebaseOnto(_writer, remotePath: work, localPath: mine.path),
       );
+      // Theirs is what this device's changes now sit on.
+      _fingerprint = incoming.fingerprint;
+      _edits++;
+      _dirty = true;
+      _persist();
+      _emit(DocumentChange.content);
+      _emit(DocumentChange.merged);
+      return RemoteMerged(theirs);
     } finally {
       _delete(work);
+      _delete(incoming.path);
     }
-    // Theirs is what this device's changes now sit on.
-    _fingerprint = incoming.fingerprint;
-    _edits++;
-    _dirty = true;
-    _persist();
-    _emit(DocumentChange.content);
-    _emit(DocumentChange.merged);
-    return RemoteMerged(theirs);
+  }
+
+  /// A snapshot of the working rows as they are when it is done: one an
+  /// edit overtook is taken again, at once.
+  Future<RecoverySnapshot> _snapshotOfAll(SnapshotReason reason) async {
+    final at = _edits;
+    final snapshot = await snapshots.takeOf(workingPath, reason);
+    if (_edits != at) {
+      _delete(snapshot.path);
+      return _snapshotNow(reason);
+    }
+    _keptEdits = at;
+    return snapshot;
+  }
+
+  RecoverySnapshot _snapshotNow(SnapshotReason reason) {
+    final snapshot = snapshots.takeNow(workingPath, reason);
+    _keptEdits = _edits;
+    return snapshot;
   }
 
   /// Before writing over [ref]: when another device changed it since this
   /// device last read or wrote it, its version comes in first
   /// ([_bringIn]). Answers what happened, null when nothing had changed.
-  Future<RemoteCheck?> _takeTheirs(DocumentRef ref) async {
+  Future<RemoteCheck?> _takeTheirs(
+    DocumentRef ref, {
+    bool Function()? unless,
+  }) async {
     final known = _fingerprint;
     if (known == null) return null;
     final stat = await _files.stat(ref);
     if (stat == null || known.sameStat(stat)) return null;
     final incoming = await _fetch(ref);
     if (_onlyTouched(incoming)) return null;
-    return _bringIn(ref, incoming);
+    return _bringIn(ref, incoming, unless: unless);
   }
 
   /// Starts a new untitled document (empty catalogue, seeded presets).
@@ -618,9 +709,7 @@ class DocumentSession implements DocumentSessionBase {
     File(snapshotPath).copySync(copy);
     try {
       await prepareImport(copy);
-      if (_dirty) {
-        await snapshots.takeOf(workingPath, SnapshotReason.beforeReplace);
-      }
+      if (_dirty) await _snapshotOfAll(SnapshotReason.beforeReplace);
       _replaceContent(copy);
     } finally {
       _delete(copy);
@@ -699,26 +788,38 @@ class DocumentSession implements DocumentSessionBase {
   }
 
   /// Before the working rows are replaced: save them where they belong, or
-  /// keep them as a snapshot when that is not possible.
+  /// keep them as a snapshot when that is not possible. Afterwards nothing
+  /// is unsaved but what is in that snapshot — as long as the caller
+  /// replaces them without another `await`.
   Future<void> _keepUnsavedWork() async {
-    if (!_dirty) return;
     final ref = _ref;
     if (ref != null) {
       try {
-        await _writeInPlace(ref);
+        // Again for what was typed during it, while there is any.
+        for (var i = 0; i < 3 && _dirty; i++) {
+          await _writeInPlace(ref);
+        }
       } on Object {
         // Falls through to the snapshot.
       }
     }
-    if (_dirty) {
-      await snapshots.takeOf(workingPath, SnapshotReason.beforeReplace);
-    }
+    if (_dirty) await _snapshotOfAll(SnapshotReason.beforeReplace);
+  }
+
+  /// Edits that are neither in the document nor in a snapshot.
+  bool get _unkept => _dirty && _keptEdits != _edits;
+
+  /// The one way the working rows give way to others ([write]): what the
+  /// caller has not kept by now is kept here, before they do.
+  void _replaceRows(void Function() write) {
+    if (_unkept) _snapshotNow(SnapshotReason.beforeReplace);
+    _notAnEdit(write);
   }
 
   void _replaceContent(String path) {
     _timer?.cancel();
     _timer = null;
-    _notAnEdit(() => importDocumentInto(_writer, path));
+    _replaceRows(() => importDocumentInto(_writer, path));
     _emit(DocumentChange.content);
   }
 
@@ -750,6 +851,7 @@ class DocumentSession implements DocumentSessionBase {
   /// Stops listening and autosaving. Call [flush] first to save.
   @override
   Future<void> close() async {
+    _left = _closed = true;
     _timer?.cancel();
     _timer = null;
     _watch?.cancel();
