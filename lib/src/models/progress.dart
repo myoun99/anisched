@@ -2,6 +2,7 @@
 /// groups. Pure Dart — filled by the services layer.
 library;
 
+import 'card_key.dart';
 import 'catalogue.dart';
 import 'cut_numbers.dart';
 
@@ -400,18 +401,19 @@ class TaskRow {
   /// What counts as one cut in progress, pace and statistics (유저
   /// 2026-11-28): a shared (겸용) group's tasks of one stage are one; any
   /// other task is one by itself. Pay stays per task. The SQL counts use
-  /// the same key (`CatalogueStore._unitKeySql`).
+  /// the same key (`unitKeySql`).
   String get unitKey =>
       sharedHeadCutId == null ? 't$id' : 'h$stageId:$sharedHeadCutId';
 
   /// The rows that make one schedule unit share this key: a part × stage;
   /// the "no part" cuts of an episode × stage; or the items of an episode
   /// × stage.
-  String get groupKey => itemId != null
-      ? 'items:$episodeId:$stageId'
-      : partId == null
-      ? 'nopart:$episodeId:$stageId'
-      : 'part:$partId:$stageId';
+  String get groupKey => cardKey(
+    stageId: stageId,
+    partId: partId,
+    episodeId: episodeId,
+    items: itemId != null,
+  );
 }
 
 extension TaskStatusRules on TaskStatus {
