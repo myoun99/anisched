@@ -3,6 +3,7 @@ import 'package:anisched/src/core/size_class.dart';
 import 'package:anisched/src/models/lanes.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
+import 'package:anisched/src/ui/frame.dart';
 import 'package:anisched/src/ui/part_line.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
@@ -184,6 +185,27 @@ void main() {
     expect(ChartView.maxDays, 365);
     expect(const ChartView(days: 365).stepped(365, zoomIn: false).days, 365);
     expect(const ChartView(days: 273).stepped(273, zoomIn: false).days, 365);
+  });
+
+  testWidgets('the head names the month in sight, built again only for '
+      'another', (t) async {
+    addTearDown(() => chartView.value = const ChartView());
+    chartView.value = const ChartView();
+    await pumpIn(
+      t,
+      const Size(390, 844),
+      ChartMonth(now: now, size: SizeClass.narrow, word: '스케줄'),
+    );
+    expect(find.text('11월'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
+    final built = t.widget(find.byType(HeadTitle));
+    chartView.value = chartView.value.scrolled(0.4);
+    await t.pump();
+    expect(t.widget(find.byType(HeadTitle)), same(built));
+    chartView.value = chartView.value.scrolled(40);
+    await t.pump();
+    expect(find.text('1월'), findsOneWidget);
+    expect(find.text('2027'), findsOneWidget);
   });
 
   testWidgets('both charts open the card their OpenCard names, one shared '
