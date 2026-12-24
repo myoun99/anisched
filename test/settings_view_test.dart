@@ -10,6 +10,43 @@ import 'support/sample_catalogue.dart';
 final now = DateTime(2026, 11, 27, 14);
 
 void main() {
+  // The settings are built by the very press that asks for their days off.
+  testWidgets('the menu\'s days off come into sight, first time and after', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(844, 390);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = sampleCatalogue(now);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: AppShell(
+          initialView: AppView.dashboard,
+          reader: SyncCatalogueReader(store),
+          store: store,
+          clock: () => now,
+        ),
+      ),
+    );
+    await t.pump();
+    for (final time in ['first', 'again']) {
+      await t.tap(find.byKey(const Key('file-menu')));
+      await t.pump();
+      await t.ensureVisible(find.byKey(const Key('menu-days-off')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('menu-days-off')));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const Key('rest-1')).hitTestable(),
+        findsOneWidget,
+        reason: time,
+      );
+      await t.tap(find.byKey(const Key('head-back')));
+      await t.pump();
+    }
+  });
+
   // Other sizes and languages: language_test.
   for (final size in const [Size(412, 915)]) {
     testWidgets('settings write through and lay out at $size', (t) async {

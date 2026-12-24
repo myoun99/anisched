@@ -84,7 +84,7 @@ void main() {
     final history = UndoHistory.attach(data.store!.db);
     addTearDown(history.detach);
     final t = data.groups.first.tasks.first;
-    data.selection.toggleTask(t);
+    data.selection.toggleUnit([t]);
     expect(data.picked.single.id, t.id);
     data.write((s) => s.setStatus(t.id, TaskStatus.retake));
     await pumpEventQueue();

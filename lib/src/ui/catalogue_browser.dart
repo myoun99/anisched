@@ -7,7 +7,6 @@ import 'client_chip.dart';
 import 'fit_text.dart';
 import 'format.dart';
 import 'instant.dart';
-import 'palette.dart';
 import 'text/strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -32,14 +31,12 @@ typedef BrowsePick = ({PartGroup unit, List<TaskRow>? cut});
 /// Opens the catalogue as a small page to walk down, one level a list —
 /// 회사 → 작품 → 화 → 파트·공정 → 컷 — with the path on top and 「↑」
 /// to go up, and a search that finds cuts from any level. Ends at [until]
-/// (a cut for the timer; a unit for 「go to the card」). Starts at
-/// [start] (deeper levels need the path to it).
+/// (a cut for the timer; a unit for 「go to the card」).
 Future<BrowsePick?> browseCatalogue(
   BuildContext context, {
   required List<PartGroup> groups,
   required ClientTag? Function(PartGroup g) clientOf,
   BrowseLevel until = BrowseLevel.cut,
-  BrowsePath? start,
   NumberStyle? cutStyle,
   String? title,
 }) => showInstantDialog<BrowsePick>(
@@ -48,20 +45,9 @@ Future<BrowsePick?> browseCatalogue(
     groups: groups,
     clientOf: clientOf,
     until: until,
-    start: start,
     cutStyle: cutStyle,
     title: title ?? S.cutName.t,
   ),
-);
-
-/// The path that opens the browser at [g]'s level [level] (its parents
-/// picked).
-BrowsePath browsePathTo(PartGroup g, BrowseLevel level) => (
-  client: g.clientName,
-  work: level.index > BrowseLevel.work.index ? g.workId : null,
-  episode: level.index > BrowseLevel.episode.index ? g.episodeId : null,
-  unit: level.index > BrowseLevel.unit.index ? g.key : null,
-  depth: level.index,
 );
 
 class CatalogueBrowser extends StatefulWidget {
@@ -71,7 +57,6 @@ class CatalogueBrowser extends StatefulWidget {
     required this.clientOf,
     required this.title,
     this.until = BrowseLevel.cut,
-    this.start,
     this.cutStyle,
   });
 
@@ -79,7 +64,6 @@ class CatalogueBrowser extends StatefulWidget {
   final ClientTag? Function(PartGroup g) clientOf;
   final String title;
   final BrowseLevel until;
-  final BrowsePath? start;
   final NumberStyle? cutStyle;
 
   @override
@@ -90,9 +74,13 @@ class CatalogueBrowser extends StatefulWidget {
 typedef _Node = ({Object key, PartGroup sample, int left, List<TaskRow>? cut});
 
 class _CatalogueBrowserState extends State<CatalogueBrowser> {
-  late BrowsePath _at =
-      widget.start ??
-      (client: null, work: null, episode: null, unit: null, depth: 0);
+  BrowsePath _at = (
+    client: null,
+    work: null,
+    episode: null,
+    unit: null,
+    depth: 0,
+  );
   final _query = TextEditingController();
 
   @override
@@ -354,7 +342,7 @@ class _CatalogueBrowserState extends State<CatalogueBrowser> {
       BrowseLevel.unit => Row(
         spacing: 6,
         children: [
-          Dot(stageColor(g.stageName)),
+          StageMark(g.stageName),
           Flexible(child: FitText(unitTitle(g))),
         ],
       ),

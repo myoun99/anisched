@@ -283,8 +283,7 @@ class PartLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,
       children: [
-        // The line's long press picks it: no tooltips here; the opened
-        // details show every word.
+        // A press opens its card, which shows every word: no tooltips.
         FitText.rich(
           TextSpan(
             children: [

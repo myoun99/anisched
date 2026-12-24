@@ -72,57 +72,6 @@ class Dot extends StatelessWidget {
   );
 }
 
-/// Status word on a tint of its colour.
-class StatusPill extends StatelessWidget {
-  const StatusPill(this.status, {super.key});
-
-  final TaskStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context).of(status);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        child: Text(
-          status.label,
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c),
-        ),
-      ),
-    );
-  }
-}
-
-/// 「T2」 badge for a task on its second or later take; empty otherwise.
-class TakeBadge extends StatelessWidget {
-  const TakeBadge(this.take, {super.key});
-
-  final int take;
-
-  @override
-  Widget build(BuildContext context) {
-    if (take <= 1) return const SizedBox.shrink();
-    final c = AppColors.of(context).retake;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: c),
-        borderRadius: BorderRadius.circular(3),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: Text(
-          'T$take',
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c),
-        ),
-      ),
-    );
-  }
-}
-
 /// Bar split by task status: submitted, done, in progress, retake, received.
 class PartProgress extends StatelessWidget {
   const PartProgress(this.group, {super.key, this.width, this.height = 6});
@@ -416,34 +365,6 @@ class ToolbarButton extends StatelessWidget {
   }
 }
 
-/// The row of controls above a view's list, at its right end (tools sit
-/// on the right, 유저 2026-11-28).
-class ViewToolbar extends StatelessWidget {
-  const ViewToolbar({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.line)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Wrap(
-          key: const Key('view-toolbar'),
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          runSpacing: 8,
-          children: children,
-        ),
-      ),
-    );
-  }
-}
-
 /// Gives a scroll view its own controller, so its always-visible
 /// scrollbar never falls back to a shared one.
 class OwnScroll extends StatefulWidget {
@@ -524,6 +445,57 @@ class Panel extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     );
   }
+}
+
+/// A panel under its name: an icon and the title on the left (any tools
+/// on the right), then its contents. The forms, today and the settings
+/// are made of these.
+class TitledPanel extends StatelessWidget {
+  const TitledPanel({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.children,
+    this.trailing,
+    this.spacing = 10,
+    this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget? trailing;
+  final List<Widget> children;
+  final double spacing;
+
+  /// The title's, when it warns.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: spacing,
+      children: [
+        Row(
+          spacing: 7,
+          children: [
+            Icon(icon, size: 17, color: color ?? AppColors.of(context).muted),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+            if (trailing case final t?) Expanded(child: t),
+          ],
+        ),
+        ...children,
+      ],
+    ),
+  );
 }
 
 /// A dialog's title: its icon, then its words, from the left like every

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/progress.dart';
 import 'app_window.dart';
+import 'card_row.dart';
 import 'format.dart';
 import 'text/strings.dart';
 import 'theme.dart';
@@ -44,61 +45,18 @@ Future<PartGroup?> pickCard(
                 ),
               ),
             ),
-            for (final g in cards) _CardRow(group: g, now: now),
+            for (final g in cards)
+              CardRow(
+                key: Key('pick-card-${g.key}'),
+                group: g,
+                under: cutsLeftLabel(g),
+                side: DueText(g.dueAt, g.status, now),
+                onTap: () => Navigator.of(context).pop(g),
+              ),
           ],
       ],
     ),
   );
-}
-
-class _CardRow extends StatelessWidget {
-  const _CardRow({required this.group, required this.now});
-
-  final PartGroup group;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final g = group;
-    return InkWell(
-      key: Key('pick-card-${g.key}'),
-      onTap: () => Navigator.of(context).pop(g),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-        child: Row(
-          spacing: 12,
-          children: [
-            StageMark(g.stageName),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${g.workTitle} ${g.episodeNumber}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    [
-                      stageText(g.stageName),
-                      if (g.partLabel != null) groupTitle(g),
-                      cutsLeftLabel(g),
-                    ].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: c.muted),
-                  ),
-                ],
-              ),
-            ),
-            DueText(g.dueAt, g.status, now),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// Asks for one of [lines] by its word; the one [on] now is ticked.

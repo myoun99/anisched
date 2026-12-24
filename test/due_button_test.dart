@@ -118,8 +118,11 @@ void main() {
     await t.tap(find.byKey(Key('details-kickoff-${g.key}')));
     await t.pump();
     expect(find.text('착수일'), findsOneWidget);
-    await pickDay(t, '20');
-    expect(latest().kickoffAt!.toLocal().day, 20);
+    // Due the 7th: no later day can be its start.
+    await t.tap(find.text('20').last);
+    await t.pump();
+    await pickDay(t, '3');
+    expect(latest().kickoffAt!.toLocal().day, 3);
 
     // No estimate yet: its 「+」 picks a stretch's start, then its end.
     await t.tap(find.byKey(Key('span-add-${g.key}')));

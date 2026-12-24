@@ -42,6 +42,9 @@ class AddView extends StatefulWidget {
 class _AddViewState extends State<AddView> {
   AddKind _kind = AddKind.work;
 
+  /// The forms seen so far: one is built when it is first opened.
+  late final _seen = {_kind};
+
   @override
   Widget build(BuildContext context) {
     final host = context.dependOnInheritedWidgetOfExactType<PillHost>();
@@ -65,7 +68,7 @@ class _AddViewState extends State<AddView> {
                       key: Key('add-${k.name}'),
                       label: w.t,
                       selected: _kind == k,
-                      onTap: () => setState(() => _kind = k),
+                      onTap: () => setState(() => _seen.add(_kind = k)),
                     ),
                 ],
               ),
@@ -81,6 +84,7 @@ class _AddViewState extends State<AddView> {
                   PillHost(
                     pill: k == _kind ? host?.pill : null,
                     child: switch (k) {
+                      _ when !_seen.contains(k) => const SizedBox.shrink(),
                       AddKind.work => RegisterView(
                         now: widget.now,
                         layout: widget.layout,
@@ -198,74 +202,81 @@ class _EventFormState extends State<_EventForm> {
     final ready = widget.act.data.writable && _made != null;
     return FormScreen(
       foot: FormFoot(
-        sum: [
-          daysText(_from, _to),
-          if (_card case final g?) unitLine(g),
-        ].join(' · '),
+        sum: _made == null
+            ? S.writeX.f({'x': S.eventTitle.t})
+            : [
+                daysText(_from, _to),
+                if (_card case final g?) unitLine(g),
+              ].join(' · '),
         onDone: ready ? _add : null,
         onReset: _clear,
       ),
       sections: [
-        FormSection(
+        TitledPanel(
           icon: Icons.event_outlined,
           title: S.schedule.t,
-          child: rest
-              ? DateSpanPill(
-                  label: '',
-                  start: _day('event-from', _from, S.daysOff.t, (d) {
-                    _from = d;
-                    if (_to.isBefore(d)) _to = d;
-                  }),
-                  end: _day('event-to', _to, S.daysOff.t, (d) {
-                    _to = d;
-                    if (d.isBefore(_from)) _from = d;
-                  }),
-                  length: spanLengthText(_from, _to),
-                )
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: PillBox(
-                    child: _day(
-                      'event-from',
-                      _from,
-                      S.eventNoun.t,
-                      (d) => _from = _to = d,
-                    ),
+          children: [
+            if (rest)
+              DateSpanPill(
+                label: '',
+                start: _day('event-from', _from, S.daysOff.t, (d) {
+                  _from = d;
+                  if (_to.isBefore(d)) _to = d;
+                }),
+                end: _day('event-to', _to, S.daysOff.t, (d) {
+                  _to = d;
+                  if (d.isBefore(_from)) _from = d;
+                }),
+                length: spanLengthText(_from, _to),
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PillBox(
+                  child: _day(
+                    'event-from',
+                    _from,
+                    S.eventNoun.t,
+                    (d) => _from = _to = d,
                   ),
                 ),
+              ),
+          ],
         ),
         // Whose bar it stands on; none: the ruler's.
         if (!rest)
-          FormSection(
+          TitledPanel(
             icon: Icons.view_agenda_outlined,
             title: S.workNoun.t,
-            child: Row(
-              spacing: 8,
-              children: [
-                Flexible(
-                  child: ChoicePill(
-                    key: const Key('event-card'),
-                    label: switch (_card) {
-                      final g? => unitLine(g),
-                      null => '—',
-                    },
-                    onTap: _pickCard,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Flexible(
+                    child: ChoicePill(
+                      key: const Key('event-card'),
+                      label: switch (_card) {
+                        final g? => unitLine(g),
+                        null => '—',
+                      },
+                      onTap: _pickCard,
+                    ),
                   ),
-                ),
-                if (_card != null)
-                  IconButton(
-                    key: const Key('event-no-card'),
-                    tooltip: S.clear.t,
-                    onPressed: () => setState(() => _card = null),
-                    icon: Icon(Icons.close, size: 18, color: c.muted),
-                  ),
-              ],
-            ),
+                  if (_card != null)
+                    IconButton(
+                      key: const Key('event-no-card'),
+                      tooltip: S.clear.t,
+                      onPressed: () => setState(() => _card = null),
+                      icon: Icon(Icons.close, size: 18, color: c.muted),
+                    ),
+                ],
+              ),
+            ],
           ),
-        FormSection(
+        TitledPanel(
           icon: rest ? Icons.beach_access_outlined : Icons.event_note_outlined,
           title: rest ? S.daysOff.t : S.eventNoun.t,
-          child: EventFields(words: _words, timed: !rest, onSubmit: _add),
+          children: [EventFields(words: _words, timed: !rest, onSubmit: _add)],
         ),
       ],
     );

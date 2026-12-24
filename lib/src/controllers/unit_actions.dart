@@ -37,8 +37,10 @@ void scheduleUnit(
 }
 
 /// [g]'s production start (착수) alone.
+/// Never past its deadline: then it starts that day.
 void kickOffUnit(CatalogueStore store, PartGroup g, DateTime kickoff) {
-  final k = startOfDay(kickoff);
+  final due = g.dueAt;
+  final k = startOfDay(due != null && due.isBefore(kickoff) ? due : kickoff);
   if (g.kind == GroupKind.part) {
     store.setPartKickoff(g.partId!, g.stageId, k);
   } else {
@@ -51,8 +53,18 @@ void kickOffUnit(CatalogueStore store, PartGroup g, DateTime kickoff) {
 /// A new deadline for [g]: a new round — it was extended (2차 …), or the
 /// 1st when there was none.
 void extendUnitDue(CatalogueStore store, PartGroup g, DateTime due) {
+  _startBy(store, g, due);
   for (final target in dueTargets(g)) {
     store.extendDue(target, due);
+  }
+}
+
+/// A deadline set before [g]'s start brings the start to that day: the
+/// date just picked stands.
+void _startBy(CatalogueStore store, PartGroup g, DateTime due) {
+  final from = g.kickoffAt;
+  if (from != null && due.isBefore(from)) {
+    kickOffUnit(store, g, due);
   }
 }
 
@@ -63,6 +75,7 @@ void editUnitRevision(
   int revision,
   DateTime due,
 ) {
+  if (revision == g.dueRevision) _startBy(store, g, due);
   for (final target in dueTargets(g)) {
     store.editDueRevision(target, revision, due);
   }

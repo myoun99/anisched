@@ -9,7 +9,6 @@ import '../../models/stats.dart';
 import '../../services/catalogue_reader.dart';
 import '../format.dart';
 import '../palette.dart';
-import '../instant.dart';
 import '../text/strings.dart';
 import '../theme.dart';
 import '../sliding_row.dart';
@@ -171,54 +170,57 @@ class _StatsViewState extends State<StatsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ViewToolbar(
-            children: [
-              SegmentGroup(
-                children: [
-                  for (final (b, w) in [
-                    (StatsBucket.day, S.bDay),
-                    (StatsBucket.week, S.bWeek),
-                    (StatsBucket.month, S.bMonth),
-                  ])
-                    SegmentButton(
-                      key: Key('stats-bucket-${b.name}'),
-                      label: w.t,
-                      selected: _bucket == b,
-                      onTap: () => _pick(bucket: b),
-                    ),
-                ],
-              ),
-              ValueListenableBuilder<bool>(
-                valueListenable: statsAsTable,
-                builder: (context, table, _) => ToolbarButton(
-                  key: const Key('stats-table'),
-                  label: table ? S.statsSummary.t : S.statsTable.t,
-                  icon: table
-                      ? Icons.dashboard_outlined
-                      : Icons.table_rows_outlined,
-                  selected: table,
-                  onTap: () => statsAsTable.value = !table,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+            child: SlidingRow(
+              key: const Key('stats-tools'),
+              spacing: 8,
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: statsAsTable,
+                  builder: (context, table, _) => SegmentGroup(
+                    children: [
+                      for (final (key, on, w) in [
+                        ('stats-summary', false, S.statsSummary),
+                        ('stats-table', true, S.statsTable),
+                      ])
+                        SegmentButton(
+                          key: Key(key),
+                          label: w.t,
+                          selected: table == on,
+                          onTap: () => statsAsTable.value = on,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              AppMenu<StatsRange>(
-                key: const Key('stats-range'),
-                onSelected: (r) => _pick(range: r),
-                itemBuilder: (_) => [
-                  for (final r in StatsRange.values)
-                    CheckedPopupMenuItem(
-                      key: Key('stats-range-${r.name}'),
-                      value: r,
-                      checked: r == _range,
-                      child: Text(r.word.t),
-                    ),
-                ],
-                child: ToolbarButton(
-                  label: _range.word.t,
-                  selected: false,
-                  dropdown: true,
+                SegmentGroup(
+                  children: [
+                    for (final r in StatsRange.values)
+                      SegmentButton(
+                        key: Key('stats-range-${r.name}'),
+                        label: r.word.t,
+                        selected: _range == r,
+                        onTap: () => _pick(range: r),
+                      ),
+                  ],
                 ),
-              ),
-            ],
+                SegmentGroup(
+                  children: [
+                    for (final (b, w) in [
+                      (StatsBucket.day, S.bDay),
+                      (StatsBucket.week, S.bWeek),
+                      (StatsBucket.month, S.bMonth),
+                    ])
+                      SegmentButton(
+                        key: Key('stats-bucket-${b.name}'),
+                        label: w.t,
+                        selected: _bucket == b,
+                        onTap: () => _pick(bucket: b),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
           Expanded(
             child: ValueListenableBuilder<bool>(

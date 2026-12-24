@@ -103,8 +103,6 @@ void main() {
     await t.pump();
     expect(reader.asked.last, StatsBucket.month);
     final before = reader.asked.length;
-    await t.tap(find.byKey(const Key('stats-range')));
-    await t.pump();
     await t.tap(find.byKey(const Key('stats-range-months12')));
     await t.pump();
     await t.pump();

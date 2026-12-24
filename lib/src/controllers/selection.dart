@@ -5,9 +5,9 @@ import '../models/progress.dart';
 /// How much of a group is picked.
 enum Picked { none, some, all }
 
-/// The tasks the user has picked across all four views, for one action at
-/// a time (submit, done, …). A long press on a group picks or drops all of
-/// its tasks; once anything is picked, taps pick too.
+/// The tasks the user has picked across the schedule and the work plan,
+/// for one action at a time (done, the deadline, …). Picking starts from
+/// the menu, or with Ctrl held; once it has, presses pick.
 class TaskSelection extends ChangeNotifier {
   final _ids = <int>{};
 
@@ -42,11 +42,6 @@ class TaskSelection extends ChangeNotifier {
     } else {
       _ids.addAll(g.tasks.map((t) => t.id));
     }
-    notifyListeners();
-  }
-
-  void toggleTask(TaskRow t) {
-    if (!_ids.remove(t.id)) _ids.add(t.id);
     notifyListeners();
   }
 
