@@ -105,7 +105,7 @@ void main() {
         throwsA(isA<SqliteException>()),
       );
       expect(store.cuts(ep).map((c) => c.scene), ['1', '2']);
-      expect(store.removeCuts(ep, ['C001'], scene: 'S2'), isEmpty);
+      store.removeCutIds([store.cuts(ep).last.id]);
       expect(store.cuts(ep).map((c) => c.scene), ['1']);
       // The archive names the cut with its scene.
       expect(store.archived().single.label, '#01 S2 C001');

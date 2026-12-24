@@ -18,6 +18,8 @@ import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../test/support/store_reads.dart';
+
 const runs = 5;
 const works = 20;
 const episodes = 5;
@@ -62,9 +64,6 @@ void main() {
     // ---- reads on the main isolate (the store) ----
     bench('taskRows', () => store.taskRows());
     bench('partGroups', () => store.partGroups());
-    bench('calendarLayout', () => store.calendarLayout());
-    bench('today', () => store.today());
-    bench('signals', () => store.signals());
     bench('stagePaces', () => store.stagePaces());
     bench(
       'stats (year, month buckets)',
@@ -78,15 +77,7 @@ void main() {
       'statsTree (year, $cuts cuts)',
       () => store.statsTree(from: DateTime(2026), to: DateTime(2027)),
     );
-    // What a schedule tab loads again after every write: three reads of
-    // the tasks, or one.
-    bench('reload: partGroups + signals + calendarLayout + stagePaces', () {
-      store
-        ..partGroups()
-        ..signals()
-        ..calendarLayout()
-        ..stagePaces();
-    });
+    // What a schedule tab loads again after every write.
     bench('reload: board (one read)', () => store.board());
     bench('dashboard', () => store.dashboard());
     final stretches = db
@@ -175,7 +166,7 @@ INSERT INTO plan_spans (part_id, stage_id, start_at, end_at)
 SELECT part_id, stage_id, end_at + k * 432000000, end_at + k * 432000000 + 172800000
 FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
     final spans = db.select('SELECT COUNT(*) AS n FROM plan_spans').first['n'];
-    bench('calendarLayout ($spans spans)', () => store.calendarLayout());
+    bench('board ($spans spans)', () => store.board());
     bench('partGroups ($spans spans)', () => store.partGroups());
 
     // ---- document out and in ----
@@ -208,13 +199,13 @@ FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
         await timeAsync(() async {
           db = openAppDatabase(path);
           final reader = await BackgroundCatalogueReader.open(path, writer: db);
-          await reader.partGroups();
+          await reader.board();
           await reader.close();
           db.close();
         }),
       );
     }
-    rows.add(('start: open + reader + first partGroups', median(start)));
+    rows.add(('start: open + reader + first board', median(start)));
     final boot = <double>[];
     for (var i = 0; i < 3; i++) {
       boot.add(
@@ -234,10 +225,8 @@ FROM plan_spans, (SELECT 1 AS k UNION ALL SELECT 2);''');
     store = CatalogueStore(db, clock: () => now);
     final reader = await BackgroundCatalogueReader.open(path, writer: db);
     rows.add((
-      'reader partGroups (isolate round trip)',
-      median([
-        for (var i = 0; i < runs; i++) await timeAsync(reader.partGroups),
-      ]),
+      'reader taskRows (isolate round trip)',
+      median([for (var i = 0; i < runs; i++) await timeAsync(reader.taskRows)]),
     ));
     rows.add((
       'reader statsTree (isolate round trip)',

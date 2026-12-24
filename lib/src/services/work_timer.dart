@@ -2,6 +2,8 @@ import 'package:sqlite3/common.dart';
 
 import '../core/clock.dart';
 import '../models/work_interval.dart';
+import 'catalogue/interval_rows.dart';
+import 'catalogue/values.dart';
 
 /// Thrown when an edited or added stretch would overlap another — time is
 /// recorded one stretch at a time.
@@ -36,13 +38,7 @@ class WorkTimerStore {
   final Clock clock;
 
   /// The running interval, if any.
-  WorkInterval? running() {
-    final rows = _db.select(
-      'SELECT id, started_at, stopped_at, task_id FROM work_intervals '
-      'WHERE stopped_at IS NULL ORDER BY started_at DESC LIMIT 1;',
-    );
-    return rows.isEmpty ? null : _fromRow(rows.first);
-  }
+  WorkInterval? running() => runningInterval(_db);
 
   /// Starts a timer now, optionally on [taskId]. Throws if one is already
   /// running.
@@ -51,7 +47,7 @@ class WorkTimerStore {
     final now = clock().toUtc();
     _db.execute(
       'INSERT INTO work_intervals (started_at, task_id) VALUES (?, ?);',
-      [now.millisecondsSinceEpoch, taskId],
+      [msOf(now), taskId],
     );
     return WorkInterval(id: _db.lastInsertRowId, start: now, taskId: taskId);
   }
@@ -65,7 +61,7 @@ class WorkTimerStore {
     var now = clock().toUtc();
     if (now.isBefore(open.start)) now = open.start;
     _db.execute('UPDATE work_intervals SET stopped_at = ? WHERE id = ?;', [
-      now.millisecondsSinceEpoch,
+      msOf(now),
       open.id,
     ]);
     return WorkInterval(
@@ -109,18 +105,18 @@ class WorkTimerStore {
   /// overlap another stretch.
   void editInterval(int id, {DateTime? start, DateTime? stop}) {
     final rows = _db.select(
-      'SELECT id, started_at, stopped_at, task_id FROM work_intervals '
+      'SELECT $intervalColumns FROM work_intervals '
       'WHERE id = ?;',
       [id],
     );
     if (rows.isEmpty) throw StateError('No stretch $id.');
-    final old = _fromRow(rows.first);
+    final old = intervalFrom(rows.first);
     final a = (start ?? old.start).toUtc();
     final b = (stop ?? old.stop)?.toUtc();
     _check(a, b, except: id);
     _db.execute(
       'UPDATE work_intervals SET started_at = ?, stopped_at = ? WHERE id = ?;',
-      [a.millisecondsSinceEpoch, b?.millisecondsSinceEpoch, id],
+      [msOf(a), msOrNull(b), id],
     );
   }
 
@@ -136,7 +132,7 @@ class WorkTimerStore {
     _db.execute(
       'INSERT INTO work_intervals (started_at, stopped_at, task_id) '
       'VALUES (?, ?, ?);',
-      [a.millisecondsSinceEpoch, b.millisecondsSinceEpoch, taskId],
+      [msOf(a), msOf(b), taskId],
     );
     return WorkInterval(
       id: _db.lastInsertRowId,
@@ -158,11 +154,11 @@ class WorkTimerStore {
     if ((stop ?? start).isAfter(now)) {
       throw ArgumentError('A stretch cannot reach into the future.');
     }
-    final end = (stop ?? now).millisecondsSinceEpoch;
+    final end = msOf(stop ?? now);
     final clash = _db.select(
       'SELECT id FROM work_intervals WHERE id IS NOT ? '
       'AND started_at < ? AND COALESCE(stopped_at, ?) > ? LIMIT 1;',
-      [except, end, now.millisecondsSinceEpoch, start.millisecondsSinceEpoch],
+      [except, end, msOf(now), msOf(start)],
     );
     if (clash.isNotEmpty) {
       throw IntervalOverlapException(clash.first['id'] as int);
@@ -191,42 +187,7 @@ GROUP BY a.id;''');
     return cut.length;
   }
 
-  /// Intervals that overlap `[from, to)`, oldest first, including a
-  /// running one.
-  List<WorkInterval> overlapping(DateTime from, DateTime to) {
-    final rows = _db.select(
-      'SELECT id, started_at, stopped_at, task_id FROM work_intervals '
-      'WHERE started_at < ? AND (stopped_at IS NULL OR stopped_at > ?) '
-      'ORDER BY started_at;',
-      [to.millisecondsSinceEpoch, from.millisecondsSinceEpoch],
-    );
-    return [for (final r in rows) _fromRow(r)];
-  }
-
   /// All time recorded on [taskId] as of now, including a running timer.
-  Duration workedOn(int taskId) {
-    final rows = _db.select(
-      'SELECT id, started_at, stopped_at, task_id FROM work_intervals '
-      'WHERE task_id = ?;',
-      [taskId],
-    );
-    return totalElapsed([for (final r in rows) _fromRow(r)], clock().toUtc());
-  }
-
-  /// Time worked inside `[from, to)` as of now.
-  Duration workedBetween(DateTime from, DateTime to) =>
-      totalElapsed(overlapping(from, to), clock().toUtc(), from: from, to: to);
-
-  static WorkInterval _fromRow(Row r) {
-    final stopped = r['stopped_at'] as int?;
-    return WorkInterval(
-      id: r['id'] as int,
-      start: _utc(r['started_at'] as int),
-      stop: stopped == null ? null : _utc(stopped),
-      taskId: r['task_id'] as int?,
-    );
-  }
-
-  static DateTime _utc(int ms) =>
-      DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  Duration workedOn(int taskId) =>
+      totalElapsed(intervalsOn(_db, taskId), clock().toUtc());
 }

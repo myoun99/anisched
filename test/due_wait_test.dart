@@ -160,7 +160,7 @@ void main() {
       expect(g.waiting, 4);
       expect(g.inHand, 0);
       expect(paceOf(store, g)!.remaining, paceBefore);
-      expect(store.holding(), (inHand: 0, waiting: 4));
+      expect(store.dashboard().waiting, 4);
 
       // One cut arrives early: its own setting overrides the part.
       store.setTaskWaiting(p.tasks[0], waiting: false);
@@ -176,14 +176,15 @@ void main() {
       expect(g.inHand, 3);
       expect(g.tasks.last.waitReason, 'ref');
       store.followPartWaiting(p.tasks);
-      expect(store.holding(), (inHand: 4, waiting: 0));
+      expect(store.dashboard().waiting, 0);
     });
 
     test('handed cuts are neither in hand nor waiting', () {
       final p = part4();
       store.setPartWaiting(p.part, p.stage, waiting: true);
       store.setStatus(p.tasks[0], TaskStatus.submitted);
-      expect(store.holding(), (inHand: 0, waiting: 3));
+      expect(store.dashboard().waiting, 3);
+      expect(store.partGroups().single.inHand, 0);
     });
   });
 

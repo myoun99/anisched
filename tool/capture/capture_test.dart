@@ -39,6 +39,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../test/support/app_fonts.dart';
 import '../../test/support/sample_catalogue.dart';
+import '../../test/support/store_reads.dart';
 import 'rich_stats.dart';
 
 final now = DateTime(2026, 11, 27, 14);

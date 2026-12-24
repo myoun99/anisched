@@ -7,6 +7,8 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 /// Timer time by work day (유저 2026-11-30: the 「작업 시간」 card).
 void main() {
   late AppDatabase db;

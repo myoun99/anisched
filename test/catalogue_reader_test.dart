@@ -12,6 +12,22 @@ import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
+/// The cards of the reader's own task rows: the plain read these tests
+/// ask, nothing remembered.
+extension on CatalogueReader {
+  Future<List<PartGroup>> partGroups({
+    bool includeDone = false,
+    bool includeHandedOff = false,
+  }) async => groupRows(
+    await taskRows(
+      includeDone: includeDone,
+      includeHandedOff: includeHandedOff,
+    ),
+  );
+}
+
 void main() {
   final now = DateTime(2026, 11, 27, 14);
   late Directory dir;
@@ -63,15 +79,10 @@ void main() {
   test('answers match the store on the main isolate', () async {
     final reader = await openReader();
     expect(describe(await reader.partGroups()), describe(store.partGroups()));
-    final today = await reader.today();
+    final today = (await reader.dashboard()).today;
     expect(today.entries.single.group.partLabel, 'B');
     expect(today.entries.single.pace!.remaining, 3);
     expect(today.cutsToday, store.today().cutsToday);
-    expect(
-      (await reader.stagePaces()).map((u) => u.stageName),
-      store.stagePaces().map((u) => u.stageName),
-    );
-    expect((await reader.signals()).keys, store.signals().keys);
     // The board: the cards, signals, lanes and paces of the reads above,
     // in one answer.
     final board = await reader.board();
@@ -124,11 +135,8 @@ void main() {
     );
     final some = own.take(2).map((t) => t.id);
     expect(await reader.deletionSummary(some), store.deletionSummary(some));
-    expect(await reader.weekHours(), store.weekHours());
-    expect(await reader.dayIntervals(), store.dayIntervals());
     final taskIds = [for (final t in store.taskRows(includeDone: true)) t.id];
     expect(await reader.workedOn(taskIds), store.workedOn(taskIds));
-    expect((await reader.runningTimer())?.id, store.runningTimer()?.id);
     expect(
       (await reader.intervalsOf(taskIds.first)).map((i) => i.id),
       store.intervalsOf(taskIds.first).map((i) => i.id),
@@ -158,7 +166,6 @@ void main() {
       (await reader.stats(from: from, to: to)).total.cuts,
       store.stats(from: from, to: to).total.cuts,
     );
-    expect(await reader.holding(), store.holding());
     store.setTimerTarget(taskIds.first);
     expect(await reader.timerTarget(), taskIds.first);
     store.addEvent(episodeId: ep, date: DateTime(2026, 11, 28), title: 'E');
@@ -187,7 +194,6 @@ void main() {
       store.partGroups().single.total,
     );
     expect(await reader.archived(), store.archived());
-    expect(await reader.hasGroupOrder(), store.hasGroupOrder);
     expect(await reader.numberStyles(), store.numberStyles());
     expect(await reader.searchWorks('별'), store.searchWorks('별'));
     expect(await reader.searchClients(''), store.searchClients(''));
@@ -195,10 +201,6 @@ void main() {
     expect(
       (await reader.roles()).map((r) => '${r.name}:${r.stages}'),
       store.roles().map((r) => '${r.name}:${r.stages}'),
-    );
-    expect(
-      (await reader.calendarLayout()).layout.laneOf,
-      store.calendarLayout().layout.laneOf,
     );
   });
 
@@ -277,7 +279,7 @@ void main() {
     final reader = SyncCatalogueReader(store);
     expect(describe(await reader.partGroups()), describe(store.partGroups()));
     await reader.close();
-    await expectLater(reader.today(), throwsStateError);
+    await expectLater(reader.dashboard(), throwsStateError);
   });
 
   group('the heavy reads are remembered until something is written', () {
@@ -384,7 +386,7 @@ void main() {
     });
 
     test('TaskRow.sameAs compares every field of the row', () {
-      final src = File('lib/src/models/progress.dart').readAsStringSync();
+      final src = File('lib/src/models/task_rows.dart').readAsStringSync();
       final row = src.substring(
         src.indexOf('class TaskRow {'),
         src.indexOf('extension TaskStatusRules'),

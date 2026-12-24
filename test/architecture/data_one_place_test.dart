@@ -83,16 +83,52 @@ final rules = <Rule>[
         'dayRange)',
     by: RegExp(r'Duration\(\s*minutes:\s*[\w.]*[dD]ayStart\w*\s*\)'),
     within: null,
-    home: {'src/models/catalogue.dart'},
+    home: {'src/models/work_day.dart'},
     owed: {},
     planted: 'final from = day.add(Duration(minutes: dayStartMinutes));',
     plantedIn: 'src/services/new_read.dart',
   ),
   (
+    name:
+        'an instant is stored and read back in one place (msOf · utcOf); a '
+        'timer row in one (interval_rows.dart)',
+    by: RegExp(
+      r'DateTime\.fromMillisecondsSinceEpoch\(|WorkInterval\(\s*id: r\[',
+    ),
+    within: _data,
+    home: {
+      'src/services/catalogue/values.dart',
+      'src/services/catalogue/interval_rows.dart',
+    },
+    owed: {
+      'src/services/document_session_io.dart': (
+        1,
+        'The recent-documents list of document.json, a file of this device, '
+            'not a column of the document',
+      ),
+      'src/services/recovery_snapshots_io.dart': (
+        1,
+        'The time in a snapshot\'s file name, not a column of the document',
+      ),
+    },
+    planted: 'final t = DateTime.fromMillisecondsSinceEpoch(a, isUtc: true);',
+    plantedIn: 'src/services/new_read.dart',
+  ),
+  (
+    name: 'a card\'s key is written in one place (cardKey)',
+    // Dart interpolating both ends; a LIKE pattern over keys is not one.
+    by: RegExp(r"'(part|nopart|items):\$[^':]*:\$"),
+    within: null,
+    home: {'src/models/card_key.dart'},
+    owed: {},
+    planted: r"final key = 'part:${a.partId}:${a.stageId}';",
+    plantedIn: 'src/controllers/new_rule.dart',
+  ),
+  (
     name: 'a stored colour is checked in one place (the store\'s _opaque)',
     by: RegExp(r'[<>]=?\s*0xFF(000000|FFFFFF)\b'),
     within: null,
-    home: {'src/services/catalogue_store.dart'},
+    home: {'src/services/catalogue/writes/work_writes.dart'},
     owed: {},
     planted: 'if (argb < 0xFF000000) throw ArgumentError.value(argb);',
     plantedIn: 'src/ui/new_view.dart',
@@ -101,13 +137,10 @@ final rules = <Rule>[
     name:
         'tasks are made in one place (register · registerItems, on the '
         'store\'s addTask)',
-    by: RegExp(
-      r'INSERT INTO tasks\b|\.addTask\(|\baddTasksForPart\('
-      r'|\baddTasksForStages\(',
-    ),
+    by: RegExp(r'INSERT INTO tasks\b|\.addTask\('),
     within: null,
     home: {
-      'src/services/catalogue_store.dart',
+      'src/services/catalogue/writes/task_writes.dart',
       'src/controllers/registration.dart',
     },
     owed: {
@@ -195,6 +228,11 @@ const wordsInData = {
 /// asks for it inside its own transaction. (A view reading the store
 /// where the reader has the member is the last rule above.)
 const readsNotOnReader = {
+  'partGroups':
+      'The cards the board, the dashboard and the places are made of; no '
+      'view asks for them bare',
+  'stagePaces': 'The board carries the paces; bare for the store and tests',
+  'runningTimer': 'The dashboard carries it; the bar asks WorkTimerStore',
   'revision':
       'total_changes() of the writing connection: the reader\'s own '
       'connection counts differently, so it cannot answer',
@@ -209,8 +247,6 @@ const readsNotOnReader = {
   'items': 'Read by registerItems inside its own write, to reuse an item',
   'placesHeld': 'The cheap check before a date write; public for its test only',
   'defaultPresetId': 'Asked by the store\'s own createWork and by tests',
-  'roleStageIds': 'Asked by the store\'s own applyRole and by tests only',
-  'usualPaces': 'No view asks: the board carries the paces; tests only',
   'inUse': 'The pickers\' rows carry it; asked by the store and tests only',
 };
 
@@ -222,10 +258,12 @@ final _writes = RegExp(
   r'|batch|link|unlink|renumber|follow)(?=[A-Z]|$)',
 );
 
-/// The public members of class [name] in [code] (comments blanked):
-/// each with the text before its name — its return type.
+/// The public members of class or mixin [name] in [code] (comments
+/// blanked): each with the text before its name — its return type.
+/// `@protected` ones are the pieces' own.
 Map<String, String> publicMembers(String code, String name) {
-  final from = code.indexOf(RegExp('class $name\\b'));
+  code = code.replaceAll(RegExp(r'@protected\s+'), 'static ');
+  final from = code.indexOf(RegExp('(class|mixin) $name\\b'));
   if (from < 0) return const {};
   final body = code.substring(from, code.indexOf('\n}\n', from));
   final member = RegExp(
@@ -245,14 +283,23 @@ Map<String, String> publicMembers(String code, String name) {
   return out;
 }
 
+/// The store's public members: its own and its pieces'.
+Map<String, String> storeMembers(Map<String, String> sources) => {
+  for (final MapEntry(key: file, value: code) in sources.entries)
+    if (file == 'src/services/catalogue_store.dart' ||
+        file.startsWith('src/services/catalogue/'))
+      for (final m in RegExp(
+        r'^(?:abstract class|class|mixin) (Catalogue\w+|\w+(?=\s+on ))',
+        multiLine: true,
+      ).allMatches(code))
+        ...publicMembers(code, m[1]!),
+};
+
 /// The store's reads the reader has no member for.
-Set<String> readsMissing(String store, String reader) {
+Set<String> readsMissing(Map<String, String> store, String reader) {
   final asked = publicMembers(reader, 'CatalogueReader').keys.toSet();
   return {
-    for (final MapEntry(key: name, value: type) in publicMembers(
-      store,
-      'CatalogueStore',
-    ).entries)
+    for (final MapEntry(key: name, value: type) in store.entries)
       if (!type.startsWith('void') &&
           !_writes.hasMatch(name) &&
           !asked.contains(name))
@@ -372,10 +419,10 @@ void f(dynamic a, dynamic b, dynamic day, dynamic typed, dynamic store) {
 
   group('every read of the store has its reader, or says why not', () {
     test('the reads', () {
-      final store = sources['src/services/catalogue_store.dart']!;
+      final store = storeMembers(sources);
       final reader = sources['src/services/catalogue_reader.dart']!;
       // The reading finds the classes (a rename would empty it).
-      expect(publicMembers(store, 'CatalogueStore').length, greaterThan(120));
+      expect(store.length, greaterThan(120));
       expect(publicMembers(reader, 'CatalogueReader').length, greaterThan(30));
       expectSetMatchesLedger(
         readsMissing(store, reader),
@@ -400,6 +447,8 @@ class CatalogueStore {
   void setThing(int id) {}
   List<int> _private() => const [];
   static int helper() => 0;
+  @protected
+  List<int> amongPieces() => const [];
 }
 ''';
       const reader = '''
@@ -408,7 +457,10 @@ abstract class CatalogueReader {
   void close();
 }
 ''';
-      final found = readsMissing(store, reader);
+      final found = readsMissing(
+        storeMembers({'src/services/catalogue_store.dart': store}),
+        reader,
+      );
       expect(found, {'newRead', 'newRecordRead', 'newFlag'});
       expect(
         () => expectSetMatchesLedger(found, readsNotOnReader, rule: 'reads'),

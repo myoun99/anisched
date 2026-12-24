@@ -4,6 +4,8 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 /// The statistics drill-down (유저 2026-11-28): client → work → episode →
 /// part → cut, folded from the same facts as the statistics tab.
 void main() {
@@ -69,12 +71,12 @@ void main() {
     expect((client.clientColor, unit.clientColor), (0xFF336699, 0xFF336699));
     expect(unit.key, startsWith('unit:part:$part:'));
     expect(unit.stageName, 'LO');
-    expect((root.dueKept, root.dueTotal, root.retakes), (2, 2, 0));
+    expect((root.dueKept, root.withDue, root.retakes), (2, 2, 0));
     expect(unit.children.map((c) => c.label), ['C001', 'C002', 'C003']);
     final leaf = unit.children.first;
     expect(leaf.level, StatsLevel.cut);
     expect(leaf.key, startsWith('cut:'));
-    expect(leaf.workedByStage, {'LO': const Duration(hours: 2)});
+    expect((leaf.stageName, leaf.worked), ('LO', const Duration(hours: 2)));
     expect(
       (leaf.intervals, leaf.retakeRound, leaf.status),
       (1, 1, TaskStatus.submitted),

@@ -16,11 +16,11 @@ import '../models/stats.dart';
 import '../models/work_interval.dart';
 import '../models/work_time.dart';
 import 'catalogue_reader.dart';
-import 'catalogue_store.dart';
+import 'catalogue/catalogue_reads.dart';
 import 'document_rows.dart' show documentUpdates;
 
 /// One read, run against the background isolate's store.
-typedef _Query = Object? Function(CatalogueStore store);
+typedef _Query = Object? Function(CatalogueReads store);
 
 /// Reads on a long-lived background isolate with its own read-only
 /// connection to the same database file (WAL lets it read while the main
@@ -177,25 +177,6 @@ class BackgroundCatalogueReader implements CatalogueReader {
   }
 
   @override
-  Future<List<PartStageRow>> partGroups({
-    int? workId,
-    bool includeDone = false,
-    bool includeHandedOff = false,
-    bool includeArchived = false,
-  }) => _ask(
-    (s) => s.partGroups(
-      workId: workId,
-      includeDone: includeDone,
-      includeHandedOff: includeHandedOff,
-      includeArchived: includeArchived,
-    ),
-  );
-
-  @override
-  Future<TodayView> today({int horizonDays = 4}) =>
-      _ask((s) => s.today(horizonDays: horizonDays));
-
-  @override
   Future<Dashboard> dashboard({
     int horizonDays = 4,
     int dueWithinDays = 7,
@@ -210,34 +191,12 @@ class BackgroundCatalogueReader implements CatalogueReader {
   );
 
   @override
-  Future<List<StagePace>> stagePaces() => _ask((s) => s.stagePaces());
-
-  @override
-  Future<Map<String, GroupSignals>> signals({bool includeDone = false}) =>
-      _ask((s) => s.signals(includeDone: includeDone));
-
-  @override
-  Future<List<({DateTime day, Duration worked})>> weekHours({
-    DateTime? weekOf,
-  }) => _ask((s) => s.weekHours(weekOf: weekOf));
-
-  @override
-  Future<List<DayInterval>> dayIntervals({DateTime? day}) =>
-      _ask((s) => s.dayIntervals(day: day));
-
-  @override
   Future<Map<int, Duration>> workedOn(List<int> taskIds) =>
       _ask((s) => s.workedOn(taskIds));
 
   @override
-  Future<WorkInterval?> runningTimer() => _ask((s) => s.runningTimer());
-
-  @override
   Future<List<DueRevision>> dueRevisions(DueTarget target) =>
       _ask((s) => s.dueRevisions(target));
-
-  @override
-  Future<({int inHand, int waiting})> holding() => _ask((s) => s.holding());
 
   @override
   Future<List<String?>> lanes() => _ask((s) => s.lanes());
@@ -337,9 +296,6 @@ class BackgroundCatalogueReader implements CatalogueReader {
   archived() => _ask((s) => s.archived());
 
   @override
-  Future<bool> hasGroupOrder() => _ask((s) => s.hasGroupOrder);
-
-  @override
   Future<List<RoleRow>> roles() => _ask((s) => s.roles());
 
   @override
@@ -428,11 +384,6 @@ class BackgroundCatalogueReader implements CatalogueReader {
   );
 
   @override
-  Future<({LaneLayout layout, List<String> unplaced})> calendarLayout({
-    CalendarBasis basis = CalendarBasis.work,
-  }) => _ask((s) => s.calendarLayout(basis: basis));
-
-  @override
   Future<void> close() async {
     if (_closed) return;
     _toIsolate.send(null); // asks the isolate to close its db and exit
@@ -458,7 +409,7 @@ class BackgroundCatalogueReader implements CatalogueReader {
     }
     // Every query brings the caller's clock; nothing reads it before.
     late DateTime now;
-    final store = CatalogueStore(db, clock: () => now);
+    final store = CatalogueReads(db, clock: () => now);
     final inbox = RawReceivePort();
     inbox.handler = (Object? message) {
       if (message case (final int id, final DateTime at, final _Query query)) {

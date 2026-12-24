@@ -6,6 +6,8 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 /// 유저 2026-12-01: on the work chart, a bar adjusted (moved, stretched)
 /// onto another bar of its lane goes to the overflow rows — no two bars
 /// share days in a lane — and stays there until it is dragged back.

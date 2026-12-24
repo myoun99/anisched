@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_catalogue.dart';
+import 'support/store_reads.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 

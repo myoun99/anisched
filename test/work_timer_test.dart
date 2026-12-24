@@ -8,6 +8,8 @@ import 'package:anisched/src/services/work_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   final t0 = DateTime.utc(2026, 11, 27, 9);
   late DateTime now;
@@ -126,30 +128,6 @@ void main() {
       expect(stopped.elapsed(now), Duration.zero);
     });
 
-    test('workedBetween clips to the range and includes a running timer', () {
-      final db = openAppDatabase(':memory:');
-      addTearDown(db.close);
-      final store = WorkTimerStore(db, clock: clock);
-      now = DateTime.utc(2026, 11, 27, 22);
-      store.start();
-      now = DateTime.utc(2026, 11, 28, 1);
-      store.stop();
-      now = DateTime.utc(2026, 11, 28, 3);
-      store.start();
-      now = DateTime.utc(2026, 11, 28, 4);
-
-      final day27 = store.workedBetween(
-        DateTime.utc(2026, 11, 27),
-        DateTime.utc(2026, 11, 28),
-      );
-      final day28 = store.workedBetween(
-        DateTime.utc(2026, 11, 28),
-        DateTime.utc(2026, 11, 29),
-      );
-      expect(day27, const Duration(hours: 2));
-      expect(day28, const Duration(hours: 2));
-    });
-
     test('time can be recorded on a task', () {
       final db = openAppDatabase(':memory:');
       addTearDown(db.close);
@@ -172,57 +150,6 @@ void main() {
       store.start(); // untracked time does not count toward the task
       now = t0.add(const Duration(hours: 1));
       expect(store.workedOn(1), const Duration(minutes: 20));
-    });
-  });
-
-  group('week hours and day intervals', () {
-    test('per working day of the week, cut at the day start', () {
-      final db = openAppDatabase(':memory:');
-      addTearDown(db.close);
-      // now: Friday 2026-11-27 14:00 local.
-      var clockNow = DateTime(2026, 11, 27, 14);
-      final store = CatalogueStore(db, clock: () => clockNow);
-      final timer = WorkTimerStore(db, clock: () => clockNow.toUtc());
-      void work(DateTime from, Duration d) {
-        clockNow = from;
-        timer.start();
-        clockNow = from.add(d);
-        timer.stop();
-      }
-
-      work(DateTime(2026, 11, 23, 10), const Duration(hours: 2)); // Mon
-      work(DateTime(2026, 11, 25, 23), const Duration(hours: 3)); // Wed→Thu
-      work(DateTime(2026, 11, 22, 10), const Duration(hours: 9)); // last Sun
-      clockNow = DateTime(2026, 11, 27, 13);
-      timer.start(); // running since 13:00
-      clockNow = DateTime(2026, 11, 27, 14);
-
-      final week = store.weekHours();
-      expect(week.first.day, DateTime(2026, 11, 23));
-      expect(week.map((d) => d.worked.inMinutes), [
-        120, 0, 60, 120, 60, 0, 0, //
-      ]);
-
-      // With days starting at 05:00, Wed 23:00–Thu 02:00 is all Wednesday.
-      store.settings.dayStartMinutes = 300;
-      expect(store.weekHours().map((d) => d.worked.inMinutes), [
-        120, 0, 180, 0, 60, 0, 0, //
-      ]);
-
-      // Weeks can start on Sunday.
-      store.settings
-        ..dayStartMinutes = 0
-        ..weekStart = DateTime.sunday;
-      final sunWeek = store.weekHours();
-      expect(sunWeek.first.day, DateTime(2026, 11, 22));
-      expect(sunWeek.first.worked, const Duration(hours: 9));
-
-      final today = store.dayIntervals();
-      expect(today, hasLength(1));
-      expect(today.single.running, isTrue);
-      expect(today.single.end.difference(today.single.start).inMinutes, 60);
-      final wed = store.dayIntervals(day: DateTime(2026, 11, 25, 12));
-      expect(wed.single.end.difference(wed.single.start).inMinutes, 60);
     });
   });
 

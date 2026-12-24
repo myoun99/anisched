@@ -3,6 +3,8 @@ import 'package:anisched/src/services/database.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 /// Events of one card (유저 2026-11-28 정정): a part × stage, or the
 /// part-less cuts of an episode × stage — not the whole episode.
 void main() {

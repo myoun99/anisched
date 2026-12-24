@@ -3,10 +3,11 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   DateTime d(int day) => DateTime(2026, 12, day);
   Span s(String k, int from, int to) => Span(k, d(from), d(to));
-  DateTime u(int day) => DateTime.utc(2026, 12, day);
 
   test('non-overlapping bars share a lane; a bar may start the day after', () {
     final l = layoutLanes([s('a', 1, 3), s('b', 4, 6), s('c', 7, 7)], 2);
@@ -34,7 +35,6 @@ void main() {
       s('e', 12, 12),
     ], 2);
     expect(l.overflow, {'c'});
-    expect(l.overflowRanges, [(start: u(5), end: u(6))]);
     final counts = {for (final b in l.busyDays) b.day.day: b.count};
     expect(counts[1], 1);
     expect(counts[5], 3);
@@ -217,7 +217,7 @@ void main() {
       store.pinLane(keys[0], 1);
       var lanes = store.calendarLayout().layout.laneOf;
       expect((lanes[keys[0]], lanes[keys[1]]), (1, 0));
-      store.unpinLane(keys[0]);
+      store.clearLanePins();
       expect(store.calendarLayout().layout.laneOf[keys[0]], 0);
       store
         ..pinLane(keys[0], 1)
@@ -298,7 +298,7 @@ void main() {
     expect(store.placesHeld, isFalse);
     store.holdPlaces();
     expect(store.placesHeld, isTrue);
-    store.unpinLane(store.partGroups().first.key);
+    store.clearLanePins();
     expect(store.placesHeld, isFalse);
   });
 

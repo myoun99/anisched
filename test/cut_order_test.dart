@@ -6,6 +6,8 @@ import 'package:anisched/src/services/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 /// One cut order everywhere (유저 2026-11-28): numbers by value, then names
 /// that are not numbers in the order they were added.
 void main() {
@@ -31,8 +33,8 @@ void main() {
       sortedByCutNumber(['C013', 'C012A', 'BANK1', 'C007'], (n) => n, c3),
       ['C007', 'C012A', 'C013', 'BANK1'],
     );
-    expect(compareCutNumbers('12A', '12B'), lessThan(0));
-    expect(compareCutNumbers('BANK1', 'CAM'), 0); // tied: added order decides
+    // Names are tied: the order they were added in decides.
+    expect(cutSortKey('BANK1', c3), cutSortKey('CAM', c3));
   });
 
   test('the store reads cuts in that order on every path, names as added', () {

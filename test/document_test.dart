@@ -14,6 +14,8 @@ import 'package:anisched/src/services/schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 /// One device: its own app container, working database and session.
 class Device {
   Device._(this.folder, this.db, this.session);

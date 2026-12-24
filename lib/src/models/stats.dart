@@ -215,15 +215,10 @@ class StatsNode extends StatsSlice {
 
   final List<StatsNode> children = [];
 
-  /// [StatsSlice.onTime] / [StatsSlice.withDue] / [StatsSlice.retaken]
+  /// [StatsSlice.onTime] / [StatsSlice.retaken]
   /// under the names the views use.
   int get dueKept => onTime;
-  int get dueTotal => withDue;
   int get retakes => retaken;
-
-  /// A cut leaf: its timer time by stage (its one stage).
-  Map<String, Duration>? get workedByStage =>
-      level == StatsLevel.cut ? {stageName!: worked} : null;
 
   /// A cut leaf: timer stretches with time in the range, its take, its
   /// status, handed off.

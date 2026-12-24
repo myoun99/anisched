@@ -128,7 +128,8 @@ final rules = <Rule>[
     by: RegExp(r'\b(layoutLanes|settledPins|LaneLayout)\('),
     home: {
       'src/models/lanes.dart',
-      'src/services/catalogue_store.dart',
+      'src/services/catalogue/reads/board_reads.dart',
+      'src/services/catalogue/writes/place_writes.dart',
       'src/ui/views/work_view.dart',
     },
     owed: {},
@@ -144,7 +145,7 @@ final rules = <Rule>[
     home: {},
     // Counted exactly: a third writer in the store breaks the count.
     owed: {
-      'src/services/catalogue_store.dart': (
+      'src/services/catalogue/writes/status_writes.dart': (
         3,
         '_setOneStatus stamps the first hand-in and a retake take; '
             '_setOneHandedIn corrects either (one UPDATE on its table)',
@@ -271,10 +272,11 @@ final rules = <Rule>[
       'src/ui/client_chip.dart',
       'src/ui/color_pick.dart',
       // The document's own fields and sums of them (data lane).
-      'src/models/progress.dart',
+      'src/models/task_rows.dart',
       'src/models/stats.dart',
       'src/models/work_time.dart',
-      'src/services/catalogue_store.dart',
+      'src/services/catalogue/reads/stats_reads.dart',
+      'src/services/catalogue/reads/work_time_reads.dart',
     },
     owed: {
       'src/ui/views/work_time_card.dart': (
@@ -347,7 +349,7 @@ final rules = <Rule>[
       r'waiting\s*>\s*0\s*&&\s*\w+\.inHand\s*==\s*0'
       r'|\bfaded:\s*[^,\n]*\b(isOpen|isHanded|archived|handedOff)\b',
     ),
-    home: {'src/models/progress.dart'},
+    home: {'src/models/task_rows.dart'},
     owed: {},
     planted: 'ChartBar(faded: !g.status.isOpen)',
   ),
@@ -355,16 +357,10 @@ final rules = <Rule>[
     name:
         'the charts lay out the groups the shared filter shows (board): '
         'no second read of the cards for the lanes',
-    by: RegExp(r'\b_(layout|laid)\(\s*[^,]*partGroups\('),
+    by: RegExp(r'\b_?(layoutOf|laid)\(\s*[^,]*partGroups\('),
     home: {},
-    owed: {
-      'src/services/catalogue_store.dart': (
-        1,
-        'calendarLayout: the default calendar for the reader\'s own '
-            'callers, the very groups board() reads with no flag',
-      ),
-    },
-    planted: '_layout(plain ? groups : partGroups(), basis)',
+    owed: {},
+    planted: 'layoutOf(plain ? groups : partGroups(), basis)',
   ),
 ];
 

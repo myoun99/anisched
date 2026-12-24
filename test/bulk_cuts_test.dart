@@ -23,33 +23,6 @@ void main() {
   int stage(int w, String name) =>
       store.stages(w).firstWhere((s) => s.name == name).id;
 
-  test('a work, an episode and its cuts in one call', () {
-    final r = store.createWorkWithCuts(
-      '극장판',
-      '본편',
-      'C001~C005, C007',
-      partLabel: 'A',
-    );
-    expect(numbers(r.episodeId), [
-      'C001',
-      'C002',
-      'C003',
-      'C004',
-      'C005',
-      'C007',
-    ]);
-    expect(store.parts(r.episodeId).single.plannedCutCount, 6);
-    expect(store.works().single.title, '극장판');
-  });
-
-  test('unreadable input creates nothing', () {
-    expect(
-      () => store.createWorkWithCuts('W', '#1', 'C1~C3, C9~C2'),
-      throwsA(isA<CutNumbersException>()),
-    );
-    expect(store.works(), isEmpty);
-  });
-
   test('missing numbers out, shared cuts, renumbering', () {
     final w = store.createWork('W');
     final r = store.addEpisodeWithCuts(w, '#1', 'C010~C016', partLabel: 'B');
@@ -57,7 +30,7 @@ void main() {
     store.addTasksForPart(r.partId!, lo);
 
     // 결번: C013 does not exist after all.
-    expect(store.removeCuts(r.episodeId, ['C013', 'C099']), ['C099']);
+    store.removeCutIds([r.cutIds[3]]);
     expect(numbers(r.episodeId), [
       'C010',
       'C011',
@@ -237,19 +210,7 @@ void main() {
       }
     }
     expect(store.roles().first.stages, ['LO', '원화']);
-    final w = store.createWork('W');
-    final r = store.addEpisodeWithCuts(w, '#1', 'C1~C3', partLabel: 'B');
-    final genga = store.roles().first.id;
-    final made = store.applyRole(genga, workId: w, partId: r.partId);
-    expect(made, hasLength(6)); // 3 cuts × LO, 원화
-    expect(store.partGroups().map((g) => g.stageName).toSet(), {'LO', '원화'});
-    // Applying again adds nothing.
-    expect(store.applyRole(genga, workId: w, partId: r.partId), isEmpty);
-    // A role with a stage the work lacks adds that stage to the work.
     final niwon = store.createRole('2원', ['2원']);
-    final solo = store.addCut(r.episodeId, 'C9');
-    expect(store.applyRole(niwon, workId: w, cutIds: [solo]), hasLength(1));
-    expect(store.stages(w).last.name, '2원');
     // Edit and remove roles.
     store
       ..renameRole(niwon, '제2원화')
@@ -274,24 +235,6 @@ void main() {
     expect(store.roles().firstWhere((r) => r.id == mine).seedKey, isNull);
   });
 
-  test('checkboxes: tasks from a list of stages; a role ticks its boxes', () {
-    final w = store.createWork('W');
-    final r = store.addEpisodeWithCuts(w, '#1', 'C1~C2', partLabel: 'B');
-    final lo = stage(w, 'LO');
-    // "LO only" is not a role: just tick LO.
-    expect(store.addTasksForStages([lo], partId: r.partId), hasLength(2));
-    final sakkan = store.roles().firstWhere((x) => x.name == '작감').id;
-    final ids = store.roleStageIds(sakkan, w);
-    expect(
-      ids.map((id) => store.stages(w).firstWhere((s) => s.id == id).name),
-      ['LO/작감', '원화/작감'],
-    );
-    expect(
-      store.addTasksForStages([lo, ...ids], partId: r.partId),
-      hasLength(4), // LO already there
-    );
-  });
-
   test('cut and episode numbers follow the document styles', () {
     final w = store.createWork('W');
     expect(store.numberStyles(), (
@@ -301,7 +244,7 @@ void main() {
     expect(formatCutNumber(1, store.settings.cutStyle), 'C001');
     expect(formatEpisodeNumber(7, store.settings.episodeStyle), '#07');
     final ep = store.addEpisode(w, '#1');
-    store.addCutRun(ep, start: 98, count: 3);
+    store.addCuts(ep, ['98', 'C99', 'c100']);
     expect(numbers(ep), ['C098', 'C099', 'C100']);
 
     // One setting for every work; the two styles are separate.
@@ -311,7 +254,7 @@ void main() {
     expect(formatCutNumber(12, store.settings.cutStyle), '0012');
     expect(formatEpisodeNumber(7, store.settings.episodeStyle), 'EP007');
     final other = store.addEpisode(store.createWork('V'), '#1');
-    store.addCutRun(other, start: 1, count: 2);
+    store.addCuts(other, ['1', 'C2']);
     expect(numbers(other), ['0001', '0002']);
     expect(
       () => store.settings.cutStyle = (prefix: 'C', digits: 0),
@@ -357,7 +300,8 @@ void main() {
     expect(paceOf(store, g)!.remaining, 1);
 
     // The recent pace counts the pair once.
-    expect(store.usualPaces().singleWhere((u) => u.stageName == 'LO').cuts, 1);
+    final paces = store.stagePaces().singleWhere((p) => p.stageName == 'LO');
+    expect(paces.recent.cuts, 1);
     store.setStatusMany(g.tasks.map((t) => t.id), TaskStatus.submitted);
     final stats = store.stats(from: DateTime(2026, 11), to: DateTime(2026, 12));
     expect(stats.total.handed, 2);

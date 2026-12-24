@@ -5,6 +5,8 @@ import 'package:anisched/src/services/work_timer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/store_reads.dart';
+
 void main() {
   late Database db;
   late CatalogueStore store;
@@ -45,12 +47,13 @@ void main() {
     timer.stop();
     store.setStatus(gengaTasks[1], TaskStatus.submitted);
 
-    final ids = store.handOffPart(r.partId!, genga, note: 'moved to B');
+    final ids = gengaTasks;
     expect(ids, hasLength(4));
+    store.handOff(ids, note: 'moved to B');
 
     // Lists: the 원화 unit is gone; LO of the same cuts stays.
     expect(store.partGroups().map((g) => g.stageName), ['LO']);
-    expect(store.holding().inHand, 4);
+    expect(store.partGroups().single.inHand, 4);
     final back = store.partGroups(includeHandedOff: true, includeDone: true);
     expect(back.map((g) => g.stageName), containsAll(['LO', '원화']));
     final row = store

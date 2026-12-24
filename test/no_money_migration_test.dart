@@ -137,7 +137,7 @@ INSERT INTO settings (key, value) VALUES ('seconds_rounding', 'exact'),
     final store = CatalogueStore(db, clock: () => DateTime(2026, 12, 1));
     final g = store.partGroups(includeDone: true).single;
     expect((g.total, g.tasks.first.take, g.tasks.first.lengthMs), (2, 2, 2500));
-    expect(store.dayIntervals(day: DateTime(1970)), isNotNull);
+    expect(store.workDay(day: DateTime(1970)).stretches, isNotNull);
 
     // Foreign keys are on again, and every row still has what it points at.
     expect(db.select('PRAGMA foreign_keys;').single.columnAt(0), 1);

@@ -1,6 +1,8 @@
 /// Domain values for the work catalogue. Pure Dart — no database, no UI.
 library;
 
+export 'work_day.dart';
+
 /// Where a task stands. Stored as [dbName].
 /// In flow order: received → in progress → submitted (finished, out of the
 /// user's hands); a retake comes back after it. 2026-11-28 유저: 완료와 제출
@@ -51,52 +53,6 @@ String naturalSortKey(String label) =>
       (m) => m[0]!.replaceFirst(RegExp('^0+(?=.)'), '').padLeft(10, '0'),
     );
 
-// ---- where a working day begins: the one place (a ratchet holds it) ----
-
-/// When the working day named by the local date [day] begins: days begin
-/// [dayStartMinutes] after midnight (0 = midnight).
-DateTime workDayStart(DateTime day, int dayStartMinutes) => DateTime(
-  day.year,
-  day.month,
-  day.day,
-).add(Duration(minutes: dayStartMinutes));
-
-/// The working day (a local date) [t] belongs to: before the day start
-/// it is still the day before.
-DateTime workDayOf(DateTime t, int dayStartMinutes) {
-  final local = t.toLocal();
-  final midnight = DateTime(local.year, local.month, local.day);
-  return local.isBefore(workDayStart(midnight, dayStartMinutes))
-      ? DateTime(local.year, local.month, local.day - 1)
-      : midnight;
-}
-
-/// The local `[start, end)` of the working day [date] falls on.
-({DateTime start, DateTime end}) dayRange(DateTime date, int dayStartMinutes) {
-  final day = workDayOf(date, dayStartMinutes);
-  return (
-    start: workDayStart(day, dayStartMinutes),
-    end: workDayStart(
-      DateTime(day.year, day.month, day.day + 1),
-      dayStartMinutes,
-    ),
-  );
-}
-
-/// [at] moved to the working day [day] (a local date), its time within
-/// its own working day kept: what a corrected hand-in date becomes. One
-/// rule, so a late-night hand-in stays on the day it is moved to.
-DateTime movedToWorkDay(DateTime at, DateTime day, int dayStartMinutes) {
-  final into = at.difference(dayRange(at, dayStartMinutes).start);
-  return workDayStart(
-    DateTime(day.year, day.month, day.day),
-    dayStartMinutes,
-  ).add(into);
-}
-
-/// What `CatalogueStore.deleteTasks` would take away, for the confirmation
-/// before it: the tasks, the cuts, episodes and works left empty by them,
-/// and the timer time recorded on the tasks, in whole minutes.
 /// A role (담당): a named set of stages. [seedKey] marks one the app
 /// seeded and the user has not renamed — the screens name it by the key
 /// in the user's language; null shows [name] as typed.
@@ -113,6 +69,9 @@ typedef PresetRow = ({
   List<String> stages,
 });
 
+/// What `CatalogueStore.deleteTasks` would take away, for the confirmation
+/// before it: the tasks, the cuts, episodes and works left empty by them,
+/// and the timer time recorded on the tasks, in whole minutes.
 typedef DeletionSummary = ({
   int tasks,
   int cuts,
