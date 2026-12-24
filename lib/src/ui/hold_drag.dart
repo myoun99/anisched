@@ -33,6 +33,10 @@ class HoldDrag extends OneSequenceGestureRecognizer {
   /// A finger that wanders this far before the hold is up is swiping.
   static const wander = 10.0;
 
+  /// The one pointer that waits or carries, of all the things that can
+  /// be: a second finger anywhere is a pinch.
+  static HoldDrag? _busy;
+
   int? _pointer;
   Offset _from = Offset.zero;
   Timer? _timer;
@@ -42,6 +46,12 @@ class HoldDrag extends OneSequenceGestureRecognizer {
   @override
   void addAllowedPointer(PointerDownEvent event) {
     if (_pointer != null) return;
+    final other = _busy;
+    if (other != null && other._pointer != event.pointer) {
+      if (!other._on) other._giveUp();
+      return;
+    }
+    _busy = this;
     super.addAllowedPointer(event);
     _pointer = event.pointer;
     _from = event.position;
@@ -117,6 +127,7 @@ class HoldDrag extends OneSequenceGestureRecognizer {
   void didStopTrackingLastPointer(int pointer) {
     _wait();
     _pointer = null;
+    if (_busy == this) _busy = null;
     if (_on) {
       _on = false;
       onCancel?.call();
@@ -127,6 +138,7 @@ class HoldDrag extends OneSequenceGestureRecognizer {
   @override
   void dispose() {
     _wait();
+    if (_busy == this) _busy = null;
     super.dispose();
   }
 

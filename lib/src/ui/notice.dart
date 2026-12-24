@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fit_text.dart';
 import 'frame.dart';
 
 /// A notice's one action (an undo, mostly).
@@ -28,7 +29,7 @@ void showNotice(
         persist: false,
         // Clear of the timer's pill, wherever it floats.
         behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(12, 0, 12, noticeLift()),
+        margin: noticePlace(_wide(context, text, icon, action)),
         duration: action == null ? noticeTime : noticeTimeWithAction,
         content: icon == null
             ? Text(text)
@@ -49,4 +50,27 @@ void showNotice(
         },
       ),
     );
+}
+
+/// As wide as its words, on one line, with its icon and button.
+double _wide(
+  BuildContext context,
+  String text,
+  IconData? icon,
+  NoticeAction? action,
+) {
+  final theme = Theme.of(context);
+  final words =
+      theme.snackBarTheme.contentTextStyle ??
+      theme.textTheme.bodyMedium ??
+      const TextStyle(fontSize: 14);
+  return widestText(context, [text], words) +
+      32 +
+      (icon == null ? 0 : 26) +
+      (action == null
+          ? 0
+          : 40 +
+                widestText(context, [
+                  action.label,
+                ], theme.textTheme.labelLarge ?? words));
 }

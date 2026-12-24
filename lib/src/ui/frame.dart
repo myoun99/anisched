@@ -45,7 +45,7 @@ class _AppFrameState extends State<AppFrame> {
   final _screen = GlobalKey();
   final _room = GlobalKey();
 
-  /// The frame on screen: a notice asks for its room ([noticeLift]).
+  /// The frame on screen: a notice asks for its room ([noticePlace]).
   static _AppFrameState? _shown;
 
   @override
@@ -403,24 +403,48 @@ class PillHost extends InheritedWidget {
   bool updateShouldNotify(PillHost old) => old.pill != pill;
 }
 
-/// How high off the floor a notice stands: under the pill where the pill
-/// leaves it the room, else over it.
-double noticeLift() {
+/// Where a notice [wide] lies over the screen: on the floor of the part
+/// the pill floats in — beside the pill where there is room, else over
+/// it, else under it — never on the pill.
+EdgeInsets noticePlace(double wide) {
   Rect? rect(GlobalKey? k) => switch (k?.currentContext?.findRenderObject()) {
     final RenderBox b when b.hasSize => b.localToGlobal(Offset.zero) & b.size,
     _ => null,
   };
-  const low = 8.0;
+  const gap = 8.0;
+  const side = PillArea.margin;
   // Two lines of a notice and its button.
   const tall = 84.0;
-  final (room, pill) = (
-    rect(_AppFrameState._shown?._room),
-    _PillAreaState._all.map((a) => rect(a._pill)).nonNulls.firstOrNull,
-  );
-  if (room == null || pill == null) return low;
-  if (room.bottom - pill.bottom >= tall + low * 2) return low;
-  final over = room.bottom - pill.top + low;
-  return over + tall <= room.height ? over : low;
+  final room = rect(_AppFrameState._shown?._room);
+  if (room == null) return const EdgeInsets.fromLTRB(side, 0, side, gap);
+  final area = _PillAreaState._all
+      .where((a) => a._pill.currentContext != null)
+      .firstOrNull;
+  final (floor, pill) = (rect(area?._area) ?? room, rect(area?._pill));
+  EdgeInsets at(double left, double width, double bottom) =>
+      EdgeInsets.fromLTRB(
+        left - room.left,
+        0,
+        room.right - left - width,
+        room.bottom - bottom,
+      );
+  final widest = floor.width - 2 * side;
+  final w = wide < widest ? wide : widest;
+  final middle = floor.left + (floor.width - w) / 2;
+  final low = floor.bottom - side;
+  // Clear of it, under it on the floor.
+  if (pill == null || low - pill.bottom >= tall + gap) {
+    return at(middle, w, low);
+  }
+  if (pill.left - gap - (floor.left + side) >= w) {
+    return at(floor.left + side, w, pill.bottom);
+  }
+  if (floor.right - side - (pill.right + gap) >= w) {
+    return at(pill.right + gap, w, pill.bottom);
+  }
+  return pill.top - gap - tall >= room.top
+      ? at(middle, w, pill.top - gap)
+      : at(middle, w, low);
 }
 
 /// [child] with the pill floating over it at [pillPlace], over nothing

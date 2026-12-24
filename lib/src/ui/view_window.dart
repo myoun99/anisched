@@ -74,7 +74,8 @@ Future<void> showViewWindow(
                 ),
             ]),
           if (of.isChart)
-            ..._chart(context, data, size, charted: !asList() || of == .work),
+            _daysShown(data, size, charted: !asList() || of == .work),
+          ..._filter(data, act, of),
           if (of == Viewed.schedule)
             _Group(S.order.t, [
               ChoicePill(
@@ -93,51 +94,52 @@ Future<void> showViewWindow(
                 onTap: act.when(act.clearPins),
               ),
             ]),
-          ..._filter(data, act, of),
+          if (of.isChart) ..._dates(charted: !asList() || of == .work),
         ],
       ),
     ),
   ),
 );
 
-/// The days: how many at once, how they are laid, the ruler's rows. Not
-/// [charted] (the list), they stay where they are, off.
-List<Widget> _chart(
-  BuildContext context,
+/// How many days at once. Not [charted] (the list), or in the banded
+/// views, it stays where it is, off.
+Widget _daysShown(
   CatalogueController data,
   SizeClass size, {
   required bool charted,
 }) {
   final running = chartPeriod.value == ChartPeriod.running;
   final shown = ChartWindow.of(data.clock(), size, chartView.value).shown;
+  return _Group(
+    S.daysShown.t,
+    on: charted && running,
+    [
+      for (final MapEntry(key: days, value: word) in daysAtOnce().entries)
+        ChoicePill(
+          key: Key('days-$days'),
+          label: word,
+          selected: shown == days,
+          onTap: () => chartView.value = chartView.value.zoomed(days),
+        ),
+    ],
+    // A pinch and Ctrl + wheel do the same; these are for the rest.
+    tail: [
+      for (final zoomIn in [false, true])
+        IconButton(
+          key: Key(zoomIn ? 'zoom-in' : 'zoom-out'),
+          tooltip: (zoomIn ? S.zoomIn : S.zoomOut).t,
+          onPressed: () =>
+              chartView.value = chartView.value.stepped(shown, zoomIn: zoomIn),
+          icon: Icon(zoomIn ? Icons.zoom_in : Icons.zoom_out, size: 22),
+        ),
+    ],
+  );
+}
+
+/// How the dates are laid, and the ruler's rows.
+List<Widget> _dates({required bool charted}) {
   final rows = rulerRows.value;
   return [
-    _Group(
-      S.daysShown.t,
-      on: charted && running,
-      [
-        for (final MapEntry(key: days, value: word) in daysAtOnce().entries)
-          ChoicePill(
-            key: Key('days-$days'),
-            label: word,
-            selected: shown == days,
-            onTap: () => chartView.value = chartView.value.zoomed(days),
-          ),
-      ],
-      // A pinch and Ctrl + wheel do the same; these are for the rest.
-      tail: [
-        for (final zoomIn in [false, true])
-          IconButton(
-            key: Key(zoomIn ? 'zoom-in' : 'zoom-out'),
-            tooltip: (zoomIn ? S.zoomIn : S.zoomOut).t,
-            onPressed: () => chartView.value = chartView.value.stepped(
-              shown,
-              zoomIn: zoomIn,
-            ),
-            icon: Icon(zoomIn ? Icons.zoom_in : Icons.zoom_out, size: 22),
-          ),
-      ],
-    ),
     _Group(S.dateLayout.t, on: charted, [
       for (final p in ChartPeriod.values)
         ChoicePill(

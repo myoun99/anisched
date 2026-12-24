@@ -18,17 +18,18 @@ class ChartDrag {
 }
 
 /// Days [a] to [b] of a chart in words: 「12/3(목) ~ 12/5(토) · 3일」.
-String chartDaysText(DateTime a, DateTime b) {
-  // A chart's days are midnights in UTC; the words want them local.
-  DateTime local(DateTime d) => DateTime(d.year, d.month, d.day);
-  return [
-    daysText(local(a), local(b)),
-    ?spanLengthText(local(a), local(b)),
-  ].join(' · ');
-}
+String chartDaysText(DateTime a, DateTime b) => [
+  daysText(startOfDay(a), startOfDay(b)),
+  ?chartLengthText(a, b),
+].join(' · ');
+
+/// The length of the dates [a] to [b], in words; null for one day.
+String? chartLengthText(DateTime a, DateTime b) =>
+    spanLengthText(startOfDay(a), startOfDay(b));
 
 /// A day marked down the whole chart — a dashed line at its end, under
-/// the bars, its [text] on the ruler (the open card's deadline).
+/// the bars, its [text] on the ruler (the open card's deadline). [day] is
+/// a date.
 typedef ChartMark = ({DateTime day, String text});
 
 /// Hands the board's drag-preview notifier to its bars.
@@ -424,7 +425,7 @@ class _ChartBoardState extends State<ChartBoard> {
               key: const Key('chart-mark'),
               painter: _MarkPainter(
                 widget.window,
-                chartDay(m.day),
+                m.day,
                 Theme.of(context).colorScheme.error,
               ),
             ),

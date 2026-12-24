@@ -94,10 +94,12 @@ void main() {
       'it, and the banded views have no count', (t) async {
     await pump(t, AppView.timeline);
     await open(t);
-    expect(on(t, 'days-14'), isFalse);
-    await press(t, 'days-14');
-    expect(chartView.value.days, 14);
+    // What the screen starts with is one of them.
     expect(on(t, 'days-14'), isTrue);
+    await press(t, 'days-31');
+    expect(chartView.value.days, 31);
+    expect(on(t, 'days-31'), isTrue);
+    await press(t, 'days-14');
     await press(t, 'zoom-out');
     expect(chartView.value.days, 21);
     expect(on(t, 'days-14'), isFalse);

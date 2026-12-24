@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../controllers/unit_actions.dart' show startOfDay;
 import '../models/progress.dart';
 import 'due_button.dart';
 import 'format.dart';
@@ -111,7 +112,10 @@ class _EventEditorState extends State<_EventEditor> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return AlertDialog(
-      title: DialogTitle(Icons.event_note_outlined, formatDate(widget.day)),
+      title: DialogTitle(
+        Icons.event_note_outlined,
+        formatDate(startOfDay(widget.day)),
+      ),
       content: SizedBox(
         width: 360,
         child: Column(

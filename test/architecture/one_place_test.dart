@@ -240,6 +240,17 @@ final rules = <Rule>[
   ),
   (
     name:
+        'a date is not taken through the time zone (dateOf); chartDay is for '
+        'instants, on their way into a chart',
+    by: RegExp(
+      r'\bchartDay\(\s*(DateTime\(|dateOf\(|(\w+\.)*(day|date|from|to)\s*\))',
+    ),
+    home: {},
+    owed: {},
+    planted: 'final at = chartDay(e.date);',
+  ),
+  (
+    name:
         'which days carry a number (and a weekday) is judged in one place '
         '(DayLabels: one ladder, hung on each month\'s 1st)',
     by: RegExp(

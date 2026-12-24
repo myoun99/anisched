@@ -314,7 +314,7 @@ class _TodayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     ChartPaints.today++;
     final window = this.window.value;
-    final today = window.indexOf(this.today);
+    final today = window.indexOf(chartDay(this.today));
     if (today < 0 || today >= window.days) return;
     final dw = size.width / window.days;
     canvas.drawRect(
@@ -525,7 +525,7 @@ class ChartHeader extends StatelessWidget {
             child: CustomPaint(
               painter: _HeaderPainter(
                 window: window,
-                today: window.indexOf(today),
+                today: window.indexOf(chartDay(today)),
                 days: days,
                 marks: dayMarkColors(context),
                 muted: c.muted,

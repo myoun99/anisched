@@ -27,9 +27,9 @@ class ChartWindow {
     final n =
         days ??
         switch (size) {
-          SizeClass.wide => 35,
-          SizeClass.medium => 24,
-          SizeClass.narrow => 10,
+          // Counts the 「보기」 window names: a month, two weeks.
+          SizeClass.wide || SizeClass.medium => 31,
+          SizeClass.narrow => 14,
         };
     final before = _before(n);
     final today = chartDay(now);
@@ -57,10 +57,10 @@ class ChartWindow {
   /// Columns across the width (the scale); [days] may hold a spare one.
   final int shown;
 
-  /// Column of [t] (may fall outside 0..days-1).
-  int indexOf(DateTime t) => chartDay(t).difference(start).inDays;
+  /// Column of the date [day] (may fall outside 0..days-1).
+  int indexOf(DateTime day) => dateOf(day).difference(start).inDays;
 
-  /// A bar from [from] to [to] shows in this window.
+  /// A bar over the dates [from] to [to] shows in this window.
   bool meets(DateTime from, DateTime to) =>
       indexOf(to) >= 0 && indexOf(from) < days;
 
@@ -235,7 +235,10 @@ class FixedWindow implements ValueListenable<ChartWindow> {
   int get hashCode => value.hashCode;
 }
 
-/// Local calendar day as a UTC midnight, so day differences are exact.
+/// The day of a chart the instant [t] falls on. A chart deals in dates
+/// alone (UTC midnights: day differences are exact): an instant goes
+/// through here once, on its way in, and a date never does — taken
+/// through the time zone it would slip a day west of Greenwich.
 DateTime chartDay(DateTime t) => calendarDay(t);
 
 /// The card opened in a chart, by its key; null: none.

@@ -886,7 +886,7 @@ void main() {
             act: act,
             size: size,
             dark: dark,
-            session: base.startsWith('frame') ? frameSession() : null,
+            session: frameSession(),
             file: File('${out.path}/$name-$label.png'),
           ),
         );

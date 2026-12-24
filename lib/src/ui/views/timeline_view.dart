@@ -286,7 +286,7 @@ class _TimelineViewState extends State<TimelineView>
   static bool _inWindow(PartGroup g, ChartWindow w) {
     final s = g.kickoffAt;
     final e = g.dueAt;
-    return s != null && e != null && w.meets(s, e);
+    return s != null && e != null && w.meets(chartDay(s), chartDay(e));
   }
 
   /// [g]'s bar, its episode's events and its own., its plan under it.
@@ -304,15 +304,15 @@ class _TimelineViewState extends State<TimelineView>
     final onSchedule = widget.onSchedule;
     bool onBar(DateTime d) =>
         dated &&
-        !chartDay(d).isBefore(chartDay(start)) &&
-        !chartDay(d).isAfter(chartDay(end));
+        !dateOf(d).isBefore(chartDay(start)) &&
+        !dateOf(d).isAfter(chartDay(end));
     return [
       if (dated)
         ChartBar(
           key: Key(stage ? 'tl-stage-bar-${g.key}' : 'tl-bar-${g.key}'),
           window: window,
-          start: start,
-          end: end,
+          start: chartDay(start),
+          end: chartDay(end),
           color: stageColor(g.stageName),
           textColor: barInk,
           stage: stageText(g.stageName),
@@ -329,8 +329,8 @@ class _TimelineViewState extends State<TimelineView>
         ChartPlanLine(
           key: Key('tl-plan-${p.id}'),
           window: window,
-          start: p.start,
-          end: p.end,
+          start: chartDay(p.start),
+          end: chartDay(p.end),
         ),
       // The episode's own events (once on a bundle's row), then this
       // card's alone.
@@ -385,46 +385,48 @@ class EventMark extends StatelessWidget {
         // The bar under it is pressed too: a drag there carries it.
         behavior: HitTestBehavior.translucent,
         child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: onBar
-                // Its own light ground: the bar's words and length may run
-                // under it.
-                ? BoxDecoration(
-                    color: const Color(0xE6FFFFFF),
-                    borderRadius: BorderRadius.circular(4),
-                  )
-                : BoxDecoration(
-                    color: c.panelAlt,
-                    border: Border.all(color: c.line),
+          child: LayoutBuilder(
+            builder: (context, box) => Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                // Off a bar it fills its cell; on one it is only as wide
+                // as its words, so the bar shows around it.
+                width: onBar ? null : box.maxWidth,
+                height: onBar ? 20 : null,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    // On the bar a light ground of its own: the bar's
+                    // words and length may run under it.
+                    color: onBar ? const Color(0xE6FFFFFF) : c.panelAlt,
+                    border: onBar ? null : Border.all(color: c.line),
                     borderRadius: BorderRadius.circular(4),
                   ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              // The flag, then the title in what is left; a cell narrower
-              // than the flag (a year's band) clips it, never overflows.
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Icon(Icons.flag, size: 10, color: ink),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 11),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FitText(
-                          event.title,
-                          tooltip: false,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: ink,
+                  // A cell narrower than the flag (a year's band) has a
+                  // piece of it, never an overflow.
+                  child: box.maxWidth < 18
+                      ? ClipRect(child: Icon(Icons.flag, size: 10, color: ink))
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Row(
+                            mainAxisSize: onBar
+                                ? MainAxisSize.min
+                                : MainAxisSize.max,
+                            children: [
+                              Icon(Icons.flag, size: 10, color: ink),
+                              Flexible(
+                                child: FitText(
+                                  event.title,
+                                  tooltip: false,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),

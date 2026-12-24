@@ -39,7 +39,7 @@ class BarEnd extends StatelessWidget {
   );
 }
 
-/// A date bar inside a [ChartBoard] row: [start]..[end] (days, both
+/// A date bar inside a [ChartBoard] row: [start]..[end] (dates, both
 /// included), on the same day cells as the background. Held and dragged
 /// (a mouse just drags) it moves ([onMoved]); its two ends move alone by
 /// their circles ([onDates]). While dragging, only the board's preview
@@ -186,8 +186,8 @@ class _ChartBarState extends State<ChartBar> {
     final window = widget.window.value;
     final row = rowWidth ?? _rowWidth;
     final dw = row / window.days;
-    final s = chartDay(_start);
-    final e = chartDay(_end);
+    final s = dateOf(_start);
+    final e = dateOf(_end);
     final left = window.indexOf(s) * dw;
     final width = (e.difference(s).inDays + 1) * dw;
     // The edges in sight move with the part-day slide.
@@ -206,8 +206,8 @@ class _ChartBarState extends State<ChartBar> {
   }
 
   (DateTime, DateTime) _dates() {
-    final s = chartDay(widget.start);
-    final e = chartDay(widget.end);
+    final s = dateOf(widget.start);
+    final e = dateOf(widget.end);
     if (_edge == null) return (s, e);
     final d = Duration(days: (_dx / _dayWidth).round());
     return switch (_edge!) {
@@ -264,7 +264,7 @@ class _ChartBarState extends State<ChartBar> {
     final (s, e) = _dates();
     final edge = _edge;
     final row = _over?.row;
-    final moved = s != chartDay(widget.start) || e != chartDay(widget.end);
+    final moved = s != dateOf(widget.start) || e != dateOf(widget.end);
     _endPreview();
     setState(() {
       _edge = null;
@@ -312,7 +312,7 @@ class _ChartBarState extends State<ChartBar> {
     // Its length (「2주 2일」; none for one day) always shows (유저
     // 2026-11-30: after the stage, before the other words): at the bar's
     // right end, or beside it when the bar is too short for both.
-    final length = spanLengthText(_start, _end);
+    final length = chartLengthText(_start, _end);
     const lengthStyle = TextStyle(fontSize: 10, height: 1);
     final lengthWidth = length == null
         ? 0.0
@@ -667,7 +667,7 @@ class ChartPlanLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomSingleChildLayout(
-    delegate: _LinePlace(window, chartDay(start), chartDay(end)),
+    delegate: _LinePlace(window, start, end),
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.onSurface,

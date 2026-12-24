@@ -232,7 +232,10 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
     List<int> rows,
   ) {
     final red = Theme.of(context).colorScheme.error;
-    final due = widget.parts[opened.value]?.dueAt?.toLocal();
+    final due = switch (widget.parts[opened.value]?.dueAt) {
+      final at? => chartDay(at),
+      null => null,
+    };
     return ChartBoard(
       mark: due == null
           ? null
@@ -416,7 +419,9 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       outline: over ? red : null,
       faded: g?.faded ?? false,
       stage: g == null ? null : stageText(g.stageName),
-      hint: g == null ? null : barHint(g, s.start, s.end),
+      hint: g == null
+          ? null
+          : barHint(g, startOfDay(s.start), startOfDay(s.end)),
       label: label,
       onDates: g == null
           ? null

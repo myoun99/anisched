@@ -48,11 +48,11 @@ void main() {
     final w = ChartWindow.around(now, SizeClass.wide);
     final n = ChartWindow.around(now, SizeClass.narrow);
     expect(w.days, greaterThan(n.days));
-    expect(w.indexOf(now), 11);
-    expect(n.indexOf(now), 3);
+    expect(w.indexOf(now), 9);
+    expect(n.indexOf(now), 4);
     expect(
       ChartWindow.around(now, SizeClass.narrow, shift: 7).indexOf(now),
-      -4,
+      -3,
     );
   });
 
@@ -310,7 +310,7 @@ void main() {
         of: find.byKey(Key('tl-bar-${g.key}')),
         matching: find.byKey(const Key('bar-end')),
       );
-      const dayWidth = (1440 - 250) / 35;
+      const dayWidth = (1440 - 250) / 31;
       await showEnds(t, find.byKey(Key('tl-bar-${g.key}')));
       await t.drag(handle, const Offset(dayWidth * 3, 0));
       await t.pump();
@@ -406,7 +406,7 @@ void main() {
         of: find.byKey(Key('work-bar-${bar.key}')),
         matching: find.byKey(const Key('bar-face')),
       );
-      const dw = (1440 - 100) / 35;
+      const dw = (1440 - 100) / 31;
       await carry(t, face, const Offset(dw * 2, ChartBoard.rowExtent));
       await t.pump();
       DateTime on(DateTime d) => d.add(const Duration(days: 2));
@@ -503,8 +503,8 @@ void main() {
       addTearDown(w.dispose);
       var told = 0;
       w.addListener(() => told++);
-      // The same 35 days, said another way: no news.
-      chartView.value = const ChartView(days: 35);
+      // The same 31 days, said another way: no news.
+      chartView.value = const ChartView(days: 31);
       expect(told, 0);
       chartView.value = chartView.value.scrolled(1);
       expect(told, 1);
@@ -522,7 +522,7 @@ void main() {
       addTearDown(() => debugOnRebuildDirtyWidget = null);
       chartView.value = chartView.value.scrolled(4);
       await t.pump();
-      chartView.value = chartView.value.stepped(35, zoomIn: true);
+      chartView.value = chartView.value.stepped(31, zoomIn: true);
       await t.pump();
       debugOnRebuildDirtyWidget = null;
       expect(labels, 0);
@@ -532,7 +532,7 @@ void main() {
     // pixel from the first, the whole day ticks over only when crossed.
     testWidgets('dragging empty space scrolls by the pixel', (t) async {
       await pumpTimeline(t);
-      const dayWidth = (1440 - 250) / 35;
+      const dayWidth = (1440 - 250) / 31;
       final day = find.byType(ChartHeader);
       final x0 = t.getRect(day).left;
       final g = await t.startGesture(const Offset(1300, 600));
@@ -548,7 +548,7 @@ void main() {
       expect(chartView.value.shift, moreOrLessEquals(5 + 11 / dayWidth));
       expect(
         ChartWindow.of(now, SizeClass.wide, chartView.value).indexOf(now),
-        6,
+        4,
       );
       await g.up();
     });
@@ -596,7 +596,7 @@ void main() {
       );
       await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await t.pump();
-      expect(chartView.value.days, 49);
+      expect(chartView.value.days, 35);
     });
 
     testWidgets('Space + drag pans, even over a bar', (t) async {
@@ -613,7 +613,7 @@ void main() {
           onSchedule: (g, a, b) => moved = (g, a, b),
         ),
       );
-      const dayWidth = (1440 - 250) / 35;
+      const dayWidth = (1440 - 250) / 31;
       final withBar = groups.firstWhere(
         (g) => g.kickoffAt != null && !g.dueAt!.isBefore(g.kickoffAt!),
       );
@@ -643,7 +643,7 @@ void main() {
       await a.up();
       await b.up();
       await t.pump();
-      expect(chartView.value.days, lessThan(35));
+      expect(chartView.value.days, lessThan(31));
     });
 
     test('a zoom about a point keeps the day there', () {
