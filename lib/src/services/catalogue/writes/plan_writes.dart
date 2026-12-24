@@ -2,6 +2,7 @@ import '../../../models/auto_plan.dart';
 import '../../../models/card_key.dart';
 import '../../../models/lanes.dart';
 import '../../../models/progress.dart';
+import '../reads/pace_reads.dart';
 import '../values.dart';
 import 'place_writes.dart';
 
@@ -55,14 +56,14 @@ mixin PlanWrites on PlaceWrites {
     final calendar = workCalendar(
       from: workDayOf(now, settings.dayStartMinutes),
     );
-    final speed = recentPaces();
+    final paces = pacesNow();
     DateTime? dayOf(DateTime? t) => t == null ? null : calendar.dayOf(t);
 
     final placed = <String, PlanSpan>{};
     for (final g in cards) {
       final p = autoPlan(
         today: calendar.dayOf(now),
-        days: daysNeeded(g.toSubmit, speed[g.stageName]?.perDay),
+        days: daysNeeded(g.toSubmit, PaceReads.recentPerDay(paces, g)),
         due: dayOf(g.dueAt),
         kickoff: dayOf(g.kickoffAt),
         off: calendar.isOff,
