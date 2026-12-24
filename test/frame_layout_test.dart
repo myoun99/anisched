@@ -8,6 +8,7 @@ import 'package:anisched/src/services/device_settings.dart';
 import 'package:anisched/src/services/undo_history.dart';
 import 'package:anisched/src/services/work_timer.dart';
 import 'package:anisched/src/ui/frame.dart';
+import 'package:anisched/src/ui/part_line.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/text/strings.dart';
 import 'package:anisched/src/ui/theme.dart';
@@ -130,7 +131,15 @@ void main() {
 
         // The schedule's other shape, picking, and a card on each side.
         await tap('view-tab-timeline');
-        await tap('schedule-shape');
+        await tap('view-button');
+        check('view window', window: true);
+        await tap('shape-list');
+        check('view window, the list', window: true);
+        for (final on in ['filter-done', 'filter-dropped', 'filter-archived']) {
+          await t.ensureVisible(find.byKey(Key(on)));
+          await tap(on);
+        }
+        await tap('window-close');
         check('list');
         await tap('file-menu');
         await t.ensureVisible(find.byKey(const Key('menu-pick')));
@@ -174,6 +183,47 @@ void main() {
         expect(find.byKey(const Key('card-panel')), findsOneWidget);
         check('card');
         await places('card');
+
+        // Dragged to each corner, past it: inside all the same, and no
+        // button of it pressed by letting go.
+        final ran = timer.running() != null;
+        for (final to in [
+          Offset.zero,
+          Offset(size.width, 0),
+          Offset(0, size.height),
+          Offset(size.width, size.height),
+        ]) {
+          final from = t.getCenter(find.byKey(const Key('timer-toggle')));
+          await t.dragFrom(from, to - from);
+          await t.pump();
+          check('card, pill dragged to $to');
+          expect(timer.running() != null, ran);
+          expect(find.byKey(const Key('app-window')), findsNothing);
+        }
+        // Low by the card, it goes back down once there is room.
+        final low = t.getRect(find.byKey(const Key('timer-pill'))).bottom;
+        await t.tap(
+          find.descendant(
+            of: find.byKey(const Key('card-panel')),
+            matching: find.byType(PartLine),
+          ),
+        );
+        await t.pump();
+        check('card closed, pill low');
+        if (size.height > size.width) {
+          expect(
+            t.getRect(find.byKey(const Key('timer-pill'))).bottom,
+            greaterThan(low),
+          );
+        }
+        for (final e in open.hitTestable().evaluate().take(1).toList()) {
+          final r = t.getRect(find.byElementPredicate((x) => x == e));
+          await t.tapAt(r.centerLeft + const Offset(24, 0));
+          await t.pump();
+        }
+        await tap('view-button');
+        check('work, view window', window: true);
+        await tap('window-close');
 
         await tap('file-menu');
         await t.ensureVisible(find.byKey(const Key('menu-settings')));
@@ -282,6 +332,23 @@ void main() {
         ),
       );
       expect(out.join(), contains('strip off the floor'));
+    });
+    testWidgets('the unplanned strip over the card, not on it', (t) async {
+      final out = await troubles(
+        t,
+        frame(
+          pillBottom: 500,
+          bottom: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(key: Key('unplanned'), height: 50),
+              SizedBox(height: 40),
+              SizedBox(key: Key('card-panel'), height: 200),
+            ],
+          ),
+        ),
+      );
+      expect(out.join(), contains('unplanned off the floor'));
     });
     testWidgets('a head of two lines', (t) async {
       final out = await troubles(

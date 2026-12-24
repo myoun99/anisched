@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/band.dart';
+import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -44,11 +45,9 @@ void main() {
   ) async {
     await pumpView(t, AppView.timeline);
     expect(find.byKey(const Key('month-stack')), findsNothing);
-    await t.tap(find.byKey(const Key('chart-span-month')));
+    await setView(t, ['chart-span-month']);
     await t.pump();
     expect(find.byKey(const Key('month-stack')), findsOneWidget);
-    // No zoom in the month view.
-    expect(find.byKey(const Key('chart-zoom')), findsNothing);
     final nov = find.byKey(const Key('month-2026-11'));
     final dec = find.byKey(const Key('month-2026-12'));
     expect(nov, findsOneWidget);
@@ -89,14 +88,14 @@ void main() {
     );
     expect(novRows.evaluate().length, greaterThan(decRows.evaluate().length));
     // And back.
-    await t.tap(find.byKey(const Key('chart-span-running')));
+    await setView(t, ['chart-span-running']);
     await t.pump();
     expect(find.byKey(const Key('month-stack')), findsNothing);
   });
 
   testWidgets('the work tab has the month view too', (t) async {
     await pumpView(t, AppView.work);
-    await t.tap(find.byKey(const Key('chart-span-month')));
+    await setView(t, ['chart-span-month']);
     await t.pump();
     expect(find.byKey(const Key('month-2026-11')), findsOneWidget);
     expect(
@@ -130,16 +129,13 @@ void main() {
         'year, the next below, the past folded', (t) async {
       addTearDown(() => chartPastOpen.value = false);
       await pumpView(t, view);
-      for (final s in ChartPeriod.values) {
-        expect(find.byKey(Key('chart-span-${s.name}')), findsOneWidget);
-      }
-      await t.tap(find.byKey(const Key('chart-span-year')));
+      await setView(t, ['chart-span-year']);
       await t.pump();
       expect(chartPeriod.value, ChartPeriod.year);
       expect(find.byKey(const Key('year-stack')), findsOneWidget);
       expect(find.byKey(const Key('month-stack')), findsNothing);
-      // No zoom or 「오늘」 in a banded view.
-      expect(find.byKey(const Key('chart-zoom')), findsNothing);
+      // No 「오늘」 in a banded view.
+      expect(find.byKey(const Key('chart-today')), findsNothing);
       final y26 = find.byKey(const Key('year-2026'));
       final y27 = find.byKey(const Key('year-2027'));
       expect(y26, findsOneWidget);
@@ -167,7 +163,7 @@ void main() {
         findsWidgets,
       );
       // The months view folds by its own noun, the same choice kept.
-      await t.tap(find.byKey(const Key('chart-span-month')));
+      await setView(t, ['chart-span-month']);
       await t.pump();
       expect(find.text('지난 달 1'), findsOneWidget);
       expect(find.byKey(const Key('month-2026-10')), findsOneWidget);

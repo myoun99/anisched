@@ -112,13 +112,7 @@ final rules = <Rule>[
       r'|\bPopupMenuButton\b|\bMenuAnchor\(',
     ),
     home: {'src/ui/instant.dart'},
-    owed: {
-      'src/ui/views/chart_month.dart': (
-        1,
-        'The ruler rows menu is a MenuAnchor: check lines that stay open '
-            'while they are switched',
-      ),
-    },
+    owed: {},
     planted: 'PopupMenuButton<int>(itemBuilder: (_) => [])',
   ),
   (
@@ -228,12 +222,11 @@ final rules = <Rule>[
   ),
   (
     name:
-        'the charts\' days, span, ruler and shared tools are set up in one '
+        'the charts\' days, span and ruler are set up in one '
         'place (ChartFrame)',
     by: RegExp(
       r'\b(RunningWindow|FixedWindow|PeriodStack|PeriodRuler|PeriodCorner'
-      '|ChartViewport|ZoomDrag|ChartPeriodPicker'
-      r'|RulerRowsButton)\((?!\{|this\.)',
+      r'|ChartViewport)\((?!\{|this\.)',
     ),
     home: {'src/ui/views/chart_frame.dart'},
     owed: {

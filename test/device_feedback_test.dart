@@ -45,13 +45,13 @@ void main() {
     Folds.newCuts.value = true;
   });
 
-  testWidgets('the filter menu opens and closes with no transition', (t) async {
+  testWidgets('the view window opens and closes with no transition', (t) async {
     await pumpShell(t, const Size(390, 844));
-    await t.tap(find.byKey(const Key('filter-button')));
+    await t.tap(find.byKey(const Key('view-button')));
     await t.pump();
     expect(find.text('3일 안'), findsOneWidget);
     expect(settled(t, find.text('3일 안')), isTrue);
-    await t.tap(find.text('3일 안'));
+    await t.tap(find.byKey(const Key('window-close')));
     await t.pump();
     expect(find.text('2주 안'), findsNothing, reason: 'gone in one frame');
   });

@@ -74,23 +74,34 @@ enum ChartPeriod {
       values.where((e) => e.name == v).firstOrNull ?? running;
 }
 
-/// The charts whose ruler rows can be shown or hidden.
-enum RulerTab { timeline, work }
-
-/// A row of a chart's date ruler.
-enum RulerRow {
-  year(true),
-  month(true),
-  weekday(true);
-
-  const RulerRow(this.shownByDefault);
-
-  /// Shown until this device chooses otherwise.
-  final bool shownByDefault;
-}
-
-/// Which ruler rows a chart shows.
+/// Which rows the charts' date ruler shows, over the days themselves.
 typedef RulerRows = ({bool year, bool month, bool weekday});
+
+/// Until this device chooses otherwise: no year (the head names it, 유저
+/// 2026-12-24).
+const RulerRows defaultRulerRows = (year: false, month: true, weekday: true);
+
+/// A device's own choice; null: never chosen. Files from when each chart
+/// had its own rows give the schedule's, else the work chart's.
+RulerRows? _parseRuler(Object? v) {
+  bool? on(String row) {
+    if (v is! Map) return null;
+    for (final m in [v, v['timeline'], v['work']]) {
+      if (m is Map && m[row] is bool) return m[row] as bool;
+    }
+    return null;
+  }
+
+  const d = defaultRulerRows;
+  final (year, month, weekday) = (on('year'), on('month'), on('weekday'));
+  return year == null && month == null && weekday == null
+      ? null
+      : (
+          year: year ?? d.year,
+          month: month ?? d.month,
+          weekday: weekday ?? d.weekday,
+        );
+}
 
 /// Where the timer's pill was put: which side, and how far [down] the
 /// room it has (0 the top, 1 the bottom) — a share, so it keeps its place
@@ -148,15 +159,7 @@ class DeviceSettings {
                   if (v is String) v,
               ],
       },
-      {
-        if (m['rulerRows'] case final Map<Object?, Object?> tabs)
-          for (final tab in RulerTab.values)
-            if (tabs[tab.name] case final Map<Object?, Object?> rows)
-              tab: {
-                for (final row in RulerRow.values)
-                  if (rows[row.name] case final bool on) row: on,
-              },
-      },
+      _parseRuler(m['rulerRows']),
       m['statsDetail'] == true,
       (m['pastPeriodsOpen'] ?? m['pastMonthsOpen']) == true,
       switch (m['timerPill']) {
@@ -173,7 +176,7 @@ class DeviceSettings {
   LanguageChoice _language;
   ChartPeriod _period;
   final Map<String, List<String>> _shortcuts;
-  final Map<RulerTab, Map<RulerRow, bool>> _ruler;
+  RulerRows? _ruler;
   bool _statsDetail;
   bool _pastPeriodsOpen;
   PillPlace _pill;
@@ -245,20 +248,11 @@ class DeviceSettings {
     _save();
   }
 
-  /// The ruler rows [tab] shows: this device's choices over the defaults
-  /// (all on).
-  RulerRows rulerRows(RulerTab tab) {
-    bool on(RulerRow r) => _ruler[tab]?[r] ?? r.shownByDefault;
-    return (
-      year: on(RulerRow.year),
-      month: on(RulerRow.month),
-      weekday: on(RulerRow.weekday),
-    );
-  }
+  /// The rows of the charts' date ruler. Default: [defaultRulerRows].
+  RulerRows get rulerRows => _ruler ?? defaultRulerRows;
 
-  /// Shows or hides [row] of [tab]'s ruler.
-  void setRulerRow(RulerTab tab, RulerRow row, bool on) {
-    (_ruler[tab] ??= {})[row] = on;
+  set rulerRows(RulerRows v) {
+    _ruler = v;
     _save();
   }
 
@@ -272,14 +266,8 @@ class DeviceSettings {
       if (_pastPeriodsOpen) 'pastPeriodsOpen': true,
       if (_pill != defaultPillPlace)
         'timerPill': {'left': _pill.left, 'down': _pill.down},
-      if (_ruler.isNotEmpty)
-        'rulerRows': {
-          for (final MapEntry(key: tab, value: rows) in _ruler.entries)
-            tab.name: {
-              for (final MapEntry(key: row, value: on) in rows.entries)
-                row.name: on,
-            },
-        },
+      if (_ruler case final r?)
+        'rulerRows': {'year': r.year, 'month': r.month, 'weekday': r.weekday},
     }),
   );
 }

@@ -1,4 +1,5 @@
 import 'package:anisched/src/ui/frame.dart';
+import 'package:anisched/src/ui/view_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,7 +98,6 @@ List<String> layoutTroubles(
               )
               .evaluate())
         t.getRect(find.byElementPredicate((x) => x == e)),
-      ?_rect(t, 'chart-today'),
       ?_rect(t, 'head-title'),
     ];
     for (final (i, a) in buttons.indexed) {
@@ -113,10 +113,11 @@ List<String> layoutTroubles(
     'head': ?head,
     'card': ?_rect(t, 'card-panel'),
     'strip': ?_rect(t, 'pick-bar'),
+    'unplanned': ?_rect(t, 'unplanned'),
     'foot': ?_rect(t, 'register-actions'),
     'pill': ?_rect(t, 'timer-pill'),
   };
-  for (final name in ['card', 'strip', 'foot', 'pill']) {
+  for (final name in ['card', 'strip', 'unplanned', 'foot', 'pill']) {
     final r = places[name];
     if (r == null) continue;
     if (!inside(r, screen)) out.add('$name off the screen: $r');
@@ -133,12 +134,25 @@ List<String> layoutTroubles(
       }
     }
   }
+  // The units not planned yet: on the floor too, or on what stands there
+  // (the picked tasks' strip, a card under a standing screen).
+  if (places['unplanned'] case final r?) {
+    final under = [
+      floor,
+      ?places['strip']?.top,
+      if (!lying) ?places['card']?.top,
+    ].reduce((a, b) => a < b ? a : b);
+    if (!near(r.bottom, under)) out.add('unplanned off the floor: $r');
+  }
   if (!window) {
     if (places['pill'] == null) out.add('no timer');
     if (_key('timer-toggle').hitTestable().evaluate().isEmpty) {
       out.add('timer covered');
     }
-    for (final w in _cutWords(t, _key('pick-bar'))) {
+    for (final w in [
+      ..._cutWords(t, _key('pick-bar')),
+      ..._cutWords(t, _key('unplanned')),
+    ]) {
       out.add('strip word cut: $w');
     }
   } else {
@@ -157,7 +171,9 @@ List<String> layoutTroubles(
                 of: _key('app-window'),
                 matching: find.byWidgetPredicate(
                   (w) =>
-                      w is ButtonStyleButton || '${w.key}'.contains("'file-"),
+                      w is ButtonStyleButton ||
+                      w is ChoicePill ||
+                      '${w.key}'.contains("'file-"),
                 ),
               )
               .evaluate()) {

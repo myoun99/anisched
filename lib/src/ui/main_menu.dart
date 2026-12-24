@@ -97,7 +97,7 @@ class _FilePart extends StatelessWidget {
       (
         'file-save-as',
         browser ? Icons.download_outlined : Icons.save_as_outlined,
-        browser ? S.fileExport.t : S.fileSaveAs.t,
+        browser ? S.fileExport.t : S.saveAsShort.t,
         file.saveAs,
         ShortcutAction.fileSaveAs,
       ),
@@ -180,7 +180,7 @@ class _FileButton extends StatelessWidget {
                 spacing: 5,
                 children: [
                   Icon(icon, size: 22),
-                  // Two lines hold the longest (「다른 이름으로 저장」).
+                  // Two lines hold a browser's longer words.
                   Text(
                     word,
                     maxLines: 2,

@@ -41,17 +41,9 @@ Future<Widget> _start() async {
     device.setShortcut(action, keys);
     shortcutKeys.value = device.shortcuts(apple: appleKeys);
   };
-  // Each chart tab's ruler rows, as this device last left them.
-  for (final tab in RulerTab.values) {
-    final rows = rulerRows[tab]!..value = device.rulerRows(tab);
-    rows.addListener(() {
-      final r = rows.value;
-      device
-        ..setRulerRow(tab, RulerRow.year, r.year)
-        ..setRulerRow(tab, RulerRow.month, r.month)
-        ..setRulerRow(tab, RulerRow.weekday, r.weekday);
-    });
-  }
+  // The charts' ruler rows, as this device last left them.
+  rulerRows.value = device.rulerRows;
+  rulerRows.addListener(() => device.rulerRows = rulerRows.value);
   // The charts' span (running, months, years), as this device last left
   // it.
   chartPeriod.value = device.chartPeriod;

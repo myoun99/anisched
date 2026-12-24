@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../instant.dart';
-
 import '../../controllers/unit_bundles.dart';
 import '../frame.dart';
 import '../kept.dart';
@@ -12,12 +10,10 @@ import '../../models/progress.dart';
 import '../theme.dart';
 import '../part_line.dart';
 import '../../controllers/selection.dart';
-import '../widgets.dart';
 import '../text/strings.dart';
 
 /// One line per part × stage: name, progress and one date signal. Everything
 /// else (dates, plan, pace, time, cuts) opens under the line on demand.
-/// Done work is hidden unless asked for.
 class SheetView extends StatefulWidget {
   const SheetView({
     super.key,
@@ -26,9 +22,6 @@ class SheetView extends StatefulWidget {
     required this.layout,
     this.dayStartMinutes = 0,
     this.wiring = const UnitWiring(),
-    this.showDone,
-    this.onShowDoneChanged,
-    this.toolbar,
     this.onReorder,
     this.reveal,
   });
@@ -40,14 +33,8 @@ class SheetView extends StatefulWidget {
   /// What the lines and their opened details act through (the shell's).
   final UnitWiring wiring;
 
-  /// Units to list. With [onReorder] they are shown as given (already
-  /// filtered and in the user's order); without it this view filters by
-  /// work and sorts by deadline itself.
+  /// Units to list, as given: filtered, in the user's order.
   final List<PartGroup> parts;
-
-  /// Replaces the view's own toolbar controls (the shell's sort and
-  /// filter buttons).
-  final List<Widget>? toolbar;
 
   /// Turns on the rows' drag grips; gets the shown keys in their new order.
   final ValueChanged<List<String>>? onReorder;
@@ -59,30 +46,11 @@ class SheetView extends StatefulWidget {
   /// When a working day starts (the user's setting).
   final int dayStartMinutes;
 
-  /// Whether done work is listed, when the caller owns that choice (it
-  /// then reloads [parts] with or without done work). Null keeps it here.
-  final bool? showDone;
-  final ValueChanged<bool>? onShowDoneChanged;
-
   @override
   State<SheetView> createState() => _SheetViewState();
 }
 
 class _SheetViewState extends State<SheetView> {
-  int? _work;
-  bool _ownShowDone = false;
-
-  bool get _showDone => widget.showDone ?? _ownShowDone;
-
-  void _setShowDone(bool on) {
-    final cb = widget.onShowDoneChanged;
-    if (cb != null) {
-      cb(on);
-    } else {
-      setState(() => _ownShowDone = on);
-    }
-  }
-
   /// Which lines are open and which was tapped last; a toggle rebuilds
   /// the lines it touches only, not the whole list.
   final _lines = _LineState();
@@ -105,7 +73,7 @@ class _SheetViewState extends State<SheetView> {
   void _onReveal() {
     final key = widget.reveal?.value;
     if (key == null) return;
-    final bundles = bundleUnits(_visible);
+    final bundles = bundleUnits(widget.parts);
     final i = bundles.indexWhere(
       (b) => b.key == key || b.stages.any((g) => g.key == key),
     );
@@ -118,23 +86,6 @@ class _SheetViewState extends State<SheetView> {
       final p = _rows.position;
       _rows.jumpTo((i * 52.0).clamp(0, p.maxScrollExtent));
     });
-  }
-
-  /// The units to list: as given when they can be reordered (the stored
-  /// order, never sorted — a cascade on the whole choice once sorted
-  /// them by deadline in place, so a dragged row fell back); else this
-  /// view's own filter, by deadline.
-  List<PartGroup> get _visible {
-    if (widget.onReorder != null) return widget.parts;
-    return [
-      for (final p in widget.parts)
-        if ((_showDone || !p.status.isHanded) &&
-            (_work == null || p.workId == _work))
-          p,
-    ]..sort(
-      (a, b) =>
-          (a.dueAt ?? DateTime(9999)).compareTo(b.dueAt ?? DateTime(9999)),
-    );
   }
 
   void _toggle(String key) => _lines.toggle(key);
@@ -204,25 +155,12 @@ class _SheetViewState extends State<SheetView> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final bundles = bundleUnits(_visible);
+    final bundles = bundleUnits(widget.parts);
     return ColoredBox(
       color: c.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ViewToolbar(
-            children:
-                widget.toolbar ??
-                [
-                  _workMenu(),
-                  ToolbarButton(
-                    key: const Key('toggle-done'),
-                    label: _showDone ? S.doneShown.t : S.doneHidden.t,
-                    selected: _showDone,
-                    onTap: () => _setShowDone(!_showDone),
-                  ),
-                ],
-          ),
           const PartHeader(),
           Expanded(
             child: ListenableBuilder(
@@ -298,26 +236,6 @@ class _SheetViewState extends State<SheetView> {
             for (final s in b.stages) s.key,
         ]);
       },
-    );
-  }
-
-  Widget _workMenu() {
-    final works = <int, String>{
-      for (final p in widget.parts) p.workId: p.workTitle,
-    };
-    return AppMenu<int?>(
-      key: const Key('work-menu'),
-      onSelected: (w) => setState(() => _work = w),
-      itemBuilder: (_) => [
-        PopupMenuItem(child: Text(S.allTitles.t)),
-        for (final e in works.entries)
-          PopupMenuItem(value: e.key, child: Text(e.value)),
-      ],
-      child: ToolbarButton(
-        label: _work == null ? S.allTitles.t : works[_work]!,
-        selected: _work != null,
-        dropdown: true,
-      ),
     );
   }
 }
