@@ -164,6 +164,38 @@ final rules = <Rule>[
   ),
   (
     name:
+        'the document is changed through PlanActions, one write a time '
+        '(the views and the shell only call its actions)',
+    by: RegExp(
+      r'\b_?data\b\s*(\.\.?\s*\w+\([^;]*\)\s*)?\.\.?\s*write\b|\.batch\(',
+    ),
+    home: {
+      'src/ui/plan_actions.dart',
+      'src/controllers/catalogue_controller.dart',
+      'src/controllers/registration.dart',
+      'src/services/catalogue_store.dart',
+      'src/services/sample_data.dart',
+    },
+    owed: {
+      'src/ui/shell.dart': (
+        1,
+        'The register screen\'s pickers rename, recolour and delete what '
+            'they list through one write callback of their own',
+      ),
+    },
+    planted: 'data.write((s) => s.addLane())',
+  ),
+  (
+    name:
+        'the cards are read in one place (CatalogueController.load), and '
+        'the filter applied in one (CatalogueController.visible)',
+    by: RegExp(r'\b_?reader\b\s*[!?]?\s*\.\s*board\(|\bfilter\.matches\('),
+    home: {'src/controllers/catalogue_controller.dart'},
+    owed: {},
+    planted: 'reader.board(includeDone: true)',
+  ),
+  (
+    name:
         'which days carry a number (and a weekday) is judged in one place '
         '(DayLabels: one ladder, hung on each month\'s 1st)',
     by: RegExp(
@@ -220,10 +252,6 @@ final rules = <Rule>[
       'src/ui/client_pick.dart': (
         1,
         'The client picker gives each line its colour for ColorPickButton',
-      ),
-      'src/ui/shell.dart': (
-        1,
-        'The shell makes the client tags (name and colour) the views show',
       ),
     },
     planted: 'Container(color: Color(argb))',

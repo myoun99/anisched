@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controllers/unit_actions.dart';
 import 'instant.dart';
 
 /// The app's clock for the widgets under it (the shell's: a test's fixed
@@ -79,7 +80,7 @@ class DueButton extends StatelessWidget {
     final cb = onPicked;
     if (cb == null) return;
     final d = await pickDay(context, title: title, value: due, near: near);
-    if (d != null) cb(DateTime(d.year, d.month, d.day, 23, 59));
+    if (d != null) cb(endOfDay(d));
   }
 
   @override

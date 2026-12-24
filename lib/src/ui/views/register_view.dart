@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../controllers/registration.dart';
+import '../../controllers/unit_actions.dart';
 import '../../core/size_class.dart';
 import '../../services/catalogue_reader.dart';
 import '../../models/catalogue.dart';
@@ -698,8 +699,7 @@ class _RegisterViewState extends State<RegisterView> {
   ];
 
   /// A deadline day's end.
-  static DateTime? _endOf(DateTime? d) =>
-      d == null ? null : DateTime(d.year, d.month, d.day, 23, 59);
+  static DateTime? _endOf(DateTime? d) => d == null ? null : endOfDay(d);
 
   /// [stage]'s dates: its own, else the stage above's — copied down, so
   /// LO's dates start 原画's until 原画 gets its own.
