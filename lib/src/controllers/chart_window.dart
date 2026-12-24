@@ -27,14 +27,17 @@ class ChartWindow {
     final n =
         days ??
         switch (size) {
-          SizeClass.wide => 35,
-          SizeClass.medium => 24,
-          SizeClass.narrow => 10,
+          // Counts the 「보기」 window names: a month, two weeks.
+          SizeClass.wide || SizeClass.medium => 31,
+          SizeClass.narrow => 14,
         };
-    final before = (n * 0.3).round();
+    final before = _before(n);
     final today = chartDay(now);
     return ChartWindow(today.add(Duration(days: shift - before)), n);
   }
+
+  /// Days of [n] in view that lie before today, unscrolled.
+  static int _before(int n) => (n * 0.3).round();
 
   /// The window for the shared [view] at [size]: its whole days, plus
   /// the spare column the part day slides in.
@@ -54,10 +57,10 @@ class ChartWindow {
   /// Columns across the width (the scale); [days] may hold a spare one.
   final int shown;
 
-  /// Column of [t] (may fall outside 0..days-1).
-  int indexOf(DateTime t) => chartDay(t).difference(start).inDays;
+  /// Column of the date [day] (may fall outside 0..days-1).
+  int indexOf(DateTime day) => dateOf(day).difference(start).inDays;
 
-  /// A bar from [from] to [to] shows in this window.
+  /// A bar over the dates [from] to [to] shows in this window.
   bool meets(DateTime from, DateTime to) =>
       indexOf(to) >= 0 && indexOf(from) < days;
 
@@ -118,13 +121,24 @@ class ChartView {
     return ChartView(shift: (shift + by).floorToDouble(), days: days);
   }
 
+  /// [toDays] in view in place of [current], the day under [at] (0 the
+  /// left edge, 1 the right: the fingers, the pointer) staying there.
+  ChartView zoomedAt(int toDays, {required int current, required double at}) {
+    final to = toDays.clamp(minDays, maxDays);
+    final by =
+        at * (current - to) +
+        ChartWindow._before(to) -
+        ChartWindow._before(current);
+    return ChartView(shift: shift + by, days: to);
+  }
+
   /// One step in (fewer days) or out (more), from [current] days.
-  ChartView stepped(int current, {required bool zoomIn}) {
+  ChartView stepped(int current, {required bool zoomIn, double? at}) {
     const steps = zoomSteps;
     final next = zoomIn
         ? steps.lastWhere((d) => d < current, orElse: () => steps.first)
         : steps.firstWhere((d) => d > current, orElse: () => steps.last);
-    return zoomed(next);
+    return at == null ? zoomed(next) : zoomedAt(next, current: current, at: at);
   }
 }
 
@@ -221,7 +235,10 @@ class FixedWindow implements ValueListenable<ChartWindow> {
   int get hashCode => value.hashCode;
 }
 
-/// Local calendar day as a UTC midnight, so day differences are exact.
+/// The day of a chart the instant [t] falls on. A chart deals in dates
+/// alone (UTC midnights: day differences are exact): an instant goes
+/// through here once, on its way in, and a date never does — taken
+/// through the time zone it would slip a day west of Greenwich.
 DateTime chartDay(DateTime t) => calendarDay(t);
 
 /// The card opened in a chart, by its key; null: none.

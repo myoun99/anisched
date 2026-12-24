@@ -3,12 +3,14 @@ import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
+import 'package:anisched/src/ui/fit_text.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/store_reads.dart';
 
@@ -82,7 +84,7 @@ void main() {
     final s = sampleCatalogue(now);
     final lo = addGenga(s);
     await pumpShell(t, s, AppView.list);
-    await t.longPress(find.byKey(Key('line-bundle:part:${lo.partId}')));
+    await pickRow(t, find.byKey(Key('line-bundle:part:${lo.partId}')));
     await t.pump();
     final count = t.widget<Text>(find.byKey(const Key('picked-count')));
     expect(count.data, contains('8'));
@@ -206,7 +208,12 @@ void main() {
       expect(t.widget<ChartBar>(bar).stage, name);
       final words = t
           .widget<RichText>(
-            find.descendant(of: bar, matching: find.byType(RichText)).first,
+            find
+                .descendant(
+                  of: find.descendant(of: bar, matching: find.byType(FitText)),
+                  matching: find.byType(RichText),
+                )
+                .first,
           )
           .text;
       expect(words.toPlainText(), startsWith(name));

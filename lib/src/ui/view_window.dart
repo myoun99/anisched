@@ -4,7 +4,6 @@ import '../controllers/catalogue_controller.dart';
 import '../controllers/view_filter.dart';
 import '../core/size_class.dart';
 import 'app_window.dart';
-import 'fit_text.dart';
 import 'format.dart';
 import 'plan_actions.dart';
 import 'sliding_row.dart';
@@ -74,7 +73,8 @@ Future<void> showViewWindow(
                 ),
             ]),
           if (of.isChart)
-            ..._chart(context, data, size, charted: !asList() || of == .work),
+            _daysShown(data, size, charted: !asList() || of == .work),
+          ..._filter(data, act, of),
           if (of == Viewed.schedule)
             _Group(S.order.t, [
               ChoicePill(
@@ -93,51 +93,52 @@ Future<void> showViewWindow(
                 onTap: act.when(act.clearPins),
               ),
             ]),
-          ..._filter(data, act, of),
+          if (of.isChart) ..._dates(charted: !asList() || of == .work),
         ],
       ),
     ),
   ),
 );
 
-/// The days: how many at once, how they are laid, the ruler's rows. Not
-/// [charted] (the list), they stay where they are, off.
-List<Widget> _chart(
-  BuildContext context,
+/// How many days at once. Not [charted] (the list), or in the banded
+/// views, it stays where it is, off.
+Widget _daysShown(
   CatalogueController data,
   SizeClass size, {
   required bool charted,
 }) {
   final running = chartPeriod.value == ChartPeriod.running;
   final shown = ChartWindow.of(data.clock(), size, chartView.value).shown;
+  return _Group(
+    S.daysShown.t,
+    on: charted && running,
+    [
+      for (final MapEntry(key: days, value: word) in daysAtOnce().entries)
+        ChoicePill(
+          key: Key('days-$days'),
+          label: word,
+          selected: shown == days,
+          onTap: () => chartView.value = chartView.value.zoomed(days),
+        ),
+    ],
+    // A pinch and Ctrl + wheel do the same; these are for the rest.
+    tail: [
+      for (final zoomIn in [false, true])
+        IconButton(
+          key: Key(zoomIn ? 'zoom-in' : 'zoom-out'),
+          tooltip: (zoomIn ? S.zoomIn : S.zoomOut).t,
+          onPressed: () =>
+              chartView.value = chartView.value.stepped(shown, zoomIn: zoomIn),
+          icon: Icon(zoomIn ? Icons.zoom_in : Icons.zoom_out, size: 22),
+        ),
+    ],
+  );
+}
+
+/// How the dates are laid, and the ruler's rows.
+List<Widget> _dates({required bool charted}) {
   final rows = rulerRows.value;
   return [
-    _Group(
-      S.daysShown.t,
-      on: charted && running,
-      [
-        for (final MapEntry(key: days, value: word) in daysAtOnce().entries)
-          ChoicePill(
-            key: Key('days-$days'),
-            label: word,
-            selected: shown == days,
-            onTap: () => chartView.value = chartView.value.zoomed(days),
-          ),
-      ],
-      // A pinch and Ctrl + wheel do the same; these are for the rest.
-      tail: [
-        for (final zoomIn in [false, true])
-          IconButton(
-            key: Key(zoomIn ? 'zoom-in' : 'zoom-out'),
-            tooltip: (zoomIn ? S.zoomIn : S.zoomOut).t,
-            onPressed: () => chartView.value = chartView.value.stepped(
-              shown,
-              zoomIn: zoomIn,
-            ),
-            icon: Icon(zoomIn ? Icons.zoom_in : Icons.zoom_out, size: 22),
-          ),
-      ],
-    ),
     _Group(S.dateLayout.t, on: charted, [
       for (final p in ChartPeriod.values)
         ChoicePill(
@@ -367,62 +368,5 @@ class _Group extends StatelessWidget {
     return on
         ? body
         : IgnorePointer(child: Opacity(opacity: 0.35, child: body));
-  }
-}
-
-/// One choice by its name, filled dark while [selected].
-class ChoicePill extends StatelessWidget {
-  const ChoicePill({
-    super.key,
-    required this.label,
-    required this.onTap,
-    this.selected = false,
-    this.icon,
-    this.dot,
-  });
-
-  final String label;
-  final VoidCallback? onTap;
-  final bool selected;
-  final IconData? icon;
-  final Color? dot;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final ink = selected ? scheme.surface : scheme.onSurface;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? scheme.onSurface : c.panelAlt,
-        shape: StadiumBorder(
-          side: BorderSide(color: selected ? scheme.onSurface : c.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 38, minWidth: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 6,
-                children: [
-                  if (dot case final d?) Dot(d, size: 9),
-                  if (icon case final i?) Icon(i, size: 18, color: ink),
-                  Flexible(
-                    child: FitText(label, style: TextStyle(color: ink)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

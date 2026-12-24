@@ -364,9 +364,9 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// The card opened on the work chart, in the frame's place for it.
+  /// The card opened on a chart, in the frame's place for it.
   Widget? _card(DateTime now, {required bool beside}) {
-    if (_view != AppView.work) return null;
+    if (!_view.isChart) return null;
     final open = _data.opened;
     final g = _data.visible(now).where((g) => g.key == open.value).firstOrNull;
     if (g == null) return null;
@@ -402,10 +402,14 @@ class _AppShellState extends State<AppShell> {
       Expanded(child: PillArea(child: _viewFor(v, layout))),
       if (v == AppView.work)
         UnplannedStrip(
-          groups: unplanned(_data.visible(now)),
+          groups: _data.unplanned(now),
           now: now,
-          lying: layout.landscape,
-          onPlace: _do.when((g) => _place(g, layout)),
+          onPlace: _do.when((g) => _place([g.key], layout)),
+          onPlaceAll: _do.when(
+            () => _place([
+              for (final g in _data.unplanned(widget.clock())) g.key,
+            ], layout),
+          ),
           onUnfold: _data.opened.value == null || layout.landscape
               ? null
               : _data.opened.close,
@@ -413,9 +417,9 @@ class _AppShellState extends State<AppShell> {
     ],
   );
 
-  /// A card of the strip pressed: planned, and brought into sight.
-  void _place(PartGroup g, ScreenLayout layout) {
-    final p = _do.placeByDue(g);
+  /// Cards of the strip pressed: planned, the first brought into sight.
+  void _place(List<String> keys, ScreenLayout layout) {
+    final p = _do.placeInPlan(keys);
     if (p == null) return;
     chartView.value = chartView.value.bringing(
       p.start,
@@ -474,7 +478,6 @@ class _AppShellState extends State<AppShell> {
         days: _data.days,
         selection: _data.selection,
         onSchedule: _do.when(_do.schedule),
-        details: (g) => wiring.details(g, client: true),
         events: _data.events,
         cardEvents: _data.cardEvents,
         onNewEvent: _do.when(_do.newEvent),
@@ -492,8 +495,8 @@ class _AppShellState extends State<AppShell> {
         days: _data.days,
         onRulerPress: _do.when(_do.newRulerEvent),
         onRulerEvent: _do.when(_do.editEvent),
-        onPin: _do.when(_do.pinLane),
-        onPlan: _do.when(_do.plan),
+        onMove: _do.when(_do.moveBar),
+        onEmpty: _do.when((lane, a, b) => unawaited(_do.planInto(lane, a, b))),
         onDropCard: _do.when(
           (g, lane, a, b) => _do.addSpan(g, a, b, lane: lane),
         ),

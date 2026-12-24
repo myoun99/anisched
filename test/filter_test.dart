@@ -8,6 +8,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 import 'support/store_reads.dart';
@@ -64,7 +65,7 @@ void main() {
     );
   });
 
-  testWidgets('dragging a grip saves the order; sorting by due clears it', (
+  testWidgets('carrying a line saves the order; sorting by due clears it', (
     t,
   ) async {
     t.view.physicalSize = const Size(1280, 800);
@@ -83,9 +84,8 @@ void main() {
     );
     await t.pump();
     final first = store.partGroups().first.key;
-    final grip = find.byKey(Key('grip-$first'));
-    expect(grip, findsOneWidget);
-    await t.drag(grip, const Offset(0, 200));
+    final line = find.byKey(Key('line-$first'));
+    await carry(t, line, const Offset(0, 200));
     await t.pumpAndSettle();
     expect(store.hasGroupOrder, isTrue);
     expect(store.partGroups().first.key, isNot(first));
@@ -95,7 +95,7 @@ void main() {
     expect(store.partGroups().first.key, first);
   });
 
-  testWidgets('the timeline grip saves the same order', (t) async {
+  testWidgets('a schedule row carried saves the same order', (t) async {
     t.view.physicalSize = const Size(1280, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -113,7 +113,7 @@ void main() {
     );
     await t.pump();
     final first = store.partGroups().first.key;
-    await t.drag(find.byKey(Key('tl-grip-$first')), const Offset(0, 150));
+    await carry(t, find.byKey(Key('tl-label-$first')), const Offset(0, 150));
     await t.pumpAndSettle();
     expect(store.hasGroupOrder, isTrue);
     expect(store.partGroups().first.key, isNot(first));

@@ -111,7 +111,10 @@ class _EventEditorState extends State<_EventEditor> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return AlertDialog(
-      title: DialogTitle(Icons.event_note_outlined, formatDate(widget.day)),
+      title: DialogTitle(
+        Icons.event_note_outlined,
+        formatDate(startOfDay(widget.day)),
+      ),
       content: SizedBox(
         width: 360,
         child: Column(

@@ -6,6 +6,7 @@ import 'package:anisched/src/ui/views/chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -64,6 +65,7 @@ void main() {
       of: find.byKey(Key('tl-bar-$key')),
       matching: find.byKey(const Key('bar-end')),
     );
+    await showEnds(t, find.byKey(Key('tl-bar-$key')));
     await t.drag(end, const Offset(400, 0));
     await t.pump();
     await t.pump();
@@ -91,12 +93,13 @@ void main() {
       find
           .descendant(
             of: find.byKey(Key(key)),
-            matching: find.byType(DecoratedBox),
+            matching: find.byKey(const Key('bar-face')),
           )
           .first,
     );
     expect(bar.width, greaterThan(0));
     final planBefore = store.partGroups().map((g) => g.planEndAt).toList();
+    await showEnds(t, find.byKey(Key(key)));
     await t.drag(end, Offset(-bar.width, 0));
     await t.pump();
     await t.pump();

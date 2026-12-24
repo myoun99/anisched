@@ -24,13 +24,13 @@ extension ChartPeriodLook on ChartPeriod {
 
 /// The window of [month]'s days, 1st to last.
 ChartWindow monthWindow(DateTime month) => ChartWindow(
-  chartDay(DateTime(month.year, month.month)),
+  dateOf(DateTime(month.year, month.month)),
   DateUtils.getDaysInMonth(month.year, month.month),
 );
 
 /// The window of [year]'s days, Jan 1 to Dec 31.
 ChartWindow yearWindow(DateTime year) => ChartWindow(
-  chartDay(DateTime(year.year)),
+  dateOf(DateTime(year.year)),
   DateTime.utc(year.year + 1).difference(DateTime.utc(year.year)).inDays,
 );
 

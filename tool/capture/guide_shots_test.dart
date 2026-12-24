@@ -18,6 +18,7 @@ import 'package:anisched/src/ui/text/strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../test/support/hands.dart';
 import 'capture_test.dart'
     show MenuSession, Scenario, byKeyPrefix, loadFonts, shoot;
 import 'site_shots_test.dart' show dressed, langs, timing;
@@ -148,7 +149,7 @@ final shots = <String, List<GuideShot>>{
 Future<void> pickTwo(WidgetTester t, Size size) async {
   await t.pumpAndSettle();
   final lines = byKeyPrefix('line-');
-  await t.longPress(lines.at(0));
+  await pickRow(t, lines.at(0));
   await t.pumpAndSettle();
   await t.tap(lines.at(2));
   await t.pumpAndSettle();

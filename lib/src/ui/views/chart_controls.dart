@@ -95,7 +95,19 @@ class _ChartViewportState extends State<ChartViewport>
 
   void _zoomTo(double factor) {
     final days = (_pinchDays / factor).round();
-    if (days != widget.days) chartView.value = chartView.value.zoomed(days);
+    if (days == widget.days) return;
+    chartView.value = chartView.value.zoomedAt(
+      days,
+      current: widget.days,
+      at: _share(_pointers.values.map((p) => p.dx).reduce((a, b) => a + b) / 2),
+    );
+  }
+
+  /// How far across the days [x] (on the screen) lies, 0 to 1.
+  double _share(double x) {
+    final box = context.findRenderObject()! as RenderBox;
+    final at = box.globalToLocal(Offset(x, 0)).dx - widget.labelWidth;
+    return (at / _width).clamp(0.0, 1.0);
   }
 
   double _spread() {
@@ -144,6 +156,7 @@ class _ChartViewportState extends State<ChartViewport>
               chartView.value = chartView.value.stepped(
                 widget.days,
                 zoomIn: e.scrollDelta.dy < 0,
+                at: _share(e.position.dx),
               );
             } else if (e.scrollDelta.dx != 0 || keys.isShiftPressed) {
               final d = e.scrollDelta.dx != 0

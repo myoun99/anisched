@@ -11,6 +11,7 @@ import 'package:flutter/material.dart' hide UndoHistory;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 import 'support/navigate.dart';
 
@@ -45,7 +46,7 @@ Future<(CatalogueStore, UndoHistory)> pumpShell(
 
 /// Picks [g]'s line and marks it submitted: one write, one step.
 Future<void> submit(WidgetTester t, PartGroup g) async {
-  await t.longPress(find.byKey(Key('line-${g.key}')).first);
+  await pickRow(t, find.byKey(Key('line-${g.key}')).first);
   await t.pump();
   await t.tap(find.byKey(const Key('apply-submitted')));
   await t.pump();

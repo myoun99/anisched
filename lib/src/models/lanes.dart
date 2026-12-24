@@ -93,18 +93,13 @@ class LaneLayout {
     return true;
   }
 
-  /// The first lane with room for [s] beside the bars already there
-  /// ([trailing] ones give way); null: none.
-  int? roomFor(Span s) {
-    final taken = {
-      for (final o in spans)
-        if (!trailing.contains(o.key) && Span.share(o, s)) laneOf[o.key],
-    };
-    for (var lane = 0; lane < lanes; lane++) {
-      if (!taken.contains(lane)) return lane;
-    }
-    return null;
-  }
+  /// The lanes [s] would share days in with a bar there ([trailing] ones
+  /// give way), but for itself.
+  Set<int> takenFor(Span s) => {
+    for (final o in spans)
+      if (o.key != s.key && !trailing.contains(o.key) && Span.share(o, s))
+        laneOf[o.key]!,
+  };
 
   /// Lanes actually used (may exceed [lanes]).
   int get usedLanes => laneOf.values.fold(0, (a, l) => l + 1 > a ? l + 1 : a);

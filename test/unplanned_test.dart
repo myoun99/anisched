@@ -1,5 +1,3 @@
-import 'package:anisched/src/controllers/unit_actions.dart';
-import 'package:anisched/src/models/lanes.dart';
 import 'package:anisched/src/models/progress.dart';
 import 'package:anisched/src/services/catalogue_reader.dart';
 import 'package:anisched/src/services/catalogue_store.dart';
@@ -15,12 +13,24 @@ import 'support/store_reads.dart';
 
 final now = DateTime(2026, 11, 27, 14);
 
-Future<CatalogueStore> pumpWork(WidgetTester t, Size size) async {
+/// [bare]: nothing planned yet, as an older document opens in this app.
+Future<CatalogueStore> pumpWork(
+  WidgetTester t,
+  Size size, {
+  bool bare = false,
+}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   chartView.value = const ChartView();
   final store = sampleCatalogue(now);
+  if (bare) {
+    for (final g in store.partGroups()) {
+      for (final p in g.planSpans) {
+        store.deletePlanSpan(p.id);
+      }
+    }
+  }
   addTearDown(UndoHistory.attach(store.db).detach);
   await t.pumpWidget(
     MaterialApp(
@@ -39,113 +49,17 @@ Future<CatalogueStore> pumpWork(WidgetTester t, Size size) async {
 
 DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
 
+/// The strip's cards, in its order.
+List<PartGroup> waiting(CatalogueStore store) {
+  final by = {for (final g in store.partGroups()) g.key: g};
+  return [for (final k in store.board().unplaced) by[k]!];
+}
+
 void main() {
-  test('a dropped stretch runs the cuts left at the usual pace', () {
-    final g = sampleCatalogue(now).partGroups().first;
-    final left = cutsLeft(g);
-    expect(planDays(g, null), 1, reason: 'no pace: one day');
-    expect(planDays(g, left.toDouble()), 1);
-    expect(planDays(g, left / 3), 3);
-    // Rounded, not up: 2.4 days is two.
-    expect(planDays(g, left / 2.4), 2);
-    expect(planDays(g, 1000), 1, reason: 'at least one day');
-  });
-
-  test('cuts left count those on hold too', () {
-    final store = sampleCatalogue(now);
-    final g = store.partGroups().firstWhere(
-      (g) => g.partId != null && g.inHand > 1,
-    );
-    final before = cutsLeft(g);
-    store.setTaskWaiting(
-      g.tasks.firstWhere((x) => x.status.isOpen && !x.waiting).id,
-      waiting: true,
-    );
-    final h = store.partGroups().firstWhere((x) => x.key == g.key);
-    expect(h.waiting, greaterThan(0));
-    expect(cutsLeft(h), before, reason: 'held, still to do');
-  });
-
-  group('a stretch placed by itself', () {
-    DateTime d(int day) => DateTime(2026, 12, day);
-    final today = DateTime(2026, 12, 1, 14);
-    LaneLayout laid(
-      List<Span> spans,
-      Map<String, int> pins, {
-      int lanes = 1,
-      Set<String> trailing = const {},
-    }) => layoutLanes(spans, lanes, pinned: pins, trailing: trailing);
-
-    test('ends on its deadline when the lane is free', () {
-      final p = freePlace(
-        laid([], {}),
-        days: 3,
-        today: today,
-        due: DateTime(2026, 12, 10, 23, 59),
-      );
-      expect((p.start, p.end, p.lane), (d(8), d(10), 0));
-    });
-
-    test('before what is in the way, or on the next lane', () {
-      final spans = [Span('a', d(9), d(12))];
-      final one = freePlace(
-        laid(spans, {'a': 0}),
-        days: 3,
-        today: today,
-        due: d(10),
-      );
-      expect((one.start, one.end, one.lane), (d(6), d(8), 0));
-      final two = freePlace(
-        laid(spans, {'a': 0}, lanes: 2),
-        days: 3,
-        today: today,
-        due: d(10),
-      );
-      expect((two.start, two.end, two.lane), (d(8), d(10), 1));
-    });
-
-    test('done work is not in the way', () {
-      final p = freePlace(
-        laid([Span('a', d(9), d(12))], {'a': 0}, trailing: {'a'}),
-        days: 1,
-        today: today,
-        due: d(10),
-      );
-      expect((p.start, p.lane), (d(10), 0));
-    });
-
-    test('never before today; none free: at the deadline, on no lane', () {
-      final spans = [Span('a', d(1), d(10))];
-      final full = freePlace(
-        laid(spans, {'a': 0}),
-        days: 2,
-        today: today,
-        due: d(5),
-      );
-      expect((full.start, full.end, full.lane), (d(4), d(5), null));
-      final late = freePlace(
-        laid([], {}),
-        days: 2,
-        today: today,
-        due: DateTime(2026, 11, 20),
-      );
-      expect((late.start, late.end, late.lane), (d(1), d(2), 0));
-    });
-
-    test('no deadline: the first free days', () {
-      final p = freePlace(
-        laid([Span('a', d(1), d(3))], {'a': 0}),
-        days: 2,
-        today: today,
-      );
-      expect((p.start, p.end, p.lane), (d(4), d(5), 0));
-    });
-  });
-
   testWidgets('the strip stands on the floor, whatever the chart does; a '
       'press plans the card, an undo takes it back', (t) async {
     final store = await pumpWork(t, const Size(390, 844));
-    final offered = unplanned(store.partGroups());
+    final offered = waiting(store);
     expect(offered, isNotEmpty);
     final strip = find.byKey(const Key('unplanned'));
     final floor = t.getRect(find.byKey(const Key('view-switch'))).top;
@@ -155,6 +69,8 @@ void main() {
     expect(t.getRect(strip).bottom, floor);
 
     final g = offered.first;
+    await t.ensureVisible(find.byKey(Key('unplanned-${g.key}')));
+    await t.pump();
     await t.tap(find.byKey(Key('unplanned-${g.key}')));
     await t.pump();
     await t.pump();
@@ -170,6 +86,25 @@ void main() {
     await t.pump();
     expect(now_().planSpans, isEmpty);
     expect(find.byKey(Key('unplanned-${g.key}')), findsOneWidget);
+  });
+
+  testWidgets('「모두 놓기」 plans every one, an undo takes them all back; the '
+      'strip is one row however full', (t) async {
+    final store = await pumpWork(t, const Size(390, 844), bare: true);
+    final before = waiting(store).length;
+    expect(before, greaterThan(4));
+    final strip = t.getRect(find.byKey(const Key('unplanned')));
+    expect(strip.height, lessThan(60));
+    await t.tap(find.byKey(const Key('unplanned-all')));
+    await t.pump();
+    await t.pump();
+    expect(waiting(store), isEmpty);
+    expect(find.byKey(const Key('unplanned')), findsNothing);
+    await t.pump(const Duration(milliseconds: 750));
+    await t.tap(find.byKey(const Key('done-undo')));
+    await t.pump();
+    await t.pump();
+    expect(waiting(store), hasLength(before));
   });
 
   testWidgets('standing, an open card folds the strip to its title; a press '
@@ -196,12 +131,14 @@ void main() {
     testWidgets(
       'at $size a card of the strip dropped on a lane makes a stretch',
       (t) async {
-        final store = await pumpWork(t, size);
+        final store = await pumpWork(t, size, bare: true);
         // The first card offered: one with no estimate yet.
-        final g = unplanned(store.partGroups()).first;
+        final g = waiting(store).first;
         expect(g.planSpans, isEmpty);
         final chip = find.byKey(Key('unplanned-${g.key}'));
         expect(chip, findsOneWidget);
+        await t.ensureVisible(chip);
+        await t.pump();
         // The first day column with a lane free that day.
         final ruler = t.getRect(find.byType(ChartHeader).first);
         final window = t

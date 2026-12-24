@@ -6,6 +6,7 @@ import 'package:anisched/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/hands.dart';
 import 'support/sample_catalogue.dart';
 
 final now = DateTime(2026, 11, 27, 14);
@@ -50,7 +51,8 @@ void main() {
       );
       await t.pump();
       expect(find.byKey(const Key('pick-bar')), findsNothing);
-      await t.longPress(
+      await pickRow(
+        t,
         find.byWidgetPredicate((w) => '${w.key}'.startsWith("[<'line-")).first,
       );
       await t.pump();

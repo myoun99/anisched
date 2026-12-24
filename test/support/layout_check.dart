@@ -1,5 +1,5 @@
 import 'package:anisched/src/ui/frame.dart';
-import 'package:anisched/src/ui/view_window.dart';
+import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

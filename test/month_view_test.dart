@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/band.dart';
+import 'support/hands.dart';
 import 'support/navigate.dart';
 import 'support/sample_catalogue.dart';
 
@@ -65,6 +66,8 @@ void main() {
       ),
       findsWidgets,
     );
+    final own = find.descendant(of: dec, matching: find.byType(ChartBar));
+    await showEnds(t, own.first);
     expect(
       find.descendant(of: dec, matching: find.byKey(const Key('bar-end'))),
       findsWidgets,
