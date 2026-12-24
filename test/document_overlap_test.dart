@@ -178,6 +178,7 @@ void main() {
         files.release('stat');
         await next;
       }
+      files.calls.clear();
       final left = (leave ?? (a) => a.session.flush())(a);
       files.release(gate);
       await left;
@@ -193,7 +194,7 @@ void main() {
           'back in front, it does', () async {
         final (a, files) = await leftDuring(gate);
         // Nor did it go on to read what it would drop.
-        if (gate == 'stat') expect(files.calls.last, 'stat');
+        expect(files.calls, isNot(contains('read')));
         files.calls.clear();
         await manyChecks();
         expect(files.calls, isEmpty);
@@ -216,6 +217,39 @@ void main() {
         expect(clientsOf(a), {'first'});
       });
     }
+
+    test('an autosave stopped before theirs came in does not write over it '
+        'when the app is back at once', () async {
+      final files = HeldFiles(replacesAtomically: false);
+      final a = await TestDevice.open(
+        tmp,
+        'a',
+        files: files,
+        autosaveDelay: Duration.zero,
+      );
+      a.store.addClient('first');
+      await a.session.saveAs(ref);
+      final b = await TestDevice.open(tmp, 'b');
+      await b.session.openDocument(ref);
+      await b.turn(() => b.store.addClient('theirs'));
+      await b.session.save();
+      final met = files.hold('read');
+      await a.turn(() => a.store.addClient('mine'));
+      await met;
+      var stopped = false;
+      final left = a.session.flush().whenComplete(() => stopped = true);
+      files.release('read');
+      // Back once it has stopped, or gone on to write its own.
+      final staging = Directory('${tmp.path}/a/staging');
+      while (!stopped &&
+          !staging.listSync().any((f) => f.path.contains('-out.'))) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await a.session.resume();
+      await left;
+      await a.session.save();
+      expect(clientsIn(ref.location), {'first', 'theirs', 'mine'});
+    });
 
     test('checks do not line up behind a slow one', () async {
       final files = HeldFiles();
