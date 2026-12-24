@@ -61,7 +61,7 @@
 
 1. 파트를 만든다 — 「작품 A · #05 · B파트 · 11컷」(컷 목록은 나중이어도 됨).
 2. 파트에 공정 마감을 넣는다 — 「B파트 LO 12/10까지」.
-3. 컷이 들어오면 파트에 넣고 `addTasksForPart` 로 그 공정의 작업을 한 번에 만든다.
+3. 컷이 들어오면 파트에 넣고 그 공정의 작업을 만든다(등록 화면 `register`).
 4. 컷 작업은 기본으로 파트 마감을 따른다. 파트 마감을 옮기면 따라 움직인다.
    컷에 직접 마감을 넣으면 그 컷만 따로 간다(옵션 — 세세한 수정).
 
@@ -106,9 +106,9 @@
 
 - 카드(파트×공정 · 파트 없는 컷 화×공정 · 콘티) 하나에 **작업 예상 구간이 여럿**. 표 `plan_spans`(part_id · episode_id · stage_id · task_id, start_at · end_at 둘 다 필수, lane).
   컷 하나의 자기 계획(파트 안 덮어쓰기)·콘티는 `task_id`. 같은 카드 구간끼리 겹쳐도 그대로 둠(합치지 않음).
-- 작업 탭(`calendarLayout(basis: work)`): **막대 = 구간 하나씩**, 키 `span:<id>` · `Span.group` = 카드 키. 구간 없는 카드는 전처럼 착수~마감 막대 하나(키 = 카드 키).
-  라인 핀은 구간마다(`plan_spans.lane`; 카드 막대는 `lane_pins`) — `pinLane`/`unpinLane` 이 키로 가려 씀, `holdPlaces`·`clearLanePins`·라인 지우기도 구간까지.
-- API: `addPlanSpan(card, start, end, {lane})` · `updatePlanSpan(id, start, end)` · `deletePlanSpan(id)` (구간 레인은 `pinLane('span:<id>', lane)` · `unpinLane`).
+- 작업 탭(`board()` 의 `layout`): **막대 = 구간 하나씩**, 키 `span:<id>` · `Span.group` = 카드 키. 구간 없는 카드는 전처럼 착수~마감 막대 하나(키 = 카드 키).
+  라인 핀은 구간마다(`plan_spans.lane`; 카드 막대는 `lane_pins`) — `pinLane` 이 키로 가려 씀, `holdPlaces`·`clearLanePins`·라인 지우기도 구간까지.
+- API: `addPlanSpan(card, start, end, {lane})` · `updatePlanSpan(id, start, end)` · `deletePlanSpan(id)` (구간 레인은 `pinLane('span:<id>', lane)`).
   `setPartPlan`/`setTaskPlan` 은 남김 = 「구간 하나로 바꾸기」(둘 다 null = 지우기, 한쪽만 주면 다른 쪽은 카드 계획 → 착수/마감에서). 파트 없는 컷의 `setTaskPlan` 은 그 카드의 계획.
 - 하루 몇 컷(작업 예상 기준): 남은 컷 ÷ **모든 구간의 남은 작업일**(겹친 날은 한 번, 쉬는 날 뺌). 첫 구간 전 · 구간 사이(`Pace.outsidePlan`) 오늘 몫 0, 마지막 구간이 지나면 남은 전부.
 - 대시보드 `todayPlan`: 오늘이 구간 안에 있는 카드(구간 · 작업 예상 pace · 구간의 n번째 작업일/전체) — 제작 기준 `today` 와 따로.
@@ -129,10 +129,10 @@
 
 ## 읽기 경로 — `CatalogueReader` (앱은 `BackgroundCatalogueReader`)
 
-- 보기는 `CatalogueReader`(Future)로만 읽는다: `partGroups` · `today`(→ `TodayView`) · `signals` · `stagePaces`.
+- 보기는 `CatalogueReader`(Future)로만 읽는다: 스케줄은 `board`(카드 · 신호 · 레인 · 속도 한 번에), 오늘은 `dashboard`, 나머지는 화면마다 하나씩.
 - `BackgroundCatalogueReader.open(경로, writer: 메인 연결)` — 오래 사는 isolate 하나가 같은 파일을
   **읽기 전용**으로 따로 열고(WAL이라 메인이 쓰는 중에도 읽힘) 요청을 순서대로 처리. 쓰기는 메인 isolate 의
-  `CatalogueStore` 그대로.
+  `CatalogueStore` 그대로. 리더의 isolate 는 읽기 조각만 묶은 `CatalogueReads` 를 쓰므로 쓰기를 부를 수 없다.
 - **낡은 응답 버림:** 메인 연결의 모든 쓰기(`updatesSync`)가 세대 번호를 올린다. 읽기가 오가는 사이에
   세대가 바뀌었으면 자동으로 다시 묻는다(최대 3번, 그 뒤엔 마지막 답) — UI 가 따로 챙길 것 없음.
 - 실패: 쿼리 오류 → 그 읽기만 `CatalogueReadException`, 리더는 계속 동작. isolate 가 죽으면 기다리던 읽기는
@@ -163,9 +163,21 @@
   가장 바쁜 날만큼의 줄만 씀. 줄이 모자라도 배치는 하되 `overflow`(넘친 막대) · `overflowRanges`(넘친 날 구간)로 알려 줌.
   `busyDays` = 날짜별 동시 작업 수.
 - **수동 줄 지정**(v10 `lane_pins`): `pinLane(묶음 키, 줄)` — 줄 사이로 끌어 놓은 막대. 배치는 고정된 막대를 먼저 그 줄에 놓고,
-  나머지를 남은 자리에 자동 배치. 고정끼리 겹치면 한쪽이 넘침(아래 「겹치면 넘침」), 병행 수 밖의 줄(`overflowPin`)이면 넘침. `unpinLane` · `clearLanePins`(전부 자동으로).
-- `calendarLayout(basis:)` — 아직 손에 있는 묶음을 막대로(유저: 병행 탭은 **실 작업 기준만** — `work` 가 기본, `production` 은 남겨 둠): `production`(착수 ~ 마감) 또는 `work`(실 작업: 계획 시작·끝,
+  나머지를 남은 자리에 자동 배치. 고정끼리 겹치면 한쪽이 넘침(아래 「겹치면 넘침」), 병행 수 밖의 줄(`overflowPin`)이면 넘침. `clearLanePins`(전부 자동으로).
+- 막대 배치(`board(basis:)` 의 `layout`) — 아직 손에 있는 묶음을 막대로(유저: 병행 탭은 **실 작업 기준만** — `work` 가 기본, `production` 은 남겨 둠): `production`(착수 ~ 마감) 또는 `work`(실 작업: 계획 시작·끝,
   비면 착수·마감 — 하루 몇 컷과 같은 규칙, 기본). 양 끝이 없는 묶음은 `unplaced`.
+
+## 스토어의 조각 (`services/catalogue/`)
+
+`CatalogueStore` 는 조각을 **모으기만** 한다. 조각 = 파일 하나 = `mixin … on 쓰는 조각들` — `on` 에 적지 않은 조각은
+부를 수 없고(컴파일러), 적은 것만 모아 따로 세워 테스트할 수 있다(`test/catalogue_pieces_test.dart`).
+**누가 누구를 쓰는지의 지도는 `test/architecture/catalogue_pieces_test.dart` 하나**(순환 · 읽기 조각의 쓰기 · 손수 연 트랜잭션 · 같은 이름 두 조각도 잡음).
+
+- `reads/` — SELECT 만. 모은 것이 `CatalogueReads`.
+- `writes/` — 전부 `Transactions.transaction` 하나를 지난다. 날짜를 바꾸는 쓰기는 `PlaceWrites.holdBeforeDates` 를 먼저 부르고,
+  겹친 막대는 트랜잭션이 끝나기 직전 훅(`beforeCommit`)에서 한 번에 정리된다 — 같은 되돌리기 한 단계.
+- 함께 쓰는 한 곳: 저장 값 `values.dart`(시각 · 날 · id 목록) · 카드 키 `models/card_key.dart` · 컷 세는 키 `unit_sql.dart` ·
+  타이머 행 `interval_rows.dart` · 일하는 날 `work_calendar.dart`.
 
 ## 보기용 쿼리 (`CatalogueStore`)
 
@@ -183,7 +195,7 @@
   - 파트 상태 계산: 「상태 — 완료와 제출 합침」 절 참고.
   - 컷 줄 `TaskRow`: 컷 번호/콘티 라벨 `unitLabel`, 길이, 상태, 테이크(T2…), 마감 `dueAt` + 파트에서
     왔는지 `dueFromPart`(반대로 덮었는지 `dueOverridden`), 작업시간 `worked`.
-- `today({horizonDays = 4})` — 아직 손에 있는 단위 중 남은 날 ≤ 4(지난 것 포함)이거나
+- 오늘 목록(`dashboard(horizonDays:).today`, 기본 4일) — 아직 손에 있는 단위 중 남은 날 ≤ 4(지난 것 포함)이거나
   작업중·리테이크이거나 계획 시작일이 온 것. 항목마다 `pace`, `beforePlan`, `planStarted`. 남은 날 순(마감 없음은 끝), 같으면 리테이크 → 작업중 → 받음.
   `late` = 지난 단위 수 + 자기 마감이 지난 컷 수. 날짜 경계는 하루 시작 설정을 따름.
 
@@ -294,15 +306,15 @@
 | 파트 | `addPart(화, 라벨, plannedCutCount:)` · `renamePart` · `setPlannedCutCount` | `parts(화)`(살아 있는 컷 수 포함) |
 | 컷 여러 개 | `parseCutNumbers(입력)` → `addCuts(화, 번호들, partId:, lengthMs:)`(이미 있는 번호는 건너뛰고 알려 줌) | `cuts(화)` |
 | 컷 손보기 | `setCutsPart(컷들, 파트 또는 null)`(같은 화의 파트만) · `setCutLength` | `cuts(화, includeArchived:)` → `CutRow`(겸용 `sharedHeadCutId` · `sharedLabel`, 보관된 결번 `archived`) |
-| 파트 × 공정 | `setPartDue` · `clearPartDue` · `setPartPlan(start:, end:)` · `addTasksForPart` | |
+| 파트 × 공정 | `setPartDue` · `clearPartDue` · `setPartPlan(start:, end:)` | |
 | 컷 × 공정 | `addTask` · `setTaskDue` · `setTaskPlan` · `setTaskRate` · `setStatus` / `setStatusMany` · `requestRetake` | |
 | 쉬는 날 | `addDaysOff` · `removeDaysOff` | `daysOff`(스토어) |
 | 거래처·작품·화 고치기 | `renameClient` · `setClientClosingDay` · `renameWork` · `setWorkClient` · `setWorkCurrency` · `renameEpisode(번호, title:)` | |
-| 한 번에 등록 | `createWorkWithCuts(제목, 화, 컷 입력, partLabel:)` · `addEpisodeWithCuts(작품, 화, 컷 입력, partLabel:)` — 입력 오류면 아무것도 안 만듦 | |
-| 컷 대량 손보기 | 시작 번호 + 개수 `cutNumberRun(start:, count:, prefix:, width:)` → `addCuts` · 결번 `removeCuts(화, 번호들)` / 격자에서 고른 컷 `removeCutIds(컷들)`(보관) · 겸용 `linkSharedCuts(컷들)` / `unlinkSharedCut(컷)` · `renumberCuts({컷: 새 번호})`(맞바꾸기 가능) | |
-| 공정으로 등록 | 체크한 공정들 `addTasksForStages(공정 id들, partId: 또는 cutIds:)` · 역할 = 체크 바로가기 `roleStageIds(역할, 작품)`(작품에 없는 공정은 끝에 추가) · `applyRole` = 둘을 한 번에 · 역할 편집 `createRole` · `renameRole` · `setRoleStages` · `deleteRole` | `roles()` |
+| 한 번에 등록 | `register`(controllers/registration.dart) — 화면 한 블록을 한 트랜잭션으로 | |
+| 컷 대량 손보기 | 시작 번호 + 개수 `cutNumberRun(start:, count:, prefix:, width:)` → `addCuts` · 격자에서 고른 결번 `removeCutIds(컷들)`(보관) · 겸용 `linkSharedCuts(컷들)` / `unlinkSharedCut(컷)` · `renumberCuts({컷: 새 번호})`(맞바꾸기 가능) | |
+| 역할 | `createRole` · `renameRole` · `setRoleStages` · `reorderRoles` · `deleteRole` | `roles()` |
 | 번호 = 값 (v16) | 컷 · 화수 번호는 **값으로 저장**(`C012A` → `12A`, `#07` → `7`), 화면에는 지금 표기로만(`shownNumber`). 입력은 표기의 앞 글자(대소문자 무관)나 앞 글자 없이 · 앞 0 무시 · 꼬리 글자는 대문자(`storedNumber`, 스토어 `cutKey` · `_episodeKey`). 숫자로 못 읽는 이름(`BANK1` · `SP`)은 친 그대로. 중복 · 정렬 · 검색 · 겸용 라벨 · 휴지통 라벨 모두 값 기준, 표기를 바꾸면 모든 읽기가 바로 새 표기 | — |
-| 컷 · 화수 표기 (v15) | **문서 설정 하나씩**(작품별 없음): `settings.cutStyle`(기본 `C`·3) · `settings.episodeStyle`(기본 `#`·2), 자릿수 1~8 · 입력 숫자 → `formatCutNumber(1, 표기)` = `C001` · `formatEpisodeNumber(7, 표기)` = `#07` · `addCutRun(화, start:, count:)` · 표시 함수 `formatCutNumber` · `formatEpisodeNumber`(models/number_style.dart) | `numberStyles()` |
+| 컷 · 화수 표기 (v15) | **문서 설정 하나씩**(작품별 없음): `settings.cutStyle`(기본 `C`·3) · `settings.episodeStyle`(기본 `#`·2), 자릿수 1~8 · 입력 숫자 → `formatCutNumber(1, 표기)` = `C001` · `formatEpisodeNumber(7, 표기)` = `#07` · 표시 함수 `formatCutNumber` · `formatEpisodeNumber`(models/number_style.dart) | `numberStyles()` |
 | 작품의 공정 목록 | `addStage(작품, 이름, beforeStageId:)` · `renameStage` · `reorderStages(작품, 전체 id 순서)` · 숨김 = `archive(stage)` | `stages(작품)` |
 | 보관(지우기) · 되살리기 | `archive(종류, id)` · `restore(종류, id)` — 작품·화·파트·컷·콘티·작업·공정 | `archived()`(휴지통, 최근 순) |
 
@@ -319,8 +331,7 @@
 
 컷 1500개(극장판) 측정: 만들기 ≈ 30ms · 한 공정 작업 1500개 ≈ 20ms · 목록 읽기 ≈ 30ms(컨테이너 테스트 모드).
 
-작업시간: `weekHours(weekOf:)` — 주 시작 요일 설정(`week_start`, 기본 월요일) · 하루 시작 설정 적용, 도는 타이머 포함.
-`dayIntervals(day:)` — 그날의 타이머 구간(작품 id 포함, 하루 막대용).
+작업시간: `workTime(from:, to:)`(날마다 · 공정 / 작품 / 거래처로 나눔) · `workDay(day:)`(하루의 구간과 카드별 합). 하루 시작 설정 적용, 도는 타이머 포함.
 
 - 일괄 상태 변경 `setStatusMany(작업 id 목록, 상태)` — 한 트랜잭션, 하나라도 실패하면 전부 그대로.
   화면은 「선택(여러 개) → 동작」 방식(유저 결정).
@@ -361,7 +372,7 @@
 
 **셈 (유저 2026-11-28 결정 변경 — 「보이는 것·진행은 한 컷, 돈은 각각」)**: 같은 공정의 겸용 묶음은 진행에서 **1컷**이다 —
 카드 컷 수 · 진행(done/total) · 남은 컷(toSubmit) · 보유 · 대기 · Pace(남은 컷 · 평소 속도 · 최근 평균) · 오늘 · 신호 · 통계의 컷 수/처리량.
-판정은 `TaskRow.unitKey` 하나(SQL 집계는 같은 키 `_unitKeySql`), 세기는 `unitCount`. 작업 시간은 **각 컷**
+판정은 `TaskRow.unitKey` 하나(SQL 집계는 같은 키 `unitKeySql`), 세기는 `unitCount`. 작업 시간은 **각 컷**
 — 통계에서 컷 수 = 1, 시간 = 각각. 상태 바꾸기(`setStatus` · `setStatusMany`)는 묶음 안 한 컷을 바꾸면 같은 공정의 묶음 전체가 같이 바뀐다.
 리테이크도 **묶음째**(유저 2026-11-28 「전부 묶음째」): `requestRetake` 를 한 컷에 하면 같은 공정 묶음의 살아 있는 컷 모두에 다음 회차가 붙는다.
 (이전 결정 「겸용은 다른 컷 취급, 단가도 2컷, 컷 수도 안 줄어듦 · 상태는 컷마다 따로」는 이것으로 교체.)
@@ -373,7 +384,7 @@
   총작감(LO 총작감 수정 · 원화 총작감 수정) · 콘티(콘티). 이름은 한국어. 「LO만」 같은 건 역할이 아니라 공정 체크로 고른다 —
   역할은 체크 묶음의 바로가기일 뿐.
 - 공정 프리셋은 「기본」 하나만, 화면에서 감춤(유저) — 작품 공정 목록 = 전체 공정.
-- `applyRole` 이 그 공정들의 작업을 만든다. 작품의 공정 목록은 전체 공정 하나(「기본」 공정 프리셋에서 복사)로 두고, 역할은 그중
+- 등록 화면에서 역할을 누르면 그 공정들이 체크된다. 작품의 공정 목록은 전체 공정 하나(「기본」 공정 프리셋에서 복사)로 두고, 역할은 그중
   어느 것을 내가 맡는지만 고른다 — 작품에 없는 공정 이름이면 작품 목록 끝에 추가.
 
 ### 화면 이름 = 키 (v24, 2026-11-29)
@@ -556,7 +567,7 @@
   기기 id 는 세션 상태(document.json)에 한 번 만든 무작위 값. 되돌리기 대상 아님.
 - 숫자(벤치, 20k 태스크 문서 3.1MB): 내보내기 33ms → 기록 표 빼기(DROP + VACUUM) 포함 53ms. 1,000 행 찍기 +4KB,
   모든 행 찍힘(최악) +244KB(+8%).
-- **합치기** `rebaseOnto(db, remotePath:, localPath:)`(services/document_merge.dart): 행이 원격판으로 바뀌고, 기록의 변경을 행마다
+- **합치기** `rebaseOnto(db, remotePath:, localPath:)`(services/document_merge.dart — 문서 모양은 document_shape.dart, 변경 모으기는 row_changes.dart): 행이 원격판으로 바뀌고, 기록의 변경을 행마다
   모아(처음 이미지 = 이 기기가 알던 값, 마지막 = 지금 값, 칸마다 마지막 시각) 그 위에 다시 씀 — 다시 쓴 것은 기록에 남아
   「이 기기가 원격판에 더한 것」이 됨(그래서 다시 해도 같고, 실패 후 재시도도 같은 기록으로). 한 세이브포인트: 실패하면 그대로.
   | 경우 | 결과 |
