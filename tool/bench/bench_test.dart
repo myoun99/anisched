@@ -395,12 +395,9 @@ void _fill(CatalogueStore store) {
       final ep = store.addEpisode(work, '#${e + 1}');
       for (var p = 0; p < parts; p++) {
         final part = store.addPart(ep, String.fromCharCode(65 + p));
-        store.addCuts(
-          ep,
-          [for (var c = 0; c < cutsPerPart; c++) 'C${p * cutsPerPart + c + 1}'],
-          partId: part,
-          lengthMs: 3000,
-        );
+        store.addCuts(ep, [
+          for (var c = 0; c < cutsPerPart; c++) 'C${p * cutsPerPart + c + 1}',
+        ], partId: part);
         for (final s in stages) {
           final ids = store.addTasksForPart(part, s);
           final offset = (w * 7 + e * 3 + p) % 60 - 20;

@@ -12,19 +12,13 @@ import 'work_writes.dart';
 /// Cuts and named items: added, numbered, shared (겸용), taken out.
 mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
   /// Adds a cut; [scene] as typed (`S1`), for a work with scenes.
-  int addCut(
-    int episodeId,
-    String number, {
-    int? lengthMs,
-    int? partId,
-    String? scene,
-  }) {
+  int addCut(int episodeId, String number, {int? partId, String? scene}) {
     final v = cutKey(number);
     final s = sceneKey(scene);
     db.execute(
-      'INSERT INTO cuts (episode_id, number, sort_key, length_ms, part_id, '
-      'scene) VALUES (?, ?, ?, ?, ?, ?);',
-      [episodeId, v, cutSortKeyIn(s, v), lengthMs, partId, s],
+      'INSERT INTO cuts (episode_id, number, sort_key, part_id, '
+      'scene) VALUES (?, ?, ?, ?, ?);',
+      [episodeId, v, cutSortKeyIn(s, v), partId, s],
     );
     return db.lastInsertRowId;
   }
@@ -38,7 +32,6 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
     int episodeId,
     Iterable<String> numbers, {
     int? partId,
-    int? lengthMs,
     String? scene,
   }) => transaction(() {
     final s = sceneKey(scene);
@@ -53,8 +46,8 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
     final added = <int>[];
     final skipped = <String>[];
     final insert = db.prepare(
-      'INSERT INTO cuts (episode_id, number, sort_key, length_ms, part_id, '
-      'scene) VALUES (?, ?, ?, ?, ?, ?);',
+      'INSERT INTO cuts (episode_id, number, sort_key, part_id, '
+      'scene) VALUES (?, ?, ?, ?, ?);',
     );
     final style = settings.cutStyle;
     try {
@@ -64,7 +57,7 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
           skipped.add(typed);
           continue;
         }
-        insert.execute([episodeId, n, cutSortKeyIn(s, n), lengthMs, partId, s]);
+        insert.execute([episodeId, n, cutSortKeyIn(s, n), partId, s]);
         added.add(db.lastInsertRowId);
       }
     } finally {
@@ -203,10 +196,4 @@ mixin CutWrites on Transactions, CutReads, WorkWrites, ArchiveWrites {
       }
     }
   });
-
-  /// Sets or clears a cut's length (for per-second rates).
-  void setCutLength(int cutId, int? lengthMs) => db.execute(
-    'UPDATE cuts SET length_ms = ? WHERE id = ?;',
-    [lengthMs, cutId],
-  );
 }

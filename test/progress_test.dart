@@ -85,7 +85,7 @@ void main() {
     int partWithCuts(String label, List<String> cuts, int stage, int dueDays) {
       final part = store.addPart(ep, label);
       for (final c in cuts) {
-        store.addCut(ep, c, partId: part, lengthMs: 3000);
+        store.addCut(ep, c, partId: part);
       }
       store
         ..setPartDue(part, stage, now.add(Duration(days: dueDays)))
