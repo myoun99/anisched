@@ -106,9 +106,14 @@ jobs:
       - run: flutter build web --release --no-web-resources-cdn --base-href /anisched/
       - uses: actions/upload-pages-artifact@v3
         with:
+          # A run's earlier attempts keep theirs: one name each, or a
+          # rerun finds two and stops.
+          name: github-pages-${{ github.run_attempt }}
           path: build/web
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
   linux:
     needs: analyze-test
