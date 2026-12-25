@@ -76,9 +76,12 @@ void main() {
     final number = t.widget<Text>(
       find.descendant(of: one, matching: find.byType(Text)).first,
     );
+    // Done, it is as strong as any words (유저 2026-12-25).
     expect(
       number.style!.color,
-      a.status == TaskStatus.submitted ? c.muted : c.ink(a.status),
+      a.status == TaskStatus.submitted
+          ? AppTheme.light().colorScheme.onSurface
+          : c.ink(a.status),
     );
     // A cut with no length shows nothing for it (no 「—」).
     expect(

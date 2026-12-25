@@ -415,6 +415,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       textColor: barInk,
       outline: over ? red : null,
       faded: g?.faded ?? false,
+      done: g?.done ?? false,
       stage: g == null ? null : stageText(g.stageName),
       hint: g == null
           ? null

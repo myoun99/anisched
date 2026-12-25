@@ -29,6 +29,9 @@ void showNotice(
         persist: false,
         // Clear of the timer's pill, wherever it floats.
         behavior: SnackBarBehavior.floating,
+        // The button stays on the words' line (Flutter would drop it under
+        // short words).
+        actionOverflowThreshold: 1,
         margin: noticePlace(_wide(context, text, icon, action)),
         duration: action == null ? noticeTime : noticeTimeWithAction,
         content: icon == null

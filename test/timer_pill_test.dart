@@ -189,4 +189,50 @@ void main() {
       expect(t.getSize(find.text('빼기 · 3 cut')).height, lessThan(24));
     }
   });
+
+  // 유저 2026-12-25: a notice in the middle of the screen is in the way.
+  for (final (size, view) in [
+    (_phone, AppView.timeline),
+    (_phone, AppView.work),
+    (const Size(844, 390), AppView.work),
+    (const Size(1280, 800), AppView.timeline),
+  ]) {
+    testWidgets('with a card open the notice is at the screen\'s foot '
+        '(${size.width.round()}, ${view.name})', (t) async {
+      await pump(t, size: size);
+      await goTo(t, view);
+      final prefix = view == AppView.work ? 'work-bar-' : 'tl-bar-';
+      final bar = find
+          .byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith(prefix),
+          )
+          .hitTestable()
+          .first;
+      await t.tapAt(t.getCenter(bar));
+      await t.pump();
+      expect(find.byKey(const Key('card-panel')), findsOneWidget);
+      showNotice(
+        t.element(find.byType(AppShell)),
+        '완료 · C033',
+        action: (label: '되돌리기', onPressed: () {}, key: null),
+      );
+      await t.pumpAndSettle();
+      final box = t.getRect(
+        find
+            .descendant(
+              of: find.byType(SnackBar),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final foot = size.width > size.height
+          ? size.height
+          : size.height - AppFrame.tabRow;
+      expect(box.bottom, closeTo(foot - _m, 1));
+      expect(box.height, lessThan(60), reason: 'one line');
+      expect(box.overlaps(pill(t)), isFalse);
+    });
+  }
 }

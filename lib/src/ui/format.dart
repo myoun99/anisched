@@ -44,10 +44,9 @@ String dueDaysText(int days) =>
 
 /// [dueLabel] from days already counted (negative = late, null = none).
 ({String text, DueTone tone}) dueLabelFromDays(int? days, TaskStatus status) {
-  // Handed in: no deadline to watch any more.
-  if (days == null || status.isHanded) {
-    return (text: '—', tone: DueTone.none);
-  }
+  // Handed in: no deadline to watch any more, only that it is done.
+  if (status.isHanded) return (text: S.stSubmitted.t, tone: DueTone.none);
+  if (days == null) return (text: '—', tone: DueTone.none);
   final text = dueDaysText(days);
   final late = days < 0 && status.isOpen;
   return (text: text, tone: late ? DueTone.late : DueTone.quiet);
@@ -288,4 +287,5 @@ String barHint(PartGroup g, DateTime start, DateTime end) => [
   groupCount(g),
   '${formatDate(start)} → ${formatDate(end)}',
   ?spanLengthText(start, end),
+  if (g.done) S.stSubmitted.t,
 ].join(' · ');

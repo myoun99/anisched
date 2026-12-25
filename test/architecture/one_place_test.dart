@@ -353,6 +353,18 @@ final rules = <Rule>[
     planted: 'final _fields = <TextEditingController>[];',
   ),
   (
+    // 유저 2026-12-25: done work is not faded, it carries a mark.
+    name:
+        'what is done is marked in one place (DoneMark), and never by '
+        'fading it',
+    by: RegExp(
+      r'Icons\.check,\s*size:|\bopacity:[^,\n]*\b(done|isHanded|submitted)\b',
+    ),
+    home: {'src/ui/widgets.dart'},
+    owed: {},
+    planted: 'Opacity(opacity: g.done ? 0.35 : 1)',
+  ),
+  (
     // 유저 2026-12-06: done work shows on both charts the same way.
     name:
         'what is drawn faded is judged in one place (PartGroup.faded): '

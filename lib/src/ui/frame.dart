@@ -44,6 +44,7 @@ class _AppFrameState extends State<AppFrame> {
   // The screens keep their state when the device turns.
   final _screen = GlobalKey();
   final _room = GlobalKey();
+  final _floor = GlobalKey();
 
   /// The frame on screen: a notice asks for its room ([noticePlace]).
   static _AppFrameState? _shown;
@@ -107,7 +108,7 @@ class _AppFrameState extends State<AppFrame> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               widget.head,
-              Expanded(child: widget.screen),
+              Expanded(key: _floor, child: widget.screen),
               ?widget.strip,
             ],
           ),
@@ -444,8 +445,10 @@ class PillHost extends InheritedWidget {
   bool updateShouldNotify(PillHost old) => old.pill != pill;
 }
 
-/// Where a notice [wide] lies over the screen: on the floor of the part
-/// the pill floats in — beside the pill where there is room, else over
+/// Where a notice [wide] lies over the screen: at the foot of the part
+/// the pill floats in, or of the whole screen when a card is open — the
+/// part's own foot is then halfway up it (유저 2026-12-25: 「화면 정
+/// 중앙이라 방해되는데 아래에」) — beside the pill where there is room, else over
 /// it, else under it — never on the pill.
 EdgeInsets noticePlace(double wide) {
   Rect? rect(GlobalKey? k) => switch (k?.currentContext?.findRenderObject()) {
@@ -461,7 +464,13 @@ EdgeInsets noticePlace(double wide) {
   final area = _PillAreaState._all
       .where((a) => a._pill.currentContext != null)
       .firstOrNull;
-  final (floor, pill) = (rect(area?._area) ?? room, rect(area?._pill));
+  final card = area?._area.currentContext
+      ?.getInheritedWidgetOfExactType<CardSide>();
+  final (floor, pill) = (
+    rect(card?.open ?? true ? _AppFrameState._shown?._floor : area?._area) ??
+        room,
+    rect(area?._pill),
+  );
   EdgeInsets at(double left, double width, double bottom) =>
       EdgeInsets.fromLTRB(
         left - room.left,
@@ -478,10 +487,10 @@ EdgeInsets noticePlace(double wide) {
     return at(middle, w, low);
   }
   if (pill.left - gap - (floor.left + side) >= w) {
-    return at(floor.left + side, w, pill.bottom);
+    return at(floor.left + side, w, low);
   }
   if (floor.right - side - (pill.right + gap) >= w) {
-    return at(pill.right + gap, w, pill.bottom);
+    return at(pill.right + gap, w, low);
   }
   return pill.top - gap - tall >= room.top
       ? at(middle, w, pill.top - gap)

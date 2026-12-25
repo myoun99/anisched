@@ -132,7 +132,6 @@ class PartLine extends StatelessWidget {
     required this.expanded,
     required this.selected,
     required this.onTap,
-    this.dimmed = false,
     this.signal,
     this.signals,
     this.picked = Picked.none,
@@ -160,9 +159,6 @@ class PartLine extends StatelessWidget {
   final bool expanded;
   final bool selected;
   final VoidCallback onTap;
-
-  /// Fades the line (work whose planned start is still ahead).
-  final bool dimmed;
 
   /// Replaces the deadline label, e.g. one built from precomputed days.
   final Widget? signal;
@@ -254,9 +250,9 @@ class PartLine extends StatelessWidget {
       builder: (context, box) => lineOf(_colsFor(box.maxWidth)),
     );
     final fade =
-        dimmed ||
         g.faded ||
-        (signals?.plan is PlanNotStarted &&
+        (!g.done &&
+            signals?.plan is PlanNotStarted &&
             planTone(signals!.plan) == PlanTone.none);
     return fade ? Opacity(opacity: 0.5, child: line) : line;
   }

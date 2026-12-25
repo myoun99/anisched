@@ -63,6 +63,7 @@ class ChartBar extends StatefulWidget {
     this.clashes,
     this.picked = false,
     this.faded = false,
+    this.done = false,
     this.outline,
     this.onTap,
   });
@@ -110,6 +111,13 @@ class ChartBar extends StatefulWidget {
       : (ChartBoard.barHeight - trackGap * (tracks - 1)) / tracks;
   final Color? textColor;
   final bool faded;
+
+  /// Its work is done: the done mark leads the bar, whose colour stays.
+  final bool done;
+
+  /// The done mark's size on a wide bar, and the gap after it.
+  static const markSize = 15.0;
+  static const markGap = 4.0;
 
   /// New (start, end) after an end's drag; null makes the ends fixed.
   final void Function(DateTime start, DateTime end)? onDates;
@@ -318,7 +326,19 @@ class _ChartBarState extends State<ChartBar> {
         ? 0.0
         : _lengthWidth ??= widestText(context, [length], lengthStyle);
     final pad = span >= 36 ? 7.0 : (span >= 14 ? 2.0 : 0.0);
-    final lengthIn = length != null && span >= lengthWidth + 2 * pad + 26;
+    // The done mark is on every done bar, smaller on a thin or short one.
+    final mark = widget.done
+        ? math.max(
+            0.0,
+            math.min(
+              ChartBar.markSize,
+              math.min(span - 2 * pad, widget.height - 2),
+            ),
+          )
+        : 0.0;
+    final marked = mark > 0 ? mark + ChartBar.markGap : 0.0;
+    final lengthIn =
+        length != null && span >= lengthWidth + 2 * pad + 26 + marked;
     final lengthOut = length != null && !lengthIn && !cutEnd;
     final labelled = span >= minLabel;
     final ends = widget.onDates != null && (widget.picked || _hover);
@@ -326,6 +346,7 @@ class _ChartBarState extends State<ChartBar> {
     // narrows the part in sight lays the same widgets out again.
     final shape = (
       pad,
+      mark,
       cutStart,
       cutEnd,
       labelled,
@@ -359,10 +380,20 @@ class _ChartBarState extends State<ChartBar> {
       child: Row(
         children: [
           if (cutStart) CutMark(edge: BarEdge.start, ink: ink),
+          if (mark > 0)
+            Padding(
+              padding: EdgeInsets.only(left: cutStart ? 0 : pad),
+              child: DoneMark(
+                key: const Key('bar-done'),
+                size: mark,
+                ink: barInk,
+                check: Colors.white,
+              ),
+            ),
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(
-                left: cutStart ? 0 : pad,
+                left: mark > 0 ? ChartBar.markGap : (cutStart ? 0 : pad),
                 right: lengthIn || cutEnd ? 0 : pad,
               ),
               child: labelled ? _words() : null,

@@ -1,7 +1,8 @@
 // Done work on both charts (유저 2026-12-06: 「완료처리하니까 스케줄표랑
 // 작업예정표에서 사라지는데, 완료된것도 보이게할수있나. 둘다 동일하게」):
-// the list, the schedule chart and the work chart follow one filter, and
-// draw what is not in hand by one fade rule (PartGroup.faded).
+// the list, the schedule chart and the work chart follow one filter. Done
+// work is never faded (유저 2026-12-25: 「반투명하거나 차이있는데 그런거
+// 없도록」): it keeps its colour and carries the done mark (DoneMark).
 import 'package:anisched/src/models/catalogue.dart';
 import 'package:anisched/src/models/lanes.dart';
 import 'package:anisched/src/models/progress.dart';
@@ -10,6 +11,7 @@ import 'package:anisched/src/services/catalogue_store.dart';
 import 'package:anisched/src/ui/shell.dart';
 import 'package:anisched/src/ui/theme.dart';
 import 'package:anisched/src/ui/views/chart.dart';
+import 'package:anisched/src/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -139,11 +141,9 @@ void main() {
     expect(shown.groups.map((x) => x.key), contains(g.key));
     expect(shown.layout.laneOf, contains(barOf(g)));
     expect(shown.layout.trailing, contains(barOf(g)));
-    expect(
-      shown.groups.firstWhere((x) => x.key == g.key).faded,
-      isTrue,
-      reason: 'handed in: faded',
-    );
+    final done = shown.groups.firstWhere((x) => x.key == g.key);
+    expect(done.done, isTrue);
+    expect(done.faded, isFalse, reason: 'handed in: full colour');
     // The work in hand keeps its lanes.
     for (final e in pinned.entries) {
       expect(shown.layout.laneOf[e.key], e.value, reason: e.key);
@@ -154,7 +154,37 @@ void main() {
     expect(shown.layout.pinned, isNot(contains(barOf(g))));
   });
 
-  testWidgets('hand in, then 「완료한 것도 보기」 on both charts, faded', (t) async {
+  testWidgets('the mark fits a bar of any width', (t) async {
+    final day = DateTime(2026, 11, 27);
+    for (final width in [4.0, 12.0, 30.0, 60.0, 200.0]) {
+      final window = ValueNotifier(ChartWindow(day, 1));
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Center(
+            child: SizedBox(
+              width: width,
+              height: ChartBoard.rowExtent,
+              child: ChartBar(
+                window: window,
+                start: day,
+                end: day,
+                color: Colors.amber,
+                stage: 'LO',
+                done: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(t.takeException(), isNull, reason: '$width');
+      final mark = find.byType(DoneMark);
+      expect(mark, findsOneWidget, reason: '$width');
+      expect(t.getSize(mark).width, lessThanOrEqualTo(width));
+    }
+  });
+
+  testWidgets('hand in, then 「완료한 것도 보기」 on both charts, marked', (t) async {
     t.view.physicalSize = const Size(1280, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -179,20 +209,32 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    bool faded(Finder f) => t.widget<ChartBar>(f).faded;
+    // At its full colour, with the done mark on it.
+    void marked(Finder bar) {
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(of: bar, matching: find.byType(DoneMark)),
+        findsOneWidget,
+      );
+      for (final o in t.widgetList<Opacity>(
+        find.descendant(of: bar, matching: find.byType(Opacity)),
+      )) {
+        expect(o.opacity, 1);
+      }
+    }
 
     // By default the handed-in card is on neither chart.
     expect(tl, findsNothing);
     await view(AppView.work);
     expect(work, findsNothing);
 
-    // Shown from the work chart's own filter button: on both, faded.
+    // Shown from the work chart's own filter button: on both, marked.
     await toggleDone(t);
-    expect(work, findsOneWidget);
-    expect(faded(work), isTrue);
+    marked(work);
+    // Only the done bar has one.
+    expect(find.byType(DoneMark), findsOneWidget);
     await view(AppView.timeline);
-    expect(tl, findsOneWidget);
-    expect(faded(tl), isTrue);
+    marked(tl);
 
     // Off again: gone from both.
     await toggleDone(t);

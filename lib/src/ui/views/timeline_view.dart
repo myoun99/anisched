@@ -321,6 +321,7 @@ class _TimelineViewState extends State<TimelineView>
           track: track?.track ?? 0,
           tracks: track?.of ?? 1,
           faded: g.faded,
+          done: g.done,
           onDates: onSchedule == null ? null : (s, e) => onSchedule(g, s, e),
           onMoved: onSchedule == null ? null : (s, e, _) => onSchedule(g, s, e),
           picked: opened.value == g.key,

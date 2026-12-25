@@ -579,7 +579,7 @@ class _CutChip extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final t = unit.first;
     final done = t.status == TaskStatus.submitted;
-    final off = t.handedOff || t.archived || (t.waiting && t.isOpen);
+    final off = !done && (t.handedOff || t.archived || (t.waiting && t.isOpen));
     final last = t.handedIn[t.take];
     final small = [
       // An older document's cut may have a length.
@@ -619,22 +619,15 @@ class _CutChip extends StatelessWidget {
                   width: 38,
                   height: _height,
                   child: Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: done ? scheme.onSurface : null,
-                        border: Border.all(
-                          width: 1.6,
-                          color: done ? scheme.onSurface : c.muted,
-                        ),
-                      ),
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: done
-                            ? Icon(Icons.check, size: 14, color: scheme.surface)
-                            : null,
-                      ),
-                    ),
+                    child: done
+                        ? const DoneMark(size: 20)
+                        : DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(width: 1.6, color: c.muted),
+                            ),
+                            child: const SizedBox.square(dimension: 20),
+                          ),
                   ),
                 ),
               ),
@@ -660,7 +653,7 @@ class _CutChip extends StatelessWidget {
                             tooltip: false,
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: done ? c.muted : c.ink(t.status),
+                              color: done ? scheme.onSurface : c.ink(t.status),
                               decoration: t.handedOff
                                   ? TextDecoration.lineThrough
                                   : null,

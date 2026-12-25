@@ -530,11 +530,18 @@ class PartGroup {
   /// only what the user planned is a bar) — never a card that has one.
   bool get unplanned => live && inHand > 0 && planSpans.isEmpty;
 
+  /// Nothing left to hand in, and some of it handed in by the user (the
+  /// rest handed off, 빠짐). Drawn as strong as work in hand, with the
+  /// done mark on it (유저 2026-12-25: no fading of what is done).
+  bool get done =>
+      tasks.any((t) => t.status.isHanded) &&
+      tasks.every((t) => t.status.isHanded || t.handedOff);
+
   /// Drawn faded wherever it shows — the list's line, the schedule
   /// chart's and the work chart's bars (one rule for all of them): not
-  /// [live] (handed in, handed off or put away), or waiting with nothing
-  /// in hand.
-  bool get faded => !live || (waiting > 0 && inHand == 0);
+  /// [done], and either not [live] (handed off or put away) or waiting
+  /// with nothing in hand.
+  bool get faded => !done && (!live || (waiting > 0 && inHand == 0));
 
   /// The part's deadline for the stage; for part-less cuts and items, the
   /// earliest of their deadlines.

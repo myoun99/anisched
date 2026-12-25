@@ -27,6 +27,39 @@ extension StatusColor on AppColors {
       : of(s);
 }
 
+/// The one mark of what is done: a filled circle with a check, [size]
+/// across — a cut's own circle once pressed, and the front of a done
+/// card's bar. The work under it keeps its full colour.
+class DoneMark extends StatelessWidget {
+  const DoneMark({super.key, required this.size, this.ink, this.check});
+
+  final double size;
+
+  /// The circle and its check; the theme's own when not given (a bar is
+  /// light in both themes, so it gives its own).
+  final Color? ink;
+  final Color? check;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: ink ?? scheme.onSurface,
+      ),
+      child: SizedBox.square(
+        dimension: size,
+        child: Icon(
+          Icons.check,
+          size: size * 0.7,
+          color: check ?? scheme.surface,
+        ),
+      ),
+    );
+  }
+}
+
 /// A stadium outline (a thin line, round ends) round [child], on the
 /// panel when [filled]: the cut tools', the date spans', the 「+」 and
 /// the tray's chips (one look for every pill).

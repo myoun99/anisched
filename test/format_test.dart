@@ -46,7 +46,7 @@ void main() {
     });
 
     test('handed-in work never looks late', () {
-      expect(dueLabel(on(25), now, s), (text: '—', tone: DueTone.none));
+      expect(dueLabel(on(25), now, s), (text: '완료', tone: DueTone.none));
       expect(dueLabel(null, now, w).text, '—');
     });
 
