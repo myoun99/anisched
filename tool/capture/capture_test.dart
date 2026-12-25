@@ -974,90 +974,18 @@ Future<void> shoot(
   DocumentSessionBase? session,
   Map<File, Crop> crops = const {},
 }) async {
-  chartPeriod.value = ChartPeriod.running;
-  statsAsTable.value = false;
-  rulerRows.value = defaultRulerRows;
-  Folds.cardMore.value = false;
-  chartView.value = const ChartView();
-  chartPeriod.value = ChartPeriod.running;
-  appLang.value = lang;
-  addTearDown(() => appLang.value = Lang.ko);
-  // A scenario that only switches the language does so up front.
-  final langOnly =
-      base.contains('-') && Lang.values.any((l) => base.endsWith('-${l.name}'));
-  if (langOnly) await act(t, size);
-  t.view.physicalSize = size * 2;
-  t.view.devicePixelRatio = 2;
-  addTearDown(t.view.reset);
-  // The example's timer records where time is what is shown.
-  final store = blank
-      ? CatalogueStore(openAppDatabase(':memory:'), clock: () => now)
-      : sampleCatalogue(
-          now,
-          timer: base.startsWith('stats') || base == 'dashboard',
-          lang: appLang.value.choice, // the example in the screen's language
-        );
-  // As the app runs: every write can be undone (↶ ↷ shown).
-  UndoHistory.attach(store.db);
-  if (base.startsWith('bands')) {
-    final works = store.works();
-    store
-      ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
-      ..setWorkColor(works[1].id, colorPresets[1].toARGB32());
-  }
-  prepare?.call(store);
-  if (base == 'holds') prepareHolds(store);
-  if (base == 'archived-shown') {
-    final g = store.partGroups()[1];
-    store.archiveTasks([for (final x in g.tasks) x.id]);
-  }
-  if (base.startsWith('bundle')) prepareBundles(store);
-  if (base.startsWith('r9')) prepareClients(store);
-  if (base.startsWith('spans')) prepareSpans(store);
-  if (base.startsWith('r10')) {
-    // A day off of the user's own next week; Japan's holidays.
-    store.addRestDays(
-      DateTime(2026, 12, 1),
-      end: DateTime(2026, 12, 2),
-      title: '여행',
-    );
-    // A note of no episode on the ruler.
-    store.addEvent(date: DateTime(2026, 11, 30), title: '회의');
-  }
-  if (base == 'dropped') {
-    final g = store.partGroups().where((g) => g.tasks.length > 2);
-    store.handOff([g.elementAt(1).tasks.first.id]);
-  }
-  // Real shadows (tests draw them as solid outlines by default).
-  debugDisableShadows = false;
-  final shot = GlobalKey();
-  await t.pumpWidget(
-    RepaintBoundary(
-      key: shot,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        locale: appLang.value.locale,
-        supportedLocales: [for (final l in Lang.values) l.locale],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: dark ? AppTheme.dark() : AppTheme.light(),
-        scrollBehavior: const AlwaysScrollbarBehavior(),
-        home: AppShell(
-          initialView: view,
-          reader: base.startsWith('stats')
-              ? RichStatsReader(store, now)
-              : SyncCatalogueReader(store),
-          store: store,
-          timer: WorkTimerStore(store.db, clock: () => now),
-          session: session,
-          picker: const PathPromptPicker(),
-          onSample: blank ? (s, at) {} : null,
-          clock: () => now,
-        ),
-      ),
-    ),
+  final shot = await raiseApp(
+    t,
+    base: base,
+    view: view,
+    act: act,
+    size: size,
+    dark: dark,
+    lang: lang,
+    prepare: prepare,
+    blank: blank,
+    session: session,
   );
-  await t.pump();
-  if (!langOnly) await act(t, size);
   await t.pump(const Duration(milliseconds: 500));
   final boundary =
       shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -1116,6 +1044,114 @@ Future<void> shoot(
     }
   });
   debugDisableShadows = true;
+}
+
+/// The app as [shoot] shows it, up on the screen with [act] played: the key
+/// of the boundary its picture is taken from. [clock] runs it (else it
+/// stands at [now]); [over] lays more on the picture (a film's cursor).
+Future<GlobalKey> raiseApp(
+  WidgetTester t, {
+  required String base,
+  required AppView view,
+  required Scenario act,
+  required Size size,
+  bool dark = false,
+  Lang lang = Lang.ko,
+  void Function(CatalogueStore store)? prepare,
+  bool blank = false,
+  DocumentSessionBase? session,
+  DateTime Function()? clock,
+  Widget Function(Widget app)? over,
+}) async {
+  final at = clock ?? () => now;
+  chartPeriod.value = ChartPeriod.running;
+  statsAsTable.value = false;
+  rulerRows.value = defaultRulerRows;
+  Folds.cardMore.value = false;
+  chartView.value = const ChartView();
+  chartPeriod.value = ChartPeriod.running;
+  appLang.value = lang;
+  addTearDown(() => appLang.value = Lang.ko);
+  // A scenario that only switches the language does so up front.
+  final langOnly =
+      base.contains('-') && Lang.values.any((l) => base.endsWith('-${l.name}'));
+  if (langOnly) await act(t, size);
+  t.view.physicalSize = size * 2;
+  t.view.devicePixelRatio = 2;
+  addTearDown(t.view.reset);
+  // The example's timer records where time is what is shown.
+  final store = blank
+      ? CatalogueStore(openAppDatabase(':memory:'), clock: at)
+      : sampleCatalogue(
+          now,
+          timer: base.startsWith('stats') || base == 'dashboard',
+          lang: appLang.value.choice, // the example in the screen's language
+        );
+  // As the app runs: every write can be undone (↶ ↷ shown).
+  UndoHistory.attach(store.db);
+  if (base.startsWith('bands')) {
+    final works = store.works();
+    store
+      ..setWorkColor(works[0].id, colorPresets[7].toARGB32())
+      ..setWorkColor(works[1].id, colorPresets[1].toARGB32());
+  }
+  prepare?.call(store);
+  if (base == 'holds') prepareHolds(store);
+  if (base == 'archived-shown') {
+    final g = store.partGroups()[1];
+    store.archiveTasks([for (final x in g.tasks) x.id]);
+  }
+  if (base.startsWith('bundle')) prepareBundles(store);
+  if (base.startsWith('r9')) prepareClients(store);
+  if (base.startsWith('spans')) prepareSpans(store);
+  if (base.startsWith('r10')) {
+    // A day off of the user's own next week; Japan's holidays.
+    store.addRestDays(
+      DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 2),
+      title: '여행',
+    );
+    // A note of no episode on the ruler.
+    store.addEvent(date: DateTime(2026, 11, 30), title: '회의');
+  }
+  if (base == 'dropped') {
+    final g = store.partGroups().where((g) => g.tasks.length > 2);
+    store.handOff([g.elementAt(1).tasks.first.id]);
+  }
+  // Real shadows (tests draw them as solid outlines by default).
+  debugDisableShadows = false;
+  final shot = GlobalKey();
+  final lay = over ?? (app) => app;
+  await t.pumpWidget(
+    RepaintBoundary(
+      key: shot,
+      child: lay(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: appLang.value.locale,
+          supportedLocales: [for (final l in Lang.values) l.locale],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: dark ? AppTheme.dark() : AppTheme.light(),
+          scrollBehavior: const AlwaysScrollbarBehavior(),
+          home: AppShell(
+            initialView: view,
+            reader: base.startsWith('stats')
+                ? RichStatsReader(store, now)
+                : SyncCatalogueReader(store),
+            store: store,
+            timer: WorkTimerStore(store.db, clock: at),
+            session: session,
+            picker: const PathPromptPicker(),
+            onSample: blank ? (s, at) {} : null,
+            clock: at,
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pump();
+  if (!langOnly) await act(t, size);
+  return shot;
 }
 
 /// Two rounds on one part, a part on hold, one cut held on its own.

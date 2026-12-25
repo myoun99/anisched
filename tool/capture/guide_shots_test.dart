@@ -36,7 +36,7 @@ import 'capture_test.dart'
         now,
         openBar,
         shoot;
-import 'site_shots_test.dart' show dressed, langs, planned;
+import 'example_document.dart';
 
 /// The guide's desktop window and a phone.
 const desk = Size(1280, 800);
