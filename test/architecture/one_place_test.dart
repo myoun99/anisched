@@ -353,6 +353,16 @@ final rules = <Rule>[
     planted: 'final _fields = <TextEditingController>[];',
   ),
   (
+    // 유저 2026-12-25: a preview stayed after its drag was gone.
+    name:
+        'what a drag would do shows through one place (DragPreview), which '
+        'takes it away with its owner',
+    by: RegExp(r'ValueNotifier<ChartDrag\b'),
+    home: {},
+    owed: {},
+    planted: 'final _drag = ValueNotifier<ChartDrag?>(null);',
+  ),
+  (
     // 유저 2026-12-25: done work is not faded, it carries a mark.
     name:
         'what is done is marked in one place (DoneMark), and never by '

@@ -605,6 +605,8 @@ class _PillAreaState extends State<PillArea> {
   Widget build(BuildContext context) {
     final host = context.dependOnInheritedWidgetOfExactType<PillHost>();
     if (host == null) return widget.child;
+    // Taken away in the middle of its drag, the pill is not told the end.
+    if (host.pill == null || _typing) _at = null;
     return Stack(
       key: _area,
       fit: StackFit.expand,

@@ -187,21 +187,24 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
           final w = window.value;
           final day = _dayUnder(box, d.offset, w, slide());
           if (day == null) {
-            preview.value = null;
+            preview.clear();
             return;
           }
           final (a, b) = span(d.data.group, day);
           final dw = (box.size.width - _labelWidth) / w.across;
           final left = _labelWidth + (w.indexOf(a) - slide()) * dw;
           final origin = box.localToGlobal(Offset(left, ChartBoard.barTop));
-          preview.value = ChartDrag(
-            origin &
-                Size((b.difference(a).inDays + 1) * dw, ChartBoard.barHeight),
-            stageColor(d.data.group.stageName),
+          preview.show(
+            context,
+            ChartDrag(
+              origin &
+                  Size((b.difference(a).inDays + 1) * dw, ChartBoard.barHeight),
+              stageColor(d.data.group.stageName),
+            ),
           );
         }
 
-        void clear() => ChartBoard.previewOf(context)?.value = null;
+        void clear() => ChartBoard.previewOf(context)?.clear();
         return DragTarget<UnplannedCard>(
           key: Key('drop-lane-$lane'),
           onMove: show,

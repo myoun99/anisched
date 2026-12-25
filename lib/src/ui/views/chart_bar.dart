@@ -176,8 +176,36 @@ class _ChartBarState extends State<ChartBar> {
     _forget();
   }
 
+  // The bar's drags are its own, not its circles' or its face's: those
+  // come and go with the mouse, the card and the days in sight, and a
+  // drag goes on to its end without them.
+  late final _endDrags = {
+    for (final edge in [BarEdge.start, BarEdge.end])
+      // The date area's own quick drag, so the circle (deeper, so first
+      // to see each move) wins the gesture over it; measured from where
+      // the finger went down.
+      edge: QuickHorizontalDrag(debugOwner: this)
+        ..dragStartBehavior = DragStartBehavior.down
+        ..onStart = ((d) => _take(edge, d.globalPosition.dx))
+        ..onUpdate = ((d) => _carry(d.globalPosition.dx))
+        ..onEnd = ((_) => _drop())
+        ..onCancel = _letGo,
+  };
+  late final _wholeDrag = HoldDrag(debugOwner: this)
+    ..onStart = ((at) => _take(BarEdge.whole, at.dx))
+    ..onMove = ((at) {
+      if (widget.movesRows) _over = ChartBoard.rowAt(context, at) ?? _over;
+      _carry(at.dx);
+    })
+    ..onDrop = _drop
+    ..onCancel = _letGo;
+
   @override
   void dispose() {
+    for (final d in _endDrags.values) {
+      d.dispose();
+    }
+    _wholeDrag.dispose();
     _landedFor?.cancel();
     super.dispose();
   }
@@ -239,20 +267,23 @@ class _ChartBarState extends State<ChartBar> {
     final width = (e.difference(s).inDays + 1) * _dayWidth;
     final origin = box.localToGlobal(Offset.zero);
     final over = _over;
-    _DragScope.of(context)?.value = ChartDrag(
-      Rect.fromLTWH(
-        origin.dx + left,
-        (over?.rect.top ?? origin.dy) + ChartBoard.barTop,
-        width,
-        ChartBoard.barHeight,
+    _DragScope.of(context)?.show(
+      context,
+      ChartDrag(
+        Rect.fromLTWH(
+          origin.dx + left,
+          (over?.rect.top ?? origin.dy) + ChartBoard.barTop,
+          width,
+          ChartBoard.barHeight,
+        ),
+        widget.color,
+        text: chartDaysText(s, e),
+        clash: over != null && (widget.clashes?.call(s, e, over.row) ?? false),
       ),
-      widget.color,
-      text: chartDaysText(s, e),
-      clash: over != null && (widget.clashes?.call(s, e, over.row) ?? false),
     );
   }
 
-  void _endPreview() => _DragScope.of(context)?.value = null;
+  void _endPreview() => _DragScope.of(context)?.clear();
 
   void _take(BarEdge edge, double x) {
     setState(() => _edge = edge);
@@ -288,6 +319,7 @@ class _ChartBarState extends State<ChartBar> {
   }
 
   void _letGo() {
+    if (_edge == null) return;
     _endPreview();
     setState(() {
       _edge = null;
@@ -295,18 +327,10 @@ class _ChartBarState extends State<ChartBar> {
     });
   }
 
-  // The date area's own quick drag, so the circle (deeper, so first to
-  // see each move) wins the gesture over it; measured from where the
-  // finger went down.
-  Widget _handle(BarEdge edge) => quickHorizontalDrag(
+  Widget _handle(BarEdge edge) => Listener(
     key: Key('bar-${edge.name}'),
     behavior: HitTestBehavior.opaque,
-    onStart: (d) => _take(edge, d.globalPosition.dx),
-    onUpdate: (d) => _carry(d.globalPosition.dx),
-    onEnd: (_) => _drop(),
-    onCancel: () {
-      if (_edge != null) _letGo();
-    },
+    onPointerDown: _endDrags[edge]!.addPointer,
     child: const MouseRegion(
       cursor: SystemMouseCursors.resizeLeftRight,
       child: BarEnd(),
@@ -341,7 +365,12 @@ class _ChartBarState extends State<ChartBar> {
         length != null && span >= lengthWidth + 2 * pad + 26 + marked;
     final lengthOut = length != null && !lengthIn && !cutEnd;
     final labelled = span >= minLabel;
-    final ends = widget.onDates != null && (widget.picked || _hover);
+    final ends =
+        widget.onDates != null &&
+        (widget.picked ||
+            _hover ||
+            _edge == BarEdge.start ||
+            _edge == BarEdge.end);
     // The face is built once a shape: a scroll that only widens or
     // narrows the part in sight lays the same widgets out again.
     final shape = (
@@ -436,18 +465,10 @@ class _ChartBarState extends State<ChartBar> {
       );
     }
     if (widget.onMoved != null) {
-      bar = HoldDragArea(
+      bar = Listener(
         key: const Key('bar-move'),
         behavior: HitTestBehavior.opaque,
-        onStart: (at) => _take(BarEdge.whole, at.dx),
-        onMove: (at) {
-          if (widget.movesRows) {
-            _over = ChartBoard.rowAt(context, at) ?? _over;
-          }
-          _carry(at.dx);
-        },
-        onDrop: _drop,
-        onCancel: _letGo,
+        onPointerDown: _wholeDrag.addPointer,
         child: bar,
       );
     }

@@ -32,13 +32,64 @@ String? chartLengthText(DateTime a, DateTime b) =>
 /// a date.
 typedef ChartMark = ({DateTime day, String text});
 
-/// Hands the board's drag-preview notifier to its bars.
+/// Where what is dragged over a chart would land. It shows only as long
+/// as its owner, the bar or row it is dragged from or over, is on the
+/// screen: one taken away in the middle of its drag (scrolled off, or
+/// moved by another device's save) is never told the end of it, and what
+/// it showed would stay (유저 2026-12-25).
+class DragPreview extends ChangeNotifier
+    implements ValueListenable<ChartDrag?> {
+  ChartDrag? _shown;
+  BuildContext? _owner;
+  bool _watching = false;
+  bool _disposed = false;
+
+  @override
+  ChartDrag? get value => _shown;
+
+  void show(BuildContext owner, ChartDrag drag) {
+    _owner = owner;
+    _shown = drag;
+    notifyListeners();
+    _watch();
+  }
+
+  void clear() {
+    if (_shown == null) return;
+    _owner = null;
+    _shown = null;
+    notifyListeners();
+  }
+
+  /// Widgets only go in a frame: after each one, whether the owner has.
+  void _watch() {
+    if (_watching) return;
+    _watching = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _watching = false;
+      if (_disposed || _shown == null) return;
+      if (_owner!.mounted) {
+        _watch();
+      } else {
+        clear();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Hands the board's drag preview to its bars.
 class _DragScope extends InheritedWidget {
   const _DragScope({required this.drag, required super.child});
 
-  final ValueNotifier<ChartDrag?> drag;
+  final DragPreview drag;
 
-  static ValueNotifier<ChartDrag?>? of(BuildContext context) =>
+  static DragPreview? of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_DragScope>()?.drag;
 
   @override
@@ -55,7 +106,7 @@ class _PreviewPainter extends CustomPainter {
     required this.style,
   }) : super(repaint: drag);
 
-  final ValueNotifier<ChartDrag?> drag;
+  final DragPreview drag;
   final RenderBox? Function() box;
   final Color ink;
   final Color ground;
@@ -131,7 +182,7 @@ class _DragLayer extends StatefulWidget {
 }
 
 class _DragLayerState extends State<_DragLayer> {
-  final _drag = ValueNotifier<ChartDrag?>(null);
+  final _drag = DragPreview();
   final _previewKey = GlobalKey();
 
   @override
@@ -269,8 +320,7 @@ class ChartBoard extends StatefulWidget {
 
   /// The board's drag-preview layer, for a drop target among its rows
   /// (a tray card over a lane): set it to show where a bar would land.
-  static ValueNotifier<ChartDrag?>? previewOf(BuildContext context) =>
-      _DragScope.of(context);
+  static DragPreview? previewOf(BuildContext context) => _DragScope.of(context);
 
   /// The header's left cell, over the row labels, as tall as the ruler:
   /// a month band's name; empty in the running view.
@@ -589,15 +639,18 @@ class _EmptyDaysState extends State<_EmptyDays> {
     _to = (_box.globalToLocal(at).dx / dw).floor().clamp(0, w.days - 1);
     if (first) _from = _to;
     final (a, b) = _days;
-    _DragScope.of(context)?.value = ChartDrag(
-      _box.localToGlobal(Offset(a * dw, ChartBoard.barTop)) &
-          Size((b - a + 1) * dw, ChartBoard.barHeight),
-      AppColors.of(context).selected,
-      text: chartDaysText(w.dayAt(a), w.dayAt(b)),
+    _DragScope.of(context)?.show(
+      context,
+      ChartDrag(
+        _box.localToGlobal(Offset(a * dw, ChartBoard.barTop)) &
+            Size((b - a + 1) * dw, ChartBoard.barHeight),
+        AppColors.of(context).selected,
+        text: chartDaysText(w.dayAt(a), w.dayAt(b)),
+      ),
     );
   }
 
-  void _clear() => _DragScope.of(context)?.value = null;
+  void _clear() => _DragScope.of(context)?.clear();
 
   @override
   Widget build(BuildContext context) => HoldDragArea(
