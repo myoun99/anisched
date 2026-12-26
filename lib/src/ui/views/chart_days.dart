@@ -220,11 +220,24 @@ Color dayLabelInk(
 double chartMarkAlpha(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? 0.13 : 0.075;
 
-/// The colour today's column is washed with, light or dark.
-Color chartTodayWash(BuildContext context) {
-  final red = Theme.of(context).colorScheme.error;
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return red.withValues(alpha: dark ? 0.16 : 0.09);
+/// The coats today's column is painted with over everything in it, as a
+/// playhead (유저 2026-12-26: 「곱하기로 해서 제일 위층」): multiplied, so
+/// words and lines under it stay as dark as they are. A dark ground has
+/// nothing to multiply; a dark theme (whose bars are as light, so the red
+/// is the same) screens a little red on it as well,
+/// which its light bars hardly take.
+List<Paint> chartTodayCoats(BuildContext context) {
+  Color over(Color ground, Color red, double alpha) =>
+      Color.alphaBlend(red.withValues(alpha: alpha), ground);
+  return [
+    Paint()
+      ..blendMode = BlendMode.multiply
+      ..color = over(Colors.white, AppColors.light.retake, 0.15),
+    if (Theme.of(context).brightness == Brightness.dark)
+      Paint()
+        ..blendMode = BlendMode.screen
+        ..color = over(Colors.black, Theme.of(context).colorScheme.error, 0.16),
+  ];
 }
 
 /// The background layer: rest-day shading and, when days are wide enough,
@@ -300,15 +313,18 @@ class _ColumnsPainter extends CustomPainter {
       old.window != window || old.grid != grid;
 }
 
-/// The today layer: today's whole column, washed, on the same day grid
-/// as the bars.
+/// The today layer: today's whole column on the same day grid as the
+/// bars, over them ([chartTodayCoats]).
 class _TodayPainter extends CustomPainter {
-  _TodayPainter({required this.window, required this.today, required this.wash})
-    : super(repaint: window);
+  _TodayPainter({
+    required this.window,
+    required this.today,
+    required this.coats,
+  }) : super(repaint: window);
 
   final ValueListenable<ChartWindow> window;
   final DateTime today;
-  final Color wash;
+  final List<Paint> coats;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -317,23 +333,47 @@ class _TodayPainter extends CustomPainter {
     final today = window.indexOf(chartDay(this.today));
     if (today < 0 || today >= window.days) return;
     final dw = size.width / window.days;
-    canvas.drawRect(
-      Rect.fromLTWH(today * dw, 0, dw, size.height),
-      Paint()..color = wash,
-    );
+    final column = Rect.fromLTWH(today * dw, 0, dw, size.height);
+    for (final coat in coats) {
+      canvas.drawRect(column, coat);
+    }
   }
 
   @override
   bool shouldRepaint(_TodayPainter old) =>
-      old.window != window || old.today != today || old.wash != wash;
+      old.window != window ||
+      old.today != today ||
+      old.coats.length != coats.length ||
+      old.coats.first.color != coats.first.color;
 }
 
-/// Background and today layers for one strip of days (header or body),
-/// each behind its own repaint boundary.
+/// [_TodayPainter] as a layer: over a strip's ground in the ruler, over
+/// the bars in the body. It takes no press.
+class _TodayLayer extends StatelessWidget {
+  const _TodayLayer({super.key, required this.window, required this.today});
+
+  final ValueListenable<ChartWindow> window;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: _TodayPainter(
+          window: window,
+          today: today,
+          coats: chartTodayCoats(context),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The ground of one strip of days (header or body): the background and
+/// the grid's columns, each behind its own repaint boundary.
 class _DayLayers extends StatelessWidget {
   const _DayLayers({
     required this.window,
-    required this.today,
     required this.days,
     required this.weekdays,
     this.columns = false,
@@ -348,7 +388,6 @@ class _DayLayers extends StatelessWidget {
   final bool columns;
 
   final ValueListenable<ChartWindow> window;
-  final DateTime today;
   final ChartDays days;
 
   @override
@@ -364,15 +403,6 @@ class _DayLayers extends StatelessWidget {
               stripe: chartStripe(context),
               wash: chartDayFills(context),
               labelWidth: chartLabelWidth(context, weekdays: weekdays),
-            ),
-          ),
-        ),
-        RepaintBoundary(
-          child: CustomPaint(
-            painter: _TodayPainter(
-              window: window,
-              today: today,
-              wash: chartTodayWash(context),
             ),
           ),
         ),
@@ -542,17 +572,14 @@ class ChartHeader extends StatelessWidget {
     final style = DefaultTextStyle.of(context).style;
     final at = layout(rows);
     final slide = context.getInheritedWidgetOfExactType<_SlideScope>()?.slide;
+    final still = FixedWindow(window);
     return SizedBox(
       height: at.height,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _DayLayers(
-            window: FixedWindow(window),
-            today: today,
-            days: days,
-            weekdays: rows.weekday,
-          ),
+          _DayLayers(window: still, days: days, weekdays: rows.weekday),
+          _TodayLayer(window: still, today: today),
           RepaintBoundary(
             child: CustomPaint(
               painter: _HeaderPainter(

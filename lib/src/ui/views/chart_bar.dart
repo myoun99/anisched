@@ -755,7 +755,7 @@ class _LinePlace extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
     _lie(size.width).$1,
-    ChartBoard.barTop + ChartBoard.barHeight + 1.5,
+    ChartBoard.barTop + ChartBoard.barHeight + 0.5,
   );
 
   @override

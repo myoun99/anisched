@@ -143,7 +143,16 @@ void main() {
       ),
     );
     await t.pump();
-    final grid = chartGrid(t.element(find.byType(ChartHeader).first));
+    final at = t.element(find.byType(ChartHeader).first);
+    final grid = chartGrid(at);
+    // Today's column lies over its lines, multiplied (유저 2026-12-26).
+    final coat = chartTodayCoats(at).single.color;
+    final coated = Color.from(
+      alpha: 1,
+      red: grid.r * coat.r,
+      green: grid.g * coat.g,
+      blue: grid.b * coat.b,
+    );
     final ruler = t.getRect(find.byType(ChartHeader).first);
     final window = t.widget<ChartBoard>(find.byType(ChartBoard)).window.value;
     final px = await pixels(t, key);
@@ -153,7 +162,7 @@ void main() {
     var lines = 0;
     var onTint = 0;
     for (var x = ruler.left; x < ruler.right; x++) {
-      if (!near(grid).matches(px(x, y), {})) continue;
+      if (!anyOf(near(grid), near(coated)).matches(px(x, y), {})) continue;
       lines++;
       // Its neighbour's ground: a day off's, a band's or today's.
       if (px(x + 3, y) != panel) onTint++;

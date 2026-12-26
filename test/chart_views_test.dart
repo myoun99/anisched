@@ -407,7 +407,7 @@ void main() {
         matching: find.byKey(const Key('bar-face')),
       );
       const dw = (1440 - 100) / 31;
-      await carry(t, face, const Offset(dw * 2, ChartBoard.rowExtent));
+      await carry(t, face, const Offset(dw * 2, ChartBoard.plain));
       await t.pump();
       DateTime on(DateTime d) => d.add(const Duration(days: 2));
       expect(moved, [(bar.key, on(bar.start), on(bar.end), 1)]);

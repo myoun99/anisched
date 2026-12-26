@@ -226,8 +226,9 @@ class _DragLayerState extends State<_DragLayer> {
 }
 
 /// The chart both date tabs use: a header, then rows of a label column
-/// and a date area, in layers — background (rest days, day lines), today's
-/// column, the rows with their bars, and the drag preview — each behind
+/// and a date area, in layers from the bottom up — the ground (rest days,
+/// day lines, the deadline's mark), the rows with their bars, today's
+/// column over them, and the drag preview — each behind
 /// its own repaint boundary, so dragging redraws the preview only and
 /// scrolling the dates leaves the bars' data alone.
 class ChartBoard extends StatefulWidget {
@@ -256,7 +257,11 @@ class ChartBoard extends StatefulWidget {
     this.onEmpty,
     this.emptyRange = false,
     this.sightRow,
+    this.rowExtent = ChartBoard.planned,
   });
+
+  /// A row's height: [planned] or [plain].
+  final double rowExtent;
 
   /// The open card's row: brought into sight when it opens, and kept
   /// there when the card takes room from the chart. Not in a band.
@@ -353,10 +358,16 @@ class ChartBoard extends StatefulWidget {
   /// Rows can be reordered by their [HoldDragRow]s.
   final void Function(int from, int to)? onReorder;
 
-  static const rowExtent = 46.0;
-  // Under a bar, room for the plan's line ([ChartPlanLine]).
-  static const barTop = 4.0;
-  static const barHeight = 34.0;
+  // Bars all but fill their rows (유저 2026-12-26: the ground showed over
+  // and under them): a sliver of it is left on each side.
+  static const barTop = 1.5;
+  static const barHeight = 39.0;
+
+  /// A row of bars alone: the bar, the slivers and the row's line.
+  static const plain = barTop + barHeight + barTop + 1;
+
+  /// One with room for the plan's line under the bar ([ChartPlanLine]).
+  static const planned = plain + ChartPlanLine.height;
 
   @override
   State<ChartBoard> createState() => _ChartBoardState();
@@ -437,6 +448,7 @@ class _ChartBoardState extends State<ChartBoard> {
                       onDone: (a, b) => done(widget.rowTag?.call(i) ?? i, a, b),
                     ),
                   ...widget.bars(context, i, widget.window),
+                  if (widget.shrinkWrap) _today(),
                 ],
               ),
             ),
@@ -446,7 +458,7 @@ class _ChartBoardState extends State<ChartBoard> {
     );
     // In a band's sliver no extent is given: each row keeps its own.
     if (widget.shrinkWrap) {
-      row = SizedBox(height: ChartBoard.rowExtent, child: row);
+      row = SizedBox(height: widget.rowExtent, child: row);
     }
     row = MetaData(
       key: widget.rowKey?.call(i),
@@ -455,6 +467,13 @@ class _ChartBoardState extends State<ChartBoard> {
     );
     return widget.rowWrap?.call(i, row) ?? row;
   }
+
+  /// Today's column, the layer over the bars.
+  Widget _today() => _TodayLayer(
+    key: const Key('chart-today-layer'),
+    window: widget.window,
+    today: widget.today,
+  );
 
   /// The days' ground under the rows, its stripes on the ruler's rung
   /// (which hangs on whether the ruler shows weekdays).
@@ -465,7 +484,6 @@ class _ChartBoardState extends State<ChartBoard> {
       children: [
         _DayLayers(
           window: widget.window,
-          today: widget.today,
           days: widget.days,
           weekdays: rows.weekday,
           columns: true,
@@ -489,19 +507,19 @@ class _ChartBoardState extends State<ChartBoard> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final reorder = widget.onReorder;
-    // The ground follows the window by paint alone.
-    final layers = Padding(
+    // The ground and today follow the window by paint alone.
+    Widget layer(Widget child) => Padding(
       padding: EdgeInsets.only(left: widget.labelWidth),
-      child: DaySlide(window: widget.window, slide: _slide, child: _ground()),
+      child: DaySlide(window: widget.window, slide: _slide, child: child),
     );
     final rows = RepaintBoundary(
       child: OwnScroll(
         builder: (controller) => RowInSight(
           top: switch (widget.sightRow) {
-            final r? => r * ChartBoard.rowExtent,
+            final r? => r * widget.rowExtent,
             null => null,
           },
-          extent: ChartBoard.rowExtent,
+          extent: widget.rowExtent,
           controller: controller,
           under: PillArea.room(context),
           child: Scrollbar(
@@ -511,7 +529,7 @@ class _ChartBoardState extends State<ChartBoard> {
                     controller: controller,
                     padding: EdgeInsets.only(bottom: PillArea.room(context)),
                     itemCount: widget.rowCount + (widget.foot == null ? 0 : 1),
-                    itemExtent: ChartBoard.rowExtent,
+                    itemExtent: widget.rowExtent,
                     itemBuilder: (context, i) =>
                         i < widget.rowCount ? _row(context, i) : widget.foot!,
                   )
@@ -520,7 +538,7 @@ class _ChartBoardState extends State<ChartBoard> {
                     padding: EdgeInsets.only(bottom: PillArea.room(context)),
                     buildDefaultDragHandles: false,
                     itemCount: widget.rowCount,
-                    itemExtent: ChartBoard.rowExtent,
+                    itemExtent: widget.rowExtent,
                     onReorderItem: reorder,
                     itemBuilder: _row,
                   ),
@@ -590,7 +608,14 @@ class _ChartBoardState extends State<ChartBoard> {
           Expanded(
             child: _DragLayer(
               labelWidth: widget.labelWidth,
-              child: Stack(fit: StackFit.expand, children: [layers, rows]),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  layer(_ground()),
+                  rows,
+                  IgnorePointer(child: layer(_today())),
+                ],
+              ),
             ),
           ),
         ],

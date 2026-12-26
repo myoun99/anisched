@@ -22,7 +22,7 @@ Future<void> pumpBar(
     home: Center(
       child: SizedBox(
         width: width,
-        height: ChartBoard.rowExtent,
+        height: ChartBoard.planned,
         child: ChartBar(
           window: FixedWindow(ChartWindow(DateTime(2026, 11, 20), 10)),
           start: DateTime(2026, 11, 21),

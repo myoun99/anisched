@@ -238,6 +238,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
       null => null,
     };
     return ChartBoard(
+      rowExtent: ChartBoard.plain,
       mark: due == null
           ? null
           : (day: due, text: '${S.due.t} ${due.month}/${due.day}'),
@@ -290,7 +291,7 @@ class _WorkViewState extends State<WorkView> with OpensCards<WorkView> {
         key: const Key('lane-add'),
         onTap: widget.onAddLane,
         child: SizedBox(
-          height: ChartBoard.rowExtent,
+          height: ChartBoard.plain,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(

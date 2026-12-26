@@ -164,7 +164,7 @@ void main() {
           home: Center(
             child: SizedBox(
               width: width,
-              height: ChartBoard.rowExtent,
+              height: ChartBoard.planned,
               child: ChartBar(
                 window: window,
                 start: day,
