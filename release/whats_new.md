@@ -1,14 +1,24 @@
 ## ja
-- バーの端をマウスでドラッグすると途中で止まり、手を離しても止まったまま残ることがある問題を直しました。離したところまで伸び縮みし、そのまま保存されます。スケジュールと作業予定の両方です。
+- 今日の列がバーの上に重なって表示されるようになりました。バーの上でも今日の位置がひと目でわかり、文字は濃いまま読めます。
+- バーが行いっぱいに近い高さになり、上下のすき間がほとんどなくなりました。
+- 作業予定は行が少し低くなり、一画面に多く並びます。
 
 ## ko
-- 막대 끝을 마우스로 끌면 도중에 멈추고, 손을 떼도 멈춘 채 남던 문제를 고쳤습니다. 손을 뗀 곳까지 조절되고 그대로 저장됩니다. 스케줄과 작업 예정 모두 고쳤습니다.
+- 오늘 칸이 막대 위에 겹쳐서 칠해집니다. 막대 위에서도 오늘이 어디인지 바로 보이고, 글자는 진한 그대로 읽힙니다.
+- 막대가 줄을 거의 채우게 높아져서 위아래 빈 공간이 거의 없어졌습니다.
+- 작업 예정은 줄이 조금 낮아져서 한 화면에 더 많이 보입니다.
 
 ## en
-- Fixed: dragging the end of a bar with a mouse could stop partway and stay stuck after you let go. It now follows to where you let go and is saved, on both Schedule and My plan.
+- Today’s column is now drawn over the bars, so you can see where today is on them too. The words stay dark and readable.
+- Bars are taller and almost fill their rows, leaving very little gap above and below.
+- Rows in My plan are a little lower, so more of them fit on the screen.
 
 ## fr
-- Corrigé : en tirant l’extrémité d’une barre à la souris, le geste pouvait s’arrêter en chemin et rester bloqué après avoir relâché. La barre suit maintenant jusqu’au bout et la modification est enregistrée, dans Planning comme dans Mon plan.
+- La colonne du jour s’affiche maintenant par-dessus les barres : on voit où l’on en est aujourd’hui, et le texte reste bien lisible.
+- Les barres sont plus hautes et remplissent presque leur ligne, avec très peu d’espace au-dessus et en dessous.
+- Les lignes de Mon plan sont un peu moins hautes : il en tient davantage à l’écran.
 
 ## zhHans
-- 修正了用鼠标拖动条的一端时会中途停住、松手后仍卡住的问题。现在会一直跟到松手的位置并保存，日程和工作计划都已修正。
+- 今天所在的列现在叠加显示在条的上方，在条上也能一眼看出今天的位置，文字依然清晰。
+- 条变高了，几乎占满整行，上下的空隙很小。
+- 工作计划的行高略微降低，一屏可以显示更多行。
