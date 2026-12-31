@@ -30,6 +30,13 @@ on:
         description: Linux x64 tar.gz
         type: boolean
         default: false
+      mac_runner:
+        # GitHub's Apple silicon runners ran out for days (2026-12): the
+        # jobs were cancelled unstarted. Either kind builds the same app.
+        description: The macOS runner of the iOS and macOS jobs
+        type: choice
+        options: [macos-26-intel, macos-latest]
+        default: macos-26-intel
 
 env:
   FLUTTER_VERSION: '3.47.4'
@@ -86,7 +93,7 @@ jobs:
 
   ios:
     if: inputs.ios
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac_runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -129,7 +136,7 @@ jobs:
 
   macos:
     if: inputs.macos
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac_runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

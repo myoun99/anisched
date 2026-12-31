@@ -2,6 +2,7 @@
 
 Actions ▸ **Release** ▸ Run workflow 에서 플랫폼을 골라 **손으로만** 돌린다(크론·푸시 트리거 없음 — GitHub 정지 방지).
 iOS·macOS 는 각각 macOS 러너를 하나씩 쓰므로 필요할 때만 체크한다.
+맥 러너는 `mac_runner` 입력으로 고른다. 기본은 인텔(`macos-26-intel`) — 애플칩 러너(`macos-latest`)가 모자라 시작도 못 하고 취소됐다(2026-12).
 
 | 플랫폼 | 산출물 | 필요한 시크릿 |
 |---|---|---|
