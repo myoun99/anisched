@@ -19,6 +19,7 @@ class MainFlutterWindow: NSWindow {
       name: "anisched/documents",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     documents.window = self
+    documents.onChanged = { channel.invokeMethod("changed", arguments: nil) }
     channel.setMethodCallHandler { [documents] call, result in
       documents.handle(call, result: result)
     }
@@ -129,8 +130,32 @@ final class Documents {
         try DocumentIO.replace(url, from: URL(fileURLWithPath: source))
         return ["status": "granted"]
       }
+    case "watch":
+      guard let url = url(for: location) else { return result(Documents.unavailable("no location")) }
+      watch(url)
+      result(["status": "granted"])
+    case "unwatch":
+      // Only its own: another document's watch may have taken its place.
+      if watcher?.presentedItemURL == url(for: location) { watch(nil) }
+      result(["status": "granted"])
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// Says 「changed」 to Dart.
+  var onChanged: (() -> Void)?
+  private var watcher: DocumentWatcher?
+  /// Presenters come and go in order, off the main thread.
+  private let presenters = DispatchQueue(label: "anisched.documents.presenters")
+
+  private func watch(_ url: URL?) {
+    let old = watcher
+    let new = url.map { url in DocumentWatcher(url: url) { [weak self] in self?.onChanged?() } }
+    watcher = new
+    presenters.async {
+      if let old { NSFileCoordinator.removeFilePresenter(old) }
+      if let new { NSFileCoordinator.addFilePresenter(new) }
     }
   }
 
@@ -230,6 +255,26 @@ final class Documents {
       do { answer = try work() } catch { answer = unavailable(error.localizedDescription) }
       DispatchQueue.main.async { result(answer) }
     }
+  }
+}
+
+/// Presents the open document while the app is in front: how a provider
+/// learns that someone is looking at it and is to be kept current, and how
+/// the app hears of a new version (what UIDocument / NSDocument do).
+final class DocumentWatcher: NSObject, NSFilePresenter {
+  let presentedItemURL: URL?
+  let presentedItemOperationQueue = OperationQueue()
+  private let changed: () -> Void
+
+  init(url: URL, changed: @escaping () -> Void) {
+    presentedItemURL = url
+    self.changed = changed
+    super.init()
+    presentedItemOperationQueue.maxConcurrentOperationCount = 1
+  }
+
+  func presentedItemDidChange() {
+    DispatchQueue.main.async(execute: changed)
   }
 }
 

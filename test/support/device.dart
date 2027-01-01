@@ -77,7 +77,7 @@ class TestDevice {
 /// The document's file handed over in the order a test sets: each call
 /// whose name was given to [hold] waits until [release].
 class HeldFiles implements DocumentFiles {
-  HeldFiles({this.replacesAtomically = true});
+  HeldFiles({this.replacesAtomically = true, this.statIsCurrent = true});
 
   final _real = const PathDocumentFiles();
   final _gates = <String, Completer<void>>{};
@@ -88,6 +88,24 @@ class HeldFiles implements DocumentFiles {
 
   @override
   final bool replacesAtomically;
+
+  @override
+  final bool statIsCurrent;
+
+  /// The system's word that the document changed.
+  final told = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> changes(DocumentRef ref) => told.stream;
+
+  /// What a provider says instead of the file's own size and time.
+  DocumentStat? remembered;
+
+  /// What a provider hands out instead of the file's own bytes.
+  String? served;
+
+  /// No network: a read fails.
+  bool offline = false;
 
   /// From now on the next call of [name] waits; the future is done once
   /// one does.
@@ -112,13 +130,17 @@ class HeldFiles implements DocumentFiles {
   @override
   Future<DocumentStat?> stat(DocumentRef ref) async {
     await _pass('stat');
-    return _real.stat(ref);
+    return remembered ?? await _real.stat(ref);
   }
 
   @override
   Future<void> readInto(DocumentRef ref, String localPath) async {
     await _pass('read');
-    await _real.readInto(ref, localPath);
+    if (offline) throw DocumentUnreachableException(ref, 'offline');
+    await _real.readInto(
+      served == null ? ref : DocumentRef(location: served!, name: ref.name),
+      localPath,
+    );
   }
 
   @override

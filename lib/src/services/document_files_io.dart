@@ -21,6 +21,24 @@ class PathDocumentFiles implements DocumentFiles {
   bool get replacesAtomically => true;
 
   @override
+  bool get statIsCurrent => true;
+
+  /// The folder is watched: a replace puts a new file under the name.
+  @override
+  Stream<void> changes(DocumentRef ref) async* {
+    final file = File(ref.location).absolute;
+    await for (final e in file.parent.watch()) {
+      final to = e is FileSystemMoveEvent ? e.destination : null;
+      if (_sameFile(e.path, file) || (to != null && _sameFile(to, file))) {
+        yield null;
+      }
+    }
+  }
+
+  static bool _sameFile(String path, File file) =>
+      File(path).absolute.path == file.path;
+
+  @override
   Future<DocumentRef> reopen(DocumentRef ref) async => ref;
 
   @override

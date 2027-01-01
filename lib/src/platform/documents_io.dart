@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' as file_selector;
@@ -76,6 +77,29 @@ class ChannelDocumentFiles implements DocumentFiles {
   /// over the one granted document — not atomic.
   @override
   bool get replacesAtomically => !Platform.isAndroid;
+
+  @override
+  bool get statIsCurrent => false;
+
+  /// The runner's word for it: a file presenter (Apple), a content
+  /// observer (Android), held while this is listened to.
+  @override
+  Stream<void> changes(DocumentRef ref) {
+    late final StreamController<void> told;
+    told = StreamController<void>(
+      onListen: () {
+        documentsChannel.setMethodCallHandler((call) async {
+          if (call.method == 'changed' && !told.isClosed) told.add(null);
+        });
+        unawaited(_call('watch', {'location': ref.location}));
+      },
+      onCancel: () {
+        // The next listener's watch takes this one's place by itself.
+        unawaited(_call('unwatch', {'location': ref.location}));
+      },
+    );
+    return told.stream;
+  }
 
   @override
   Future<DocumentRef> reopen(DocumentRef ref) async {

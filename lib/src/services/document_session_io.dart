@@ -144,15 +144,52 @@ class DocumentSession implements DocumentSessionBase {
   Timer? _watch;
 
   void _watchRemote() {
+    _stopWatching();
+    final every = watchEvery;
+    final ref = _ref;
+    if (every == null || ref == null || _left) return;
+    _watch = Timer.periodic(every, (_) => _lookAgain());
+    _told = _files
+        .changes(ref)
+        .listen((_) => _onTold(), onError: (Object _) {});
+  }
+
+  void _stopWatching() {
     _watch?.cancel();
     _watch = null;
-    final every = watchEvery;
-    if (every == null || _ref == null || _left) return;
-    _watch = Timer.periodic(every, (_) {
-      // One at a time: a slow place must not line them up.
-      if (_checking) return;
-      _checking = true;
-      unawaited(_serial(_check).whenComplete(() => _checking = false));
+    _toldTimer?.cancel();
+    _toldTimer = null;
+    unawaited(_told?.cancel());
+    _told = null;
+  }
+
+  void _lookAgain() {
+    // One at a time: a slow place must not line them up.
+    if (_checking) return;
+    _checking = true;
+    unawaited(
+      _serial(_check).whenComplete(() {
+        _checking = false;
+        _sinceCheck.reset();
+      }),
+    );
+  }
+
+  /// The system says the document changed ([DocumentFiles.changes]).
+  StreamSubscription<void>? _told;
+  Timer? _toldTimer;
+  final _sinceCheck = Stopwatch()..start();
+
+  /// Looks soon: several words about one save are one look, and a provider
+  /// that speaks up at every read does not keep the app reading.
+  void _onTold() {
+    if (_left || _toldTimer != null) return;
+    final rest = const Duration(seconds: 3) - _sinceCheck.elapsed;
+    const soon = Duration(milliseconds: 300);
+    _toldTimer = Timer(rest > soon ? rest : soon, () {
+      _toldTimer = null;
+      // Said while a look was under way: that one may have missed it.
+      _checking ? _onTold() : _lookAgain();
     });
   }
 
@@ -274,8 +311,7 @@ class DocumentSession implements DocumentSessionBase {
     _left = true;
     _timer?.cancel();
     _timer = null;
-    _watch?.cancel();
-    _watch = null;
+    _stopWatching();
     if (!_files.replacesAtomically) {
       _persist();
       return _tail;
@@ -561,21 +597,68 @@ class DocumentSession implements DocumentSessionBase {
     if (_left) return const RemoteSame();
     // Back on screen with work not yet written (flush did not write).
     if (_dirty) _scheduleAutosave();
-    final known = _fingerprint;
-    if (known != null && known.sameStat(stat)) return const RemoteSame();
-    final _Fetched incoming;
     try {
-      incoming = await _fetch(ref);
-    } on Object catch (e) {
-      return RemoteUnreachable(e);
-    }
-    if (_onlyTouched(incoming)) return const RemoteSame();
-    try {
+      final incoming = await _news(ref, stat);
+      if (incoming == null) return const RemoteSame();
       final check = await _bringIn(ref, incoming, unless: () => _left);
       if (check is! RemoteReloaded) _scheduleAutosave();
       return check;
     } on Object catch (e) {
       return RemoteUnreachable(e);
+    }
+  }
+
+  /// The document when it is not what this device last read or wrote, else
+  /// null: the one answer to 「did another device save」, for a look and
+  /// before a write alike.
+  ///
+  /// A [stat] that differs is news to read. One that is the same settles
+  /// it only where it is current ([DocumentFiles.statIsCurrent]); a
+  /// provider's is not, so the content is asked for — which is also what
+  /// makes the provider go and look. When that fails or takes long
+  /// (offline), nothing is known to have changed.
+  Future<_Fetched?> _news(DocumentRef ref, DocumentStat stat) async {
+    final known = _fingerprint;
+    final differs = known == null || !known.sameStat(stat);
+    final _Fetched incoming;
+    if (differs) {
+      incoming = await _fetch(ref);
+    } else {
+      if (_files.statIsCurrent || _asking) return null;
+      final asked = await _ask(ref);
+      if (asked == null) return null;
+      incoming = asked;
+    }
+    if (_onlyTouched(incoming)) return null;
+    if (!differs && _seen.contains(incoming.fingerprint.hash)) {
+      // The provider hands out a version from before this device's own
+      // save, still on its way up: not news.
+      _delete(incoming.path);
+      return null;
+    }
+    return incoming;
+  }
+
+  /// A read of [_ask]'s is still out.
+  bool _asking = false;
+
+  /// [_fetch], given up after a while. One that comes in later is not
+  /// waited for, but is a word that there may be news.
+  Future<_Fetched?> _ask(DocumentRef ref) async {
+    _asking = true;
+    final read = _fetch(ref).whenComplete(() => _asking = false);
+    try {
+      return await read.timeout(Duration(seconds: _left ? 2 : 10));
+    } on TimeoutException {
+      unawaited(
+        read.then((late) {
+          _delete(late.path);
+          _onTold();
+        }, onError: (Object _) {}),
+      );
+      return null;
+    } on Object {
+      return null;
     }
   }
 
@@ -589,8 +672,10 @@ class DocumentSession implements DocumentSessionBase {
       return false;
     }
     _delete(incoming.path);
-    _fingerprint = known.withModified(fresh.modifiedMs);
-    _persist();
+    if (known.modifiedMs != fresh.modifiedMs) {
+      _fingerprint = known.withModified(fresh.modifiedMs);
+      _persist();
+    }
     return true;
   }
 
@@ -675,9 +760,9 @@ class DocumentSession implements DocumentSessionBase {
     final known = _fingerprint;
     if (known == null) return null;
     final stat = await _files.stat(ref);
-    if (stat == null || known.sameStat(stat)) return null;
-    final incoming = await _fetch(ref);
-    if (_onlyTouched(incoming)) return null;
+    if (stat == null) return null;
+    final incoming = await _news(ref, stat);
+    if (incoming == null) return null;
     return _bringIn(ref, incoming, unless: unless);
   }
 
@@ -854,8 +939,7 @@ class DocumentSession implements DocumentSessionBase {
     _left = _closed = true;
     _timer?.cancel();
     _timer = null;
-    _watch?.cancel();
-    _watch = null;
+    _stopWatching();
     await _writes?.cancel();
     await _tail;
     await _changes.close();
@@ -874,6 +958,10 @@ class DocumentSession implements DocumentSessionBase {
     _ref = DocumentRef.fromJson(json['document']);
     _fingerprint = DocumentFingerprint.fromJson(json['fingerprint']);
     _dirty = json['dirty'] == true;
+    if (json['seen'] case final List<Object?> seen) {
+      _seen.addAll(seen.whereType<int>());
+    }
+    _noteSeen();
     if (json['deviceId'] case final String id) _deviceId = id;
     final recents = json['recents'];
     _recents = [
@@ -889,11 +977,25 @@ class DocumentSession implements DocumentSessionBase {
     ];
   }
 
+  /// The contents this device last read or wrote, oldest first.
+  final _seen = <int>[];
+
+  void _noteSeen() {
+    final hash = _fingerprint?.hash;
+    if (hash == null || (_seen.isNotEmpty && _seen.last == hash)) return;
+    _seen
+      ..remove(hash)
+      ..add(hash);
+    if (_seen.length > 32) _seen.removeAt(0);
+  }
+
   void _persist() {
+    _noteSeen();
     final json = jsonEncode({
       'document': _ref?.toJson(),
       'fingerprint': _fingerprint?.toJson(),
       'dirty': _dirty,
+      'seen': _seen,
       if (_deviceId != null) 'deviceId': _deviceId,
       'recents': [
         for (final r in _recents)

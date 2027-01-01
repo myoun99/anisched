@@ -25,6 +25,17 @@ abstract interface class DocumentFiles {
   /// Size and modification time, or null when the document is not there.
   Future<DocumentStat?> stat(DocumentRef ref);
 
+  /// Whether [stat] is the file as it is now (a real path). Through a
+  /// provider (iCloud, Google Drive …) it is what the provider remembers,
+  /// maybe from before another device's save: then only the content says
+  /// whether there is news (유저 2027-01-01).
+  bool get statIsCurrent;
+
+  /// Something happened to the document, as the system tells it, while
+  /// listened to: a hint to look again, not proof of a change. May stay
+  /// silent where the system or the provider does not tell.
+  Stream<void> changes(DocumentRef ref);
+
   /// Copies the whole document to [localPath] (a file in the app
   /// container). On Apple this is the coordinated read that makes a file
   /// provider hand over its current version.

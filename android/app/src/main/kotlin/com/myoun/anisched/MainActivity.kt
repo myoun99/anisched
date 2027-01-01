@@ -1,6 +1,8 @@
 package com.myoun.anisched
 
 import android.content.Intent
+import android.database.ContentObserver
+import android.database.Cursor
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -33,8 +35,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anisched/documents")
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "anisched/documents")
+        onChanged = { channel.invokeMethod("changed", null) }
+        channel.setMethodCallHandler { call, result ->
                 val location = call.argument<String>("location")
                 when (call.method) {
                     "pick" -> pick(result)
@@ -47,6 +50,14 @@ class MainActivity : FlutterActivity() {
                     }
                     "replaceFrom" -> background(result) {
                         replaceFrom(Uri.parse(location!!), File(call.argument<String>("sourcePath")!!))
+                        mapOf("status" to "granted")
+                    }
+                    "watch" -> background(result) {
+                        watch(Uri.parse(location!!))
+                        mapOf("status" to "granted")
+                    }
+                    "unwatch" -> background(result) {
+                        unwatch(Uri.parse(location!!))
                         mapOf("status" to "granted")
                     }
                     else -> result.notImplemented()
@@ -184,12 +195,63 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // ---- word of a change ----
+
+    private var onChanged: () -> Unit = {}
+    private val watchLock = Any()
+    private var watched: Uri? = null
+    private var watchedRow: Cursor? = null
+
+    // Called on the main thread.
+    private val observer = object : ContentObserver(main) {
+        override fun onChange(selfChange: Boolean) = onChanged()
+    }
+
+    // Both the address and a row kept open: providers announce a change on
+    // the one or the other.
+    private fun watch(uri: Uri) {
+        synchronized(watchLock) {
+            stopWatching()
+            watched = uri
+            try {
+                contentResolver.registerContentObserver(uri, false, observer)
+            } catch (_: Exception) {
+                // A provider that lets nobody listen: the app looks by itself.
+            }
+            try {
+                val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                val row = contentResolver.query(uri, columns, null, null, null)
+                row?.registerContentObserver(observer)
+                watchedRow = row
+            } catch (_: Exception) {
+                // Likewise.
+            }
+        }
+    }
+
+    // Only its own: another document's watch may have taken its place.
+    private fun unwatch(uri: Uri) {
+        synchronized(watchLock) { if (watched == uri) stopWatching() }
+    }
+
+    private fun stopWatching() {
+        watched = null
+        contentResolver.unregisterContentObserver(observer)
+        watchedRow?.close()
+        watchedRow = null
+    }
+
     private fun sizeByOpening(uri: Uri): Long =
         contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
             ?: throw FileNotFoundException(uri.toString())
 
     // Whole copy into a part file, renamed only once complete.
     private fun readInto(uri: Uri, destinationPath: String) {
+        try {
+            // What a provider has may be from before another device's save.
+            contentResolver.refresh(uri, null, null)
+        } catch (_: Exception) {
+        }
         val part = File("$destinationPath.part")
         try {
             val input = contentResolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
