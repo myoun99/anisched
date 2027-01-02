@@ -16,6 +16,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
  * The `anisched/documents` channel (docs/storage.md), Android half.
@@ -52,11 +54,11 @@ class MainActivity : FlutterActivity() {
                         replaceFrom(Uri.parse(location!!), File(call.argument<String>("sourcePath")!!))
                         mapOf("status" to "granted")
                     }
-                    "watch" -> background(result) {
+                    "watch" -> background(result, watching) {
                         watch(Uri.parse(location!!))
                         mapOf("status" to "granted")
                     }
-                    "unwatch" -> background(result) {
+                    "unwatch" -> background(result, watching) {
                         unwatch(Uri.parse(location!!))
                         mapOf("status" to "granted")
                     }
@@ -198,7 +200,8 @@ class MainActivity : FlutterActivity() {
     // ---- word of a change ----
 
     private var onChanged: () -> Unit = {}
-    private val watchLock = Any()
+    // One thread: a stop and the next start keep their order.
+    private val watching = Executors.newSingleThreadExecutor()
     private var watched: Uri? = null
     private var watchedRow: Cursor? = null
 
@@ -210,28 +213,26 @@ class MainActivity : FlutterActivity() {
     // Both the address and a row kept open: providers announce a change on
     // the one or the other.
     private fun watch(uri: Uri) {
-        synchronized(watchLock) {
-            stopWatching()
-            watched = uri
-            try {
-                contentResolver.registerContentObserver(uri, false, observer)
-            } catch (_: Exception) {
-                // A provider that lets nobody listen: the app looks by itself.
-            }
-            try {
-                val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                val row = contentResolver.query(uri, columns, null, null, null)
-                row?.registerContentObserver(observer)
-                watchedRow = row
-            } catch (_: Exception) {
-                // Likewise.
-            }
+        stopWatching()
+        watched = uri
+        try {
+            contentResolver.registerContentObserver(uri, false, observer)
+        } catch (_: Exception) {
+            // A provider that lets nobody listen: the app looks by itself.
+        }
+        try {
+            val columns = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            val row = contentResolver.query(uri, columns, null, null, null)
+            row?.registerContentObserver(observer)
+            watchedRow = row
+        } catch (_: Exception) {
+            // Likewise.
         }
     }
 
     // Only its own: another document's watch may have taken its place.
     private fun unwatch(uri: Uri) {
-        synchronized(watchLock) { if (watched == uri) stopWatching() }
+        if (watched == uri) stopWatching()
     }
 
     private fun stopWatching() {
@@ -299,14 +300,18 @@ class MainActivity : FlutterActivity() {
         mapOf("status" to "unavailable", "message" to message)
 
     // Off the main thread (a provider can take its time), answered on it.
-    private fun background(result: MethodChannel.Result, work: () -> Map<String, Any?>) {
-        Thread {
+    private fun background(
+        result: MethodChannel.Result,
+        on: Executor = Executor { Thread(it).start() },
+        work: () -> Map<String, Any?>,
+    ) {
+        on.execute {
             val answer = try {
                 work()
             } catch (error: Exception) {
                 unavailable(error.toString())
             }
             main.post { result.success(answer) }
-        }.start()
+        }
     }
 }

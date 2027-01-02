@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:sqlite3/common.dart';
 
@@ -80,6 +81,11 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
       ..execute(
         'INSERT INTO main.local_sync (synced) '
         'SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM main.local_sync);',
+      )
+      // The saves of late, and the changes each brought ([markSynced]).
+      ..execute(
+        'CREATE TABLE IF NOT EXISTS main.local_saves '
+        '(saved_at INTEGER NOT NULL, after INTEGER NOT NULL);',
       );
     // A history starts empty; the changes not yet in the document stay
     // (they outlive a restart, as the edits do).
@@ -133,13 +139,23 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
 
   /// Forgets every step — and every change: the rows were replaced
   /// wholesale (a document read in is where changes count from again).
-  void clear() {
+  ///
+  /// With [keepSaves] the rows read in are a newer version of the same
+  /// document that has this device's saves: those stay taken back for
+  /// their time ([markSynced]) — a third device may yet write over them.
+  void clear({bool keepSaves = false}) {
     _closeStep();
-    db.execute('DELETE FROM main.local_changes;');
     _undo.clear();
     _redo.clear();
     _end = _lastSeq();
     _setSynced(_end);
+    if (keepSaves) {
+      _prune();
+    } else {
+      // Whole: nothing of it is heard row by row.
+      db.execute('DELETE FROM main.local_changes;');
+      _forgetSaves();
+    }
     _emit();
   }
 
@@ -156,7 +172,10 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
   bool get syncing => _syncing;
   set syncing(bool on) {
     _syncing = on;
-    if (!on) _setSynced(_lastSeq());
+    if (!on) {
+      _setSynced(_lastSeq());
+      _forgetSaves();
+    }
     _prune();
   }
 
@@ -220,10 +239,52 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
 
   /// The document now has every change up to [seq] (a save went out that
   /// held them): those leave the log once undo no longer needs them.
-  void markSynced(int seq) {
+  ///
+  /// A save stamped [savedAt] stays taken back for [keepSavesFor]: until
+  /// then another device may write over it unseen, or a cloud app hand out
+  /// the document from before it ([missedBy]).
+  void markSynced(int seq, {int? savedAt}) {
+    final after = synced;
     _setSynced(seq);
+    if (savedAt != null && seq > after) {
+      _onOwnTables(
+        () => db
+          ..execute('INSERT INTO main.local_saves VALUES (?, ?);', [
+            savedAt,
+            after,
+          ])
+          ..execute('DELETE FROM main.local_saves WHERE saved_at < ?;', [
+            savedAt - keepSavesFor.inMilliseconds,
+          ]),
+      );
+    }
     _prune();
   }
+
+  /// How long a save's changes are kept after it (유저 2026-12-02: nothing
+  /// piles up).
+  static const keepSavesFor = Duration(days: 1);
+
+  /// Another copy of the document came in, holding this device's save of
+  /// [savedAt] (its row of `devices` there; null: none): the changes of
+  /// the saves after that one are not in it, and are [unsynced] again.
+  void missedBy(int? savedAt) {
+    final after = db.select(
+      'SELECT MIN(after) FROM main.local_saves WHERE saved_at > ?;',
+      [savedAt ?? 0],
+    );
+    final from = after.first.columnAt(0) as int?;
+    if (from == null) return;
+    _setSynced(from);
+    _onOwnTables(
+      () => db.execute('DELETE FROM main.local_saves WHERE saved_at > ?;', [
+        savedAt ?? 0,
+      ]),
+    );
+  }
+
+  void _forgetSaves() =>
+      _onOwnTables(() => db.execute('DELETE FROM main.local_saves;'));
 
   /// The changes the document does not have yet, oldest first.
   ResultSet unsynced() => db.select(
@@ -236,7 +297,10 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
   /// with another device's copy), and writes [device]'s row of `devices`
   /// — its last edit and this save, [now] — dropping the rows of devices
   /// that have not saved for [forgetDevicesAfter]. Neither is a change.
-  void stamp({
+  ///
+  /// Answers the save's stamp: [now], but always after this device's last
+  /// one, whatever its clock does — a save is known by it ([missedBy]).
+  int stamp({
     required int upTo,
     required DeviceIdentity device,
     required DateTime now,
@@ -262,7 +326,17 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
           [at, r['row_new']],
         );
       }
-      final saved = now.millisecondsSinceEpoch;
+      final last = db.select(
+        'SELECT MAX(s) FROM (SELECT saved_at AS s FROM main.devices '
+        'WHERE id = ? UNION ALL SELECT saved_at FROM main.local_saves);',
+        [device.id],
+      );
+      final saved = [
+        now.millisecondsSinceEpoch,
+        _lastSaved + 1,
+        (last.first.columnAt(0) as int? ?? 0) + 1,
+      ].reduce(max);
+      _lastSaved = saved;
       db
         ..execute(
           'INSERT INTO main.devices (id, name, platform, edited_at, saved_at) '
@@ -277,6 +351,7 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
           saved - forgetDevicesAfter.inMilliseconds,
         ])
         ..execute('RELEASE stamp;');
+      return saved;
     } catch (_) {
       db
         ..execute('ROLLBACK TO stamp;')
@@ -284,6 +359,8 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
       rethrow;
     }
   }
+
+  int _lastSaved = 0;
 
   /// A device that has not saved the document for this long leaves its
   /// `devices` list (유저 2026-12-02: nothing piles up).
@@ -319,7 +396,12 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
     for (final s in [..._undo, ..._redo]) {
       if (s.first < keepFrom) keepFrom = s.first;
     }
-    final upTo = synced < keepFrom - 1 ? synced : keepFrom - 1;
+    final saves = db.select('SELECT MIN(after) FROM main.local_saves;');
+    final upTo = [
+      synced,
+      keepFrom - 1,
+      ?saves.first.columnAt(0) as int?,
+    ].reduce(min);
     _onOwnTables(
       () =>
           db.execute('DELETE FROM main.local_changes WHERE seq <= ?;', [upTo]),
@@ -451,7 +533,7 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
     if (!_changes.isClosed) _changes.add(null);
   }
 
-  T _withoutRecording<T>(T Function() body) {
+  T _withoutRecording<T>(T Function() body, {bool keepSaves = false}) {
     if (_suspended) return body();
     _closeStep();
     _suspended = true;
@@ -461,7 +543,7 @@ CREATE TABLE IF NOT EXISTS main.local_changes (
     } finally {
       _createTriggers();
       _suspended = false;
-      clear();
+      clear(keepSaves: keepSaves);
     }
   }
 
@@ -533,8 +615,15 @@ class _Step {
 
 /// Runs [body] — which replaces [db]'s rows wholesale: opening a document,
 /// a new one, a snapshot, a reload — without recording it, then empties
-/// the history: there is nothing to undo back into.
-T withoutHistory<T>(CommonDatabase db, T Function() body) {
+/// the history: there is nothing to undo back into ([keepSaves]:
+/// [UndoHistory.clear]).
+T withoutHistory<T>(
+  CommonDatabase db,
+  T Function() body, {
+  bool keepSaves = false,
+}) {
   final history = UndoHistory.of(db);
-  return history == null ? body() : history._withoutRecording(body);
+  return history == null
+      ? body()
+      : history._withoutRecording(body, keepSaves: keepSaves);
 }

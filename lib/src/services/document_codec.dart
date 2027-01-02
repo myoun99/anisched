@@ -118,8 +118,18 @@ void prepareImportSync(String path) {
 /// stay valid and simply see the new rows. Deletes carry a WHERE so SQLite
 /// reports each row to update hooks (the reader's staleness guard). Not a
 /// step of the undo history, which it empties.
-void importDocumentInto(CommonDatabase writer, String path) =>
-    withoutHistory(writer, () => _importDocumentInto(writer, path));
+///
+/// [newer]: [path] is a later version of the document [writer] holds
+/// ([UndoHistory.clear]).
+void importDocumentInto(
+  CommonDatabase writer,
+  String path, {
+  bool newer = false,
+}) => withoutHistory(
+  writer,
+  () => _importDocumentInto(writer, path),
+  keepSaves: newer,
+);
 
 void _importDocumentInto(CommonDatabase writer, String path) {
   writer.execute('ATTACH DATABASE ? AS doc', [path]);
@@ -135,6 +145,21 @@ void _importDocumentInto(CommonDatabase writer, String path) {
     }
   } finally {
     writer.execute('DETACH DATABASE doc');
+  }
+}
+
+/// When the device [deviceId] last saved the document at [path], by the
+/// document's own `devices` list; null when it is not in it.
+int? savedAtIn(String path, String deviceId) {
+  final doc = sqlite3.open(path, mode: OpenMode.readOnly);
+  try {
+    return doc
+            .select('SELECT saved_at FROM devices WHERE id = ?;', [deviceId])
+            .firstOrNull
+            ?.columnAt(0)
+        as int?;
+  } finally {
+    doc.close();
   }
 }
 

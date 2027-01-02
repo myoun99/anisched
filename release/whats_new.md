@@ -1,24 +1,24 @@
 ## ja
-- 今日の列がバーの上に重なって表示されるようになりました。バーの上でも今日の位置がひと目でわかり、文字は濃いまま読めます。
-- バーが行いっぱいに近い高さになり、上下のすき間がほとんどなくなりました。
-- 作業予定は行が少し低くなり、一画面に多く並びます。
+- パソコンで編集した内容が、スマホに反映されないことがある問題を修正しました。アプリを開いたとき、表示中、保存の直前に、ファイルの中身を実際に確認します。
+- 表示中にほかの端末で変更があると、システムからの通知を受けてすぐに読み込みます（クラウドアプリが対応している場合）。
+- 2台の端末でほぼ同時に保存しても、両方の作業が残るようになりました。
 
 ## ko
-- 오늘 칸이 막대 위에 겹쳐서 칠해집니다. 막대 위에서도 오늘이 어디인지 바로 보이고, 글자는 진한 그대로 읽힙니다.
-- 막대가 줄을 거의 채우게 높아져서 위아래 빈 공간이 거의 없어졌습니다.
-- 작업 예정은 줄이 조금 낮아져서 한 화면에 더 많이 보입니다.
+- 컴퓨터에서 고친 내용이 폰에 안 보일 때가 있던 문제를 고쳤습니다. 앱을 열 때, 켜 둔 동안, 저장하기 직전에 파일 내용을 실제로 확인합니다.
+- 켜 둔 동안 다른 기기에서 바뀌면 시스템의 알림을 받아 바로 읽어 옵니다(클라우드 앱이 지원하는 경우).
+- 두 기기에서 거의 동시에 저장해도 양쪽 작업이 모두 남습니다.
 
 ## en
-- Today’s column is now drawn over the bars, so you can see where today is on them too. The words stay dark and readable.
-- Bars are taller and almost fill their rows, leaving very little gap above and below.
-- Rows in My plan are a little lower, so more of them fit on the screen.
+- Fixed: changes made on a computer sometimes did not show up on the phone. The app now checks the file’s actual content when it opens, while it is on screen, and right before saving.
+- While the app is on screen, a change from another device is read in as soon as the system reports it (where the cloud app supports this).
+- Saving on two devices at almost the same moment now keeps the work from both.
 
 ## fr
-- La colonne du jour s’affiche maintenant par-dessus les barres : on voit où l’on en est aujourd’hui, et le texte reste bien lisible.
-- Les barres sont plus hautes et remplissent presque leur ligne, avec très peu d’espace au-dessus et en dessous.
-- Les lignes de Mon plan sont un peu moins hautes : il en tient davantage à l’écran.
+- Corrigé : les modifications faites sur l’ordinateur n’apparaissaient pas toujours sur le téléphone. L’app vérifie maintenant le contenu réel du fichier à l’ouverture, pendant l’affichage et juste avant d’enregistrer.
+- Quand l’app est à l’écran, une modification faite sur un autre appareil est lue dès que le système la signale (si l’app de cloud le permet).
+- Enregistrer presque en même temps sur deux appareils conserve désormais le travail des deux.
 
 ## zhHans
-- 今天所在的列现在叠加显示在条的上方，在条上也能一眼看出今天的位置，文字依然清晰。
-- 条变高了，几乎占满整行，上下的空隙很小。
-- 工作计划的行高略微降低，一屏可以显示更多行。
+- 修复了在电脑上修改的内容有时不会显示在手机上的问题。现在打开应用时、使用期间以及保存之前，都会检查文件的实际内容。
+- 使用期间，如果其他设备做了修改，收到系统通知后会立即读取（需云端应用支持）。
+- 两台设备几乎同时保存时，双方的修改都会保留。

@@ -300,6 +300,19 @@ const changedAtColumn = 'changed_at';
 /// counter. A written document leaves them out, a read one keeps them.
 const localTablePrefix = 'local_';
 
+/// Makes [table]'s rows [rows], read from it earlier.
+void putRows(CommonDatabase db, String table, ResultSet rows) {
+  db.execute('DELETE FROM main."$table";');
+  final cols = rows.columnNames;
+  for (final r in rows) {
+    db.execute(
+      'INSERT INTO main."$table" (${cols.map((c) => '"$c"').join(', ')}) '
+      'VALUES (${cols.map((_) => '?').join(', ')});',
+      r.values,
+    );
+  }
+}
+
 /// Whether [table] is one of this device's own ([localTablePrefix]).
 bool isLocalTable(String table) => table.startsWith(localTablePrefix);
 

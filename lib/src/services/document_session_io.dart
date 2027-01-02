@@ -10,7 +10,7 @@ import '../models/document.dart';
 import 'document_codec.dart';
 import 'document_files.dart';
 import 'document_merge.dart';
-import 'document_rows.dart' show documentUpdates;
+import 'document_rows.dart';
 import 'document_session.dart';
 import 'last_written.dart';
 import 'recovery_snapshots.dart';
@@ -148,7 +148,7 @@ class DocumentSession implements DocumentSessionBase {
     final every = watchEvery;
     final ref = _ref;
     if (every == null || ref == null || _left) return;
-    _watch = Timer.periodic(every, (_) => _lookAgain());
+    _watch = Timer.periodic(every, (_) => _lookAgain(glance: true));
     _told = _files
         .changes(ref)
         .listen((_) => _onTold(), onError: (Object _) {});
@@ -163,12 +163,12 @@ class DocumentSession implements DocumentSessionBase {
     _told = null;
   }
 
-  void _lookAgain() {
+  void _lookAgain({bool glance = false}) {
     // One at a time: a slow place must not line them up.
     if (_checking) return;
     _checking = true;
     unawaited(
-      _serial(_check).whenComplete(() {
+      _serial(() => _check(glance: glance)).whenComplete(() {
         _checking = false;
         _sinceCheck.reset();
       }),
@@ -386,9 +386,12 @@ class DocumentSession implements DocumentSessionBase {
     final editsAtStart = _edits;
     final log = UndoHistory.of(_writer);
     final upTo = log?.lastSeq;
+    int? savedAt;
     if (log != null && upTo != null) {
       // The rows' stamps and this device's row.
-      _notAnEdit(() => log.stamp(upTo: upTo, device: device, now: _clock()));
+      _notAnEdit(
+        () => savedAt = log.stamp(upTo: upTo, device: device, now: _clock()),
+      );
     }
     final folder = Directory(_stagingPath('out'))..createSync();
     final out = _join(folder.path, documentFileName(name ?? 'Untitled'));
@@ -433,7 +436,7 @@ class DocumentSession implements DocumentSessionBase {
       }
     }
     _lastSaveError = null;
-    if (log != null && upTo != null) log.markSynced(upTo);
+    if (log != null && upTo != null) log.markSynced(upTo, savedAt: savedAt);
     if (_edits == editsAtStart) {
       _dirty = false;
     } else {
@@ -553,6 +556,17 @@ class DocumentSession implements DocumentSessionBase {
         _bindClean(reopened, _fingerprint!);
         return;
       }
+      if (_ref?.location == reopened.location && !_dirty) {
+        // As on coming back: its saves that are not in there stay.
+        final again = _stagingPath('again');
+        File(incoming.path).copySync(again);
+        await _bringIn(reopened, (
+          path: again,
+          fingerprint: incoming.fingerprint,
+        ));
+        if (_dirty) _scheduleAutosave();
+        return;
+      }
       _replaceContent(incoming.path);
     } finally {
       _delete(incoming.path);
@@ -574,7 +588,7 @@ class DocumentSession implements DocumentSessionBase {
   /// [resume]'s check, and [_watch]'s. Once the app has left the screen it
   /// stops where it is, the rows untouched, and answers as if nothing had
   /// changed: the next [resume] looks again.
-  Future<RemoteCheck> _check() async {
+  Future<RemoteCheck> _check({bool glance = false}) async {
     final ref = _ref;
     if (ref == null) return const RemoteUnbound();
     if (_left) return const RemoteSame();
@@ -598,7 +612,7 @@ class DocumentSession implements DocumentSessionBase {
     // Back on screen with work not yet written (flush did not write).
     if (_dirty) _scheduleAutosave();
     try {
-      final incoming = await _news(ref, stat);
+      final incoming = await _news(ref, stat, glance: glance);
       if (incoming == null) return const RemoteSame();
       final check = await _bringIn(ref, incoming, unless: () => _left);
       if (check is! RemoteReloaded) _scheduleAutosave();
@@ -612,22 +626,36 @@ class DocumentSession implements DocumentSessionBase {
   /// null: the one answer to 「did another device save」, for a look and
   /// before a write alike.
   ///
-  /// A [stat] that differs is news to read. One that is the same settles
-  /// it only where it is current ([DocumentFiles.statIsCurrent]); a
-  /// provider's is not, so the content is asked for — which is also what
-  /// makes the provider go and look. When that fails or takes long
+  /// A [stat] that differs is news to read. One that is the same proves
+  /// nothing: a provider tells what it remembers, and two saves in one
+  /// second can be of one size. So the content is asked for — which is
+  /// also what makes a provider go and look; only a [glance] (every so
+  /// often, in front) leaves it at the stat where that is current
+  /// ([DocumentFiles.statIsCurrent]). When the asking fails or takes long
   /// (offline), nothing is known to have changed.
-  Future<_Fetched?> _news(DocumentRef ref, DocumentStat stat) async {
+  Future<_Fetched?> _news(
+    DocumentRef ref,
+    DocumentStat stat, {
+    bool glance = false,
+  }) async {
     final known = _fingerprint;
     final differs = known == null || !known.sameStat(stat);
+    if (!differs && glance && _files.statIsCurrent) return null;
     final _Fetched incoming;
-    if (differs) {
-      incoming = await _fetch(ref);
-    } else {
-      if (_files.statIsCurrent || _asking) return null;
-      final asked = await _ask(ref);
-      if (asked == null) return null;
-      incoming = asked;
+    try {
+      incoming = await _fetchWithin(
+        ref,
+        Duration(
+          seconds: differs
+              ? 60
+              : _left
+              ? 2
+              : 10,
+        ),
+      );
+    } on Object {
+      if (differs) rethrow;
+      return null;
     }
     if (_onlyTouched(incoming)) return null;
     if (!differs && _seen.contains(incoming.fingerprint.hash)) {
@@ -639,26 +667,35 @@ class DocumentSession implements DocumentSessionBase {
     return incoming;
   }
 
-  /// A read of [_ask]'s is still out.
-  bool _asking = false;
+  /// The read given up on that has not come back yet, by how long ago it
+  /// went out.
+  Stopwatch? _out;
 
-  /// [_fetch], given up after a while. One that comes in later is not
-  /// waited for, but is a word that there may be news.
-  Future<_Fetched?> _ask(DocumentRef ref) async {
-    _asking = true;
-    final read = _fetch(ref).whenComplete(() => _asking = false);
+  /// [_fetch], given up after [limit]: a place that does not answer must
+  /// not hold up what waits in line. One that comes in later is not waited
+  /// for, but is a word that there may be news. Meanwhile no other is sent
+  /// after it, for two minutes at the most.
+  Future<_Fetched> _fetchWithin(DocumentRef ref, Duration limit) async {
+    if (_out case final out? when out.elapsed < const Duration(minutes: 2)) {
+      throw TimeoutException('The last read has not come back.');
+    }
+    _out = null;
+    final read = _fetch(ref);
     try {
-      return await read.timeout(Duration(seconds: _left ? 2 : 10));
+      return await read.timeout(limit);
     } on TimeoutException {
+      final out = _out = Stopwatch()..start();
       unawaited(
-        read.then((late) {
-          _delete(late.path);
-          _onTold();
-        }, onError: (Object _) {}),
+        read
+            .then<void>((late) {
+              _delete(late.path);
+              _onTold();
+            }, onError: (Object _) {})
+            .whenComplete(() {
+              if (identical(_out, out)) _out = null;
+            }),
       );
-      return null;
-    } on Object {
-      return null;
+      rethrow;
     }
   }
 
@@ -681,7 +718,8 @@ class DocumentSession implements DocumentSessionBase {
 
   /// [incoming] is another device's newer version of [ref]. With nothing
   /// unsaved here it is read in; with this device's changes logged, those
-  /// are merged onto it ([rebaseOnto]) — both versions as they were kept
+  /// — and those of its saves the newer version lacks
+  /// ([UndoHistory.missedBy]) — are merged onto it ([rebaseOnto]) — both versions as they were kept
   /// as snapshots first; with unsaved work that is not changes (a snapshot
   /// put back) this version stays and theirs is kept. The caller saves
   /// what is unsaved. Consumes [incoming]. Leaves everything as it is when
@@ -699,13 +737,16 @@ class DocumentSession implements DocumentSessionBase {
       if (unless?.call() ?? false) return const RemoteSame();
       // What is unsaved is asked only now: an edit made while theirs was
       // being read and checked is this device's change like any other.
-      if (!_dirty) {
-        _replaceContent(work);
+      final log = UndoHistory.of(_writer);
+      // What this device saved and theirs does not have (they saved at the
+      // same moment, or it is from before that save) is unsaved again.
+      log?.missedBy(savedAtIn(work, device.id));
+      if (!_dirty && (log == null || log.unsynced().isEmpty)) {
+        _replaceContent(work, newer: true);
         _bindClean(ref, incoming.fingerprint);
         _emit(DocumentChange.merged);
         return const RemoteReloaded();
       }
-      final log = UndoHistory.of(_writer);
       if (log == null || log.unsynced().isEmpty) {
         return RemoteKeptLocal(
           snapshots.keep(incoming.path, SnapshotReason.overwritten),
@@ -795,7 +836,11 @@ class DocumentSession implements DocumentSessionBase {
     try {
       await prepareImport(copy);
       if (_dirty) await _snapshotOfAll(SnapshotReason.beforeReplace);
+      // Put back over every save so far, not from before them: no device
+      // is to bring its own in again.
+      final saves = _writer.select('SELECT * FROM main.devices;');
       _replaceContent(copy);
+      _notAnEdit(() => putRows(_writer, 'devices', saves));
     } finally {
       _delete(copy);
     }
@@ -901,10 +946,10 @@ class DocumentSession implements DocumentSessionBase {
     _notAnEdit(write);
   }
 
-  void _replaceContent(String path) {
+  void _replaceContent(String path, {bool newer = false}) {
     _timer?.cancel();
     _timer = null;
-    _replaceRows(() => importDocumentInto(_writer, path));
+    _replaceRows(() => importDocumentInto(_writer, path, newer: newer));
     _emit(DocumentChange.content);
   }
 
